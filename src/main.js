@@ -316,7 +316,10 @@ async function doSync() {
     }
     const fetchedAt = Date.now(); // tasks added after this aren't in this list yet
     const raw = await client.listTasks(listId);
-    const all = raw.filter((t) => !t.parent && (t.title || '').trim());
+    // Finished here but not confirmed by Google yet: already done.
+    const all = raw
+      .filter((t) => !t.parent && (t.title || '').trim())
+      .map((t) => (pendingDone.has(t.id) && t.status !== 'completed' ? { ...t, status: 'completed', completed: pendingDone.get(t.id) } : t));
     // Subtasks are a task's "items" (a checklist), in list order.
     const itemsOf = {};
     for (const c of raw.filter((x) => x.parent && (x.title || '').trim()).sort(byPosition))
@@ -949,10 +952,7 @@ async function answerReminder(action) {
     const t = today.open.find((x) => x.id === r.taskId);
     if (t) tracker.setCurrent({ key: 'g:' + t.id, title: t.title, googleId: t.id });
     if (action === 'doneStart') await resync();
-  } else if (action === 'done' && client && state.google.listId) {
-    await client.patch(state.google.listId, r.taskId, { status: 'completed' }).catch(() => {});
-    await resync();
-  } else if (action === 'extend') extendCurrent(15);
+  } else if (action === 'done' && client && state.google.listId) completeNow(r.taskId); else if (action === 'extend') extendCurrent(15);
   else if (action === 'extend30') extendCurrent(30);
   else if (action === 'wrap') extendCurrent(10);
   push();
@@ -1249,10 +1249,7 @@ const claudeDeps = () => ({
       await client.patch(state.google.listId, t.id, body);
       today.open = today.open.map((x) => (x.id === t.id ? { ...x, ...(body.title ? { title: body.title } : {}), ...('notes' in body ? { notes: body.notes } : {}) } : x));
     }
-    if (status === 'done') {
-      await client.patch(state.google.listId, t.id, { status: 'completed' });
-      return resync();
-    }
+    if (status === 'done') return void completeNow(t.id);
     if (!state.backlog || !state.backlog.on) state.backlog = { ...Backlog.normalize(state.backlog), on: true };
     if (today.syncedAt) state.backlog = Backlog.reconcile(state.backlog, today.open, new Date(), { prune: false });
     claudeApply(t.id, { status, request, link, group, due, day, prompt, when });
@@ -1782,10 +1779,7 @@ ipcMain.handle('hold:end', () => {
 ipcMain.handle('check:answer', async (_e, answer) => {
   if (answer === 'confirm') state.checkFrom = nowIso();
   if (answer === 'tomorrow') tracker.setCurrent(null); // stays first in the queue
-  if (answer === 'done' && state.current && state.current.googleId) {
-    await client.patch(state.google.listId, state.current.googleId, { status: 'completed' }).catch(() => {});
-    await resync();
-  }
+  if (answer === 'done' && state.current && state.current.googleId) completeNow(state.current.googleId);
   store.save(state);
   closeCheck();
   push();
@@ -1808,13 +1802,45 @@ ipcMain.handle('current:stop', () => {
   return snapshot();
 });
 
+// Finishing a task is instant: it leaves the lists (and stops, if it was
+// running) right away; Google is told in the background, then a sync. Until
+// Google confirms, syncs keep treating it as done. If Google refuses, the
+// next sync brings it back and the error shows.
+const pendingDone = new Map(); // task id -> when it was finished here
+function completeNow(id) {
+  if (!client || !state.google.listId || !id) return false;
+  const t = today.open.find((x) => x.id === id);
+  const at = nowIso();
+  pendingDone.set(id, at);
+  if (t) {
+    const d = { ...t, completed: at };
+    today = { ...today, open: today.open.filter((x) => x.id !== id), done: [d, ...today.done], recent: [d, ...(today.recent || [])] };
+  }
+  if (state.current && state.current.googleId === id && !isHold(state.current)) tracker.setCurrent(null);
+  if (state.backlog && state.backlog.on) {
+    state.backlog = Backlog.drop(state.backlog, id);
+    runLaunches();
+  }
+  store.save(state);
+  push();
+  const listId = state.google.listId;
+  client
+    .patch(listId, id, { status: 'completed' })
+    .catch((e) => (today = { ...today, error: `Couldn’t finish it in Google Tasks. ${e.message}` }))
+    .finally(() => {
+      pendingDone.delete(id);
+      resync();
+    });
+  return true;
+}
+
 ipcMain.handle('task:action', async (_e, action, id, value) => {
   if (!client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
   const listId = state.google.listId;
   const title = typeof value === 'string' ? value.trim().slice(0, 1024) : '';
+  if (action === 'complete') return completeNow(id) ? { ok: true } : { error: 'Couldn’t finish it.' };
   try {
-    if (action === 'complete') await client.patch(listId, id, { status: 'completed' });
-    else if (action === 'reopen') {
+    if (action === 'reopen') {
       await client.patch(listId, id, { status: 'needsAction', completed: null });
       tracker.removeCompletion('g:' + id);
     } else if (action === 'rename' && title) await client.patch(listId, id, { title });

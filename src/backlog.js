@@ -129,6 +129,16 @@ function ensureItem(b, t, now) {
   const at = t.updated && Date.parse(t.updated) < now.getTime() ? new Date(t.updated).toISOString() : now.toISOString();
   b.items[t.id] = { lane: 'queued', rank: nextRank(b, 'queued'), queuedAt: at, title: t.title, addedAt: now.toISOString() };
 }
+// One task finished here (before Google confirms): it leaves its lane now.
+function drop(bl, id, now = new Date()) {
+  const b = normalize(bl);
+  const it = b.items[id];
+  if (!it) return b;
+  if (it.lane === 'active') bump(b, groupOf(b, id));
+  delete b.items[id];
+  return b.auto ? fill(b, now) : b;
+}
+
 // One new task (e.g. just added by Claude): joins the queue, nothing pruned.
 function ensure(bl, t, now = new Date()) {
   const b = normalize(bl);
@@ -403,4 +413,4 @@ function lanes(bl, open, now = new Date()) {
   return { active, queued: rows('queued').sort(rank), evergreen: rows('evergreen').sort(rank), slots: b.slots, groups };
 }
 
-module.exports = { dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, fill, move, claim, release, setTurn, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };
+module.exports = { dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, drop, fill, move, claim, release, setTurn, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };
