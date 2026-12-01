@@ -1348,3 +1348,20 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .bl-days { padding-bottom: 0; min-height: 24px; }
 .bl-group:not(.bl-evergreen) > .bl-head:first-child { padding-top: 10px; }
 .bl-ptabs { margin-bottom: 2px; }
+
+/* Task details → Edit time: one row per logged stretch. */
+.su-time { list-style: none; display: flex; flex-direction: column; margin-top: -4px; }
+.su-time li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--hairline); font-size: 12px; color: var(--fg-tertiary); }
+.su-time li { gap: 6px; }
+.su-time .day { width: 40px; flex-shrink: 0; }
+.su-time input[type="time"] { flex: 1 1 0; min-width: 0; max-width: 92px; font-size: 12px; padding: 2px 0; }
+.su-time input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+.su-time .len { white-space: nowrap; flex-shrink: 0; }
+.su-time .dash { color: var(--fg-tertiary); }
+.su-time .len { margin-left: auto; font-variant-numeric: tabular-nums; }
+.su-time .x { color: var(--fg-tertiary); }
+.su-time .x:hover, .su-time .act:hover { color: var(--fg); }
+.su-time li.is-live .day { color: var(--fg-secondary); }
+.su-time li.is-add .act { margin-left: auto; font-size: 12px; color: var(--fg-secondary); }
+.su-time li.is-bad { color: #c96a63; }
+.su-sheet .acts-row .act.is-on { color: var(--fg); }

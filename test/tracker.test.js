@@ -151,3 +151,25 @@ test('before the workday starts, idle is not logged but tasks are', () => {
   t.setIdleOff(false); // workday begins
   assert.equal(s.open.key, 'idle');
 });
+
+test('fix the log: add forgotten time, move the running start, stop at a past time', () => {
+  const s = fresh();
+  const t = new Tracker(s, () => {});
+  const task = { key: 'g:9', title: 'Concept board', googleId: '9' };
+  // forgotten earlier stretch
+  assert.equal(t.addSession(task, ago(5 * 3600e3), ago(4 * 3600e3)), true);
+  assert.equal(t.addSession(task, ago(60e3), ago(120e3)), false); // end before start
+  assert.equal(s.sessions.length, 1);
+  // running task really started 40 minutes ago
+  t.setCurrent(task);
+  assert.equal(t.editOpenStart(ago(40 * 60e3)), true);
+  assert.equal(s.current.since, s.open.start);
+  // forgot to stop it 10 minutes ago: the 30 minutes are kept, then idle
+  const at = ago(10 * 60e3);
+  assert.equal(t.stopAt(at), true);
+  assert.equal(s.current, null);
+  const last = s.sessions[s.sessions.length - 1];
+  assert.deepEqual([last.key, last.end], ['g:9', at]);
+  assert.deepEqual([s.open.key, s.open.start], ['idle', at]);
+  assert.equal(t.stopAt(ago(5 * 60e3)), false); // idle isn't a task to stop
+});

@@ -509,6 +509,71 @@ function renderNowStrip() {
   }
 }
 
+// The task's logged time (last 3 days), editable: start/end times, delete,
+// end a stretch that's still running, add one you forgot.
+let suTimeFor = null;
+function timeEditor(t) {
+  const key = 'g:' + t.id;
+  const out = [el('span', 'label', 'Time')];
+  const list = el('ul', 'su-time');
+  if (!logData) return [...out, list];
+  const since = new Date().setHours(0, 0, 0, 0) - 2 * 86400e3;
+  const segs = logData.sessions.filter((x) => x.key === key && Date.parse(x.end) > since);
+  const open = logData.open && logData.open.key === key ? logData.open : null;
+  const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const onDay = (ref, v) => { const [h, mi] = v.split(':').map(Number); const d = new Date(ref); d.setHours(h, mi, 0, 0); return d.toISOString(); };
+  const after = async () => {
+    if (document.activeElement) document.activeElement.blur(); // let the sheet redraw
+    logData = await api.getLog();
+    S = await api.getState();
+    render();
+  };
+  const timeIn = (ms) => { const i = el('input'); i.type = 'time'; if (ms) i.value = hhmm(ms); return i; };
+  const dayLabel = (ms) => (ld(new Date(ms)) === S.todayDate ? 'Today' : shortDay.format(new Date(ms)));
+  for (const x of segs) {
+    const li = el('li');
+    const a = timeIn(Date.parse(x.start));
+    const b = timeIn(Date.parse(x.end));
+    const save = async () => {
+      if (!a.value || !b.value) return;
+      const ok = await api.editSession('edit', { key: x.key, start: x.start }, { start: onDay(x.start, a.value), end: onDay(x.start, b.value) });
+      if (ok && ok.ok === false) li.classList.add('is-bad');
+      after();
+    };
+    a.addEventListener('change', save);
+    b.addEventListener('change', save);
+    const del = el('button', 'act x', '×');
+    del.title = 'Delete this stretch';
+    del.addEventListener('click', async () => (await api.editSession('delete', { key: x.key, start: x.start }), after()));
+    li.append(el('span', 'day', dayLabel(Date.parse(x.start))), a, el('span', 'dash', '–'), b, el('span', 'len', hLen((Date.parse(x.end) - Date.parse(x.start)) / 60e3)), del);
+    list.append(li);
+  }
+  if (open) {
+    // Still running: change when it started, or end it at the time you really stopped.
+    const li = el('li', 'is-live');
+    const a = timeIn(Date.parse(open.start));
+    const b = timeIn(null);
+    b.title = 'Ended at';
+    a.addEventListener('change', async () => (a.value && (await api.editSession('openStart', null, { start: onDay(open.start, a.value) })), after()));
+    b.addEventListener('change', async () => (b.value && (await api.editSession('stopAt', null, { at: onDay(Date.now(), b.value) })), after()));
+    li.append(el('span', 'day', 'Now'), a, el('span', 'dash', '–'), b, el('span', 'len', hLen((Date.now() - Date.parse(open.start)) / 60e3)));
+    list.append(li);
+  }
+  // Add a stretch you forgot to log (today).
+  const add = el('li', 'is-add');
+  const na = timeIn(null);
+  const nb = timeIn(null);
+  const go = el('button', 'act', 'Add');
+  go.addEventListener('click', async () => {
+    if (!na.value || !nb.value) return;
+    await api.editSession('add', null, { key, title: t.title, googleId: t.id, start: onDay(Date.now(), na.value), end: onDay(Date.now(), nb.value) });
+    after();
+  });
+  add.append(el('span', 'day', '+'), na, el('span', 'dash', '–'), nb, go);
+  list.append(add);
+  return [...out, list];
+}
+
 function renderSetup() {
   if (!S || suDrag || suDraft || rowDrag) return;
   const behindNow = behindToday();
@@ -1382,6 +1447,7 @@ function renderSheet() {
     });
     // Repeat: presets, or Custom (every N days/weeks/months, chosen weekdays).
     const isCustom = m.repeat && typeof m.repeat === 'object';
+    // (Repeats live in One Focus: finishing one adds the next to Google Tasks.)
     const setRepeat = async (v) => ((S = await api.taskDetail(t.id, { repeat: v })), render());
     const repeat = tabsRow(
       [[null, 'Never'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['custom', 'Custom']],
@@ -1446,6 +1512,14 @@ function renderSheet() {
       un.addEventListener('click', async () => ((S = await api.plan(t.id, null)), render()));
       acts.append(un);
     }
+    // Edit time: fix the logged stretches (started earlier, ran longer, forgot to stop).
+    const timeBtn = el('button', 'act' + (suTimeFor === t.id ? ' is-on' : ''), 'Edit time');
+    timeBtn.addEventListener('click', () => {
+      suTimeFor = suTimeFor === t.id ? null : t.id;
+      if (suTimeFor && !logData) api.getLog().then((d) => ((logData = d), renderSetup()));
+      renderSetup();
+    });
+    acts.append(timeBtn);
     const dup = el('button', 'act', 'Duplicate');
     dup.addEventListener('click', () => openDuplicate(t));
     acts.append(dup);
@@ -1455,7 +1529,9 @@ function renderSheet() {
       await api.task('delete', t.id);
     });
     acts.append(del);
-    sheet.append(sheetTop(name), notes, el('span', 'label', 'When'), when, el('span', 'label', 'Length'), length, el('span', 'label', 'Repeat'), repeat);
+    const repLabel = el('span', 'label', 'Repeat');
+    repLabel.title = 'Repeats live in One Focus: finishing it adds the next one to Google Tasks. A repeat set in the Google Tasks app can’t be seen here.';
+    sheet.append(sheetTop(name), notes, el('span', 'label', 'When'), when, el('span', 'label', 'Length'), length, repLabel, repeat);
     if (isCustom) sheet.append(custom);
     // Fit: by default a block moves up into free time; pinned ones stay put.
     if (feat('fit')) {
@@ -1506,7 +1582,7 @@ function renderSheet() {
     const itemsTime = (t.items || []).reduce((a, x) => a + ((S.itemMins || {})[x.id] || 0), 0);
     if (feat('items'))
       sheet.append(el('span', 'label', (t.items && t.items.length ? `Subtasks · ${doneItems}/${t.items.length}` : 'Subtasks') + (itemsTime ? ` · ${hLen(itemsTime)}` : '')), items, addItem);
-    if (m.repeat) sheet.append(el('p', 'hint', 'Repeats in One Focus: finishing it adds the next one to Google Tasks, same time of day. Never stops it; deleting it stops it too. A repeat set in the Google Tasks app can’t be seen or changed from here, so set it in one place only.'));
+    if (suTimeFor === t.id) sheet.append(...timeEditor(t));
     sheet.append(acts);
     return;
   }

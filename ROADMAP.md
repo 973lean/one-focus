@@ -261,6 +261,10 @@ For running several things at once (AI workflows side by side) without losing On
 ## v0.44 — Project tabs
 - [x] With more than one project, each has its own tab in View (always shown); a dot marks one with something waiting on you. Drag a task onto a tab to move it; + adds a project. → Tomorrow moves only the open project's tasks. "Groups" are called "Projects" in the UI.
 
+## v0.45 — Edit time
+- [x] Task details → Edit time: the task's logged stretches (last 3 days) with start/end times to fix, × to delete, "Now" row to move the running start or end it when you really stopped, and a row to add time you forgot.
+- [x] Shortcut F-keys save: click the box and press the F-key (F1–F12); a typed number is kept when you click away.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

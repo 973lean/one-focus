@@ -153,6 +153,36 @@ class Tracker {
     return true;
   }
 
+  // Time you forgot to log: add a finished session for a task.
+  addSession(task, start, end) {
+    if (!task || !task.key || !(Date.parse(start) < Date.parse(end))) return false;
+    this.s.sessions.push({ key: task.key, title: task.title, googleId: task.googleId || null, start, end });
+    this.s.sessions.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    this.save();
+    return true;
+  }
+
+  // The running task really started earlier (or later): move its open session's start.
+  editOpenStart(start) {
+    const o = this.s.open;
+    if (!o || o.key === 'idle' || !(Date.parse(start) < Date.now())) return false;
+    o.start = start;
+    if (this.s.current && this.s.current.key === o.key) this.s.current.since = start;
+    this.save();
+    return true;
+  }
+
+  // Forgot to stop: end the running task at a past time; from then on it's idle.
+  stopAt(at) {
+    const o = this.s.open;
+    if (!o || o.key === 'idle' || !(Date.parse(o.start) < Date.parse(at) && Date.parse(at) <= Date.now())) return false;
+    this._close(at);
+    this.s.current = null;
+    this._open(at);
+    this.save();
+    return true;
+  }
+
   deleteSession(id) {
     const i = this._find(id);
     if (i < 0) return false;

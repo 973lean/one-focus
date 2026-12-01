@@ -1792,6 +1792,9 @@ ipcMain.handle('session:edit', (_e, op, id, payload = {}) => {
   else if (op === 'split') ok = tracker.splitSession(id, payload.at, String(payload.name || '').trim().slice(0, 40));
   else if (op === 'delete') ok = tracker.deleteSession(id);
   else if (op === 'convert' && payload.key) ok = tracker.convertSession(id, payload);
+  else if (op === 'add' && payload.key) ok = tracker.addSession({ key: payload.key, title: String(payload.title || ''), googleId: payload.googleId || null }, payload.start, payload.end);
+  else if (op === 'openStart') ok = tracker.editOpenStart(payload.start);
+  else if (op === 'stopAt') ok = tracker.stopAt(payload.at);
   push();
   return { ok };
 });

@@ -321,14 +321,26 @@ for (const n of ['today', 'week', 'settings']) {
     input.blur();
     render();
   });
-  // F1: press Enter after typing 1 (it can't tell 1 from the start of 10–12).
+  // Shift mode: click the box and press the F-key itself (F1–F12). Typing a
+  // number also works; 1 is taken on Enter or when you click away.
+  const saveF = async (k) => {
+    S = await api.updateSettings({ shortcutFKeys: { [n]: k } });
+    input.value = k;
+    input.blur();
+    render();
+  };
   input.addEventListener('keydown', async (e) => {
-    if (e.key !== 'Enter' || S.settings.shortcutMod !== 'shift') return;
-    if (input.value.trim().toUpperCase().replace(/^F?/, '') === '1') {
-      S = await api.updateSettings({ shortcutFKeys: { [n]: 'F1' } });
-      input.blur();
-      render();
+    if (S.settings.shortcutMod !== 'shift') return;
+    if (/^F([1-9]|1[0-2])$/.test(e.key)) {
+      e.preventDefault();
+      return saveF(e.key);
     }
+    if (e.key === 'Enter' && input.value.trim().toUpperCase().replace(/^F?/, '') === '1') saveF('F1');
+  });
+  input.addEventListener('change', () => {
+    if (S.settings.shortcutMod !== 'shift') return;
+    const f = input.value.trim().toUpperCase().replace(/^F?/, '');
+    if (/^([1-9]|1[0-2])$/.test(f)) saveF('F' + f);
   });
 }
 
