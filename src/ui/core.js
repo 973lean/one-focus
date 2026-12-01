@@ -101,3 +101,15 @@ api.onZone((zone) => {
 document.querySelectorAll('.controls__btn').forEach((btn) =>
   btn.addEventListener('click', () => api.windowAction(btn.dataset.action))
 );
+
+// Drop: a task that isn't needed any more (or was dealt with elsewhere). It's
+// deleted in Google Tasks with no completion logged. Offered in the existing
+// right-click / ⋯ menus only.
+async function dropTask(t) {
+  if (!t || !t.id) return;
+  await api.task('delete', t.id);
+}
+function dropMenu(anchor, t, e) {
+  e.preventDefault();
+  openBlMenu(anchor, [['Drop', () => dropTask(t)]], { x: e.clientX, y: e.clientY });
+}

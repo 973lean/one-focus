@@ -1069,6 +1069,7 @@ function tasksList(opts = {}) {
     const active = done || (S.current && S.current.googleId === t.id);
     li.append(check, name, el('span', 'd', (m.repeat ? '↻ ' : '') + ((active && worked(t)) || when(t))));
     if (opts.inMain && !done) renameOnClick(name, t);
+    if (!done) li.addEventListener('contextmenu', (e) => !e.target.closest('input') && dropMenu(name, t, e));
     if (done) {
       const x = el('button', 'act su-tasks__clear', '×');
       x.title = 'Clear (stays completed in Google Tasks)';

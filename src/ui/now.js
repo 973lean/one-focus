@@ -521,3 +521,11 @@ function jolt() {
     for (const e of [clockEl, taskEl]) e.classList.remove('jolt');
   }, 300);
 }
+
+// Right-click the task on Now: Drop it (not needed any more), no completion.
+taskEl.addEventListener('contextmenu', (e) => {
+  if (!S) return;
+  const cur = S.current && S.current.googleId ? S.today.open.find((x) => x.id === S.current.googleId) : null;
+  const t = cur || (!S.current && S.next) || null;
+  if (t && t.id) dropMenu(taskEl, t, e);
+});
