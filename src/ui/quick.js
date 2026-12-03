@@ -4,10 +4,13 @@
 
 let quick = null; // { box, input }
 
-function closeQuick() {
+// Closing keeps what you typed: it goes to Notes (only Escape throws it away).
+function closeQuick(keep = true) {
   if (!quick) return;
+  const text = quick.input.value.trim();
   quick.box.remove();
   quick = null;
+  if (keep && text) api.addNote(text).then((s) => (S = s));
 }
 
 function openQuick(seed) {
@@ -23,14 +26,16 @@ function openQuick(seed) {
   input.value = seed || '';
   input.addEventListener('keydown', async (e) => {
     e.stopPropagation();
-    if (e.key === 'Escape') return closeQuick();
+    if (e.key === 'Escape') return closeQuick(false);
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const text = input.value.trim();
-    if (!text) return closeQuick();
+    if (!text) return closeQuick(false);
     box.classList.add('is-saved');
+    input.value = '';
+    input.disabled = true;
     S = await api.addNote(text);
-    setTimeout(closeQuick, 220);
+    setTimeout(() => closeQuick(false), 220);
   });
   input.addEventListener('blur', () => setTimeout(closeQuick, 120));
   input.focus();

@@ -798,7 +798,7 @@ ipcMain.handle('plan:many', async (_e, list) => {
     if (!it || Number.isNaN(Date.parse(it.start))) continue;
     const key = 'g:' + it.id;
     const meta = (state.taskMeta[key] = { ...(state.taskMeta[key] || {}) });
-    const mins = Math.min(Math.max(Math.round(+it.mins / 15) * 15 || 30, 15), 12 * 60);
+    const mins = Math.min(Math.max(Math.round(+it.mins / 5) * 5 || 30, 10), 12 * 60);
     meta.plan = { start: new Date(it.start).toISOString(), mins };
     meta.goal = new Date(Date.parse(it.start) + mins * 60e3).toISOString();
     moved.push({ id: it.id, day: localDate(new Date(it.start)) });
@@ -1609,7 +1609,7 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
   const meta = (state.taskMeta[key] = { ...(state.taskMeta[key] || {}) });
   if (plan && !Number.isNaN(Date.parse(plan.start))) {
     const start = new Date(plan.start);
-    const mins = Math.min(Math.max(Math.round(+plan.mins / 15) * 15 || 30, 15), 12 * 60);
+    const mins = Math.min(Math.max(Math.round(+plan.mins / 5) * 5 || 30, 10), 12 * 60);
     meta.plan = { start: start.toISOString(), mins };
     meta.goal = new Date(start.getTime() + mins * 60e3).toISOString();
     store.save(state);
@@ -1630,7 +1630,7 @@ ipcMain.handle('plan:add', async (_e, rawTitle, plan) => {
   const title = String(rawTitle || '').trim().slice(0, 1024);
   if (!title || !plan || Number.isNaN(Date.parse(plan.start)) || !client || !state.google.listId) return snapshot();
   const start = new Date(plan.start);
-  const mins = Math.min(Math.max(Math.round(+plan.mins / 15) * 15 || 30, 15), 12 * 60);
+  const mins = Math.min(Math.max(Math.round(+plan.mins / 5) * 5 || 30, 10), 12 * 60);
   const last = today.open[today.open.length - 1];
   const t = addLocally({ title, due: localDate(start) }, { after: last && last.id });
   state.taskMeta['g:' + t.id] = { plan: { start: start.toISOString(), mins }, goal: new Date(start.getTime() + mins * 60e3).toISOString() };

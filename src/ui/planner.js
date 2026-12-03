@@ -664,8 +664,9 @@ function dayCard(i, now, h0, h1, { wide }) {
     if (S.settings.appMode === 'light' || !S.connected) return;
     const y = e.clientY - col.getBoundingClientRect().top;
     const raw = h0 * 60 + (y / HOUR) * 60;
-    const now = snapNow(col, raw);
-    const min = now !== null ? now : Math.min(Math.max(h0 * 60 + Math.floor(((y / HOUR) * 60) / 15) * 15, h0 * 60), h1 * 60 - 15);
+    const edge = snapEdge(col, raw, 0);
+    const now = edge === null ? snapNow(col, raw) : null;
+    const min = edge !== null ? edge : now !== null ? now : Math.min(Math.max(h0 * 60 + Math.floor(((y / HOUR) * 60) / 15) * 15, h0 * 60), h1 * 60 - 15);
     openDraft(col, d, min, px);
   });
 
@@ -755,6 +756,7 @@ function dayCard(i, now, h0, h1, { wide }) {
         const ga = at(g.start);
         const len = g.end - g.start;
         const rec = el('div', 'su-block is-real' + (len <= 35 * 60e3 ? ' is-short' : ''));
+        Object.assign(rec.dataset, { a: ga, b: Math.max(at(g.end), ga + 1), task: t.id });
         rec.style.top = px(ga) + 'px';
         rec.style.height = Math.max((len / 60e3) * (HOUR / 60) - 2, 14) + 'px';
         rec.append(titleWithSeries(el('span', 't', t.title), t), el('span', 'w', `${hm(g.start)}–${hm(g.end)} · ${hLen(len / 60e3)}`));
@@ -766,6 +768,7 @@ function dayCard(i, now, h0, h1, { wide }) {
       const isBehind = behind.ids.has(t.id);
       const offHours = !t.done && outsideWork(dayWin, pa, pb);
       const blk = el('div', 'su-block is-plan' + (running ? ' is-running' : '') + (p.mins <= 30 ? ' is-short' : '') + (t.done ? ' is-done' : '') + (isBehind ? ' is-behind' : '') + (offHours ? ' is-off' : ''));
+      Object.assign(blk.dataset, { a: pa, b: pb, task: t.id });
       blk.style.top = px(pa) + 'px';
       blk.style.height = Math.max(p.mins * (HOUR / 60) - 2, 16) + 'px';
       blk.append(titleWithSeries(el('span', 't', t.title), t), el('span', 'w', (p.mins <= 20 ? hm(s) : `${hm(s)}–${hm(pEnd)}`) + ` · ${hLen(p.mins)}` + (m.repeat ? ' · ↻' : '') + (offHours ? ' · off hours' : '')));
@@ -823,6 +826,7 @@ function dayCard(i, now, h0, h1, { wide }) {
       const last = gi === segs.length - 1;
       const short = len <= 35 * 60e3;
       const blk = el('div', 'su-block is-real' + (g.live ? ' is-live' : '') + (running && g.live ? ' is-running' : '') + (short ? ' is-short' : '') + (t.done ? ' is-done' : '') + (under ? ' is-under' : ''));
+      Object.assign(blk.dataset, { a: ga, b: Math.max(at(g.end), ga + 1), task: t.id });
       blk.style.top = px(ga) + 'px';
       blk.style.height = Math.max((len / 60e3) * (HOUR / 60) - 2, 14) + 'px';
       if (S.settings.colorTime && before + len > planMs + 60e3) {
@@ -1291,9 +1295,27 @@ function snapNow(col, raw) {
   const nowMin = n.getHours() * 60 + n.getMinutes();
   return Math.abs(raw - nowMin) <= 8 ? nowMin : null;
 }
-function colMinutes(col, clientY) {
+// Cards line up with each other: a start (or, given a length, an end) within
+// 8 minutes of another card's edge snaps to it. The dragged task is ignored.
+function snapEdge(col, raw, mins, skipId) {
+  let best = null;
+  let bestD = 8.5;
+  col.querySelectorAll('[data-a]').forEach((b) => {
+    if (skipId && b.dataset.task === skipId) return;
+    for (const e of [+b.dataset.a, +b.dataset.b]) {
+      for (const cand of mins ? [e, e - mins] : [e]) {
+        const dist = Math.abs(cand - raw);
+        if (dist < bestD) (bestD = dist), (best = cand);
+      }
+    }
+  });
+  return best;
+}
+function colMinutes(col, clientY, d) {
   const r = col.getBoundingClientRect();
   const m = +col.dataset.h0 * 60 + ((clientY - r.top) / HOUR) * 60;
+  const edge = d ? snapEdge(col, m, d.mins, d.task && d.task.id) : null;
+  if (edge !== null) return Math.max(0, Math.min(24 * 60 - 5, edge));
   const now = snapNow(col, m);
   if (now !== null) return now;
   return Math.max(0, Math.min(24 * 60 - SNAP, Math.round(m / SNAP) * SNAP));
@@ -1322,6 +1344,15 @@ function onDragMove(e) {
   if (d.mode === 'resize') {
     const h = Math.max(HOUR / 4, d.h0 + (e.clientY - d.y0));
     d.mins = Math.max(SNAP, Math.round(h / (HOUR / 60) / SNAP) * SNAP);
+    // The end snaps to the next card's start (or any edge) when it's close.
+    const col = d.block.closest('.su-col');
+    if (col) {
+      const s0 = new Date(d.start);
+      const startM = s0.getHours() * 60 + s0.getMinutes();
+      const rawEnd = startM + h / (HOUR / 60);
+      const edge = snapEdge(col, rawEnd, 0, d.task && d.task.id);
+      if (edge !== null && edge - startM >= 10) d.mins = edge - startM;
+    }
     d.block.style.height = d.mins * (HOUR / 60) - 2 + 'px';
     d.block.classList.add('is-resizing');
     // Over 30 minutes the time and length show; at 30 or less, just the name.
@@ -1342,7 +1373,7 @@ function onDragMove(e) {
   $('su-tray').classList.remove('is-drop');
   const t = targetAt(e.clientX, e.clientY);
   if (t.col) {
-    const m = colMinutes(t.col, e.clientY);
+    const m = colMinutes(t.col, e.clientY, d);
     const p = el('div', 'su-preview');
     p.style.top = (m - +t.col.dataset.h0 * 60) * (HOUR / 60) + 'px';
     p.style.height = d.mins * (HOUR / 60) - 2 + 'px';
@@ -1376,7 +1407,7 @@ async function onDragEnd(e) {
   else {
     const t = targetAt(e.clientX, e.clientY);
     // Past days are view-only.
-    if (t.col && t.col.dataset.day >= S.todayDate) S = await save(dateAt(t.col.dataset.day, colMinutes(t.col, e.clientY)).toISOString(), d.mins);
+    if (t.col && t.col.dataset.day >= S.todayDate) S = await save(dateAt(t.col.dataset.day, colMinutes(t.col, e.clientY, d)).toISOString(), d.mins);
     else if (t.head && d.mode === 'move') S = await save(null);
   }
   render();
