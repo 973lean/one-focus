@@ -1369,3 +1369,10 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 /* Right-click Drop menu on plain task rows (same menu as the backlog's). */
 .su-tasks__list li { position: relative; }
 .task .bl-menu { text-align: left; }
+
+/* Typing bar → Notes: a quick confirm as it saves. */
+.quick.is-saved { border-color: var(--fg-secondary); }
+.quick.is-saved .quick__in { color: var(--fg-secondary); }
+/* Notes-only bar: just the field, no divider. */
+.quick { padding: 4px 6px; }
+.quick .quick__in { border-bottom: 0 !important; }

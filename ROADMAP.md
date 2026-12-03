@@ -265,6 +265,10 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Task details → Edit time: the task's logged stretches (last 3 days) with start/end times to fix, × to delete, "Now" row to move the running start or end it when you really stopped, and a row to add time you forgot.
 - [x] Shortcut F-keys save: click the box and press the F-key (F1–F12); a typed number is kept when you click away.
 
+## v0.46 — Instant edits, typing to Notes
+- [x] Planner edits (time, length, repeat, name, notes, Fit, re-plans) and rename/drop apply at once in the app; Google Tasks is updated in the background, in order, then one quiet resync. Until Google confirms, syncs keep the local version.
+- [x] Typing anywhere (or Ctrl+K) opens a small Note bar; Enter adds the line to Settings → Notes. (Replaces the add/switch quick bar.)
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 
