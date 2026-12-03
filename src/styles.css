@@ -1376,3 +1376,5 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 /* Notes-only bar: just the field, no divider. */
 .quick { padding: 4px 6px; }
 .quick .quick__in { border-bottom: 0 !important; }
+
+#s-notes-tokenrow input { flex: 1; font-size: 13px; }

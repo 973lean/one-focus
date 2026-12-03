@@ -62,6 +62,7 @@ function snapshot() {
     goals: goalsFor([cur, held, ...today.open.map((t) => ({ key: 'g:' + t.id }))]),
     plans: plansFor([...today.open, ...today.done]),
     notes: state.notes || '',
+    notesTokenSet: !!state.notesToken,
     backlog: backlogSnap(),
     claude: { on: !!(state.claude && state.claude.on), port: claudePort, error: claudeError, desktop: claudeDesktopOn },
     launches: launchLog,
@@ -1689,6 +1690,51 @@ ipcMain.handle('notes:set', (_e, text) => {
   store.save(state);
   return true;
 });
+// Notes → Claude: Send posts the notes as a comment on the "One Focus notes"
+// issue in the One Focus repo (public; created if missing). A nightly Claude
+// task builds them and replies there. Needs a token with Issues: Read and write.
+const NOTES_REPO = '973lean/one-focus';
+const NOTES_TITLE = 'One Focus notes';
+async function ghApi(path, token, opts = {}) {
+  const r = await fetch('https://api.github.com' + path, {
+    ...opts,
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'one-focus', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+  });
+  if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error(`GitHub refused the token. It needs Issues: Read and write on ${NOTES_REPO}.`);
+  if (!r.ok) throw new Error(`GitHub said ${r.status}. Try again.`);
+  return r.json();
+}
+ipcMain.handle('notes:token', (_e, raw) => {
+  const t = String(raw || '').trim();
+  state.notesToken = t ? store.makeSecret(t) : null;
+  store.save(state);
+  push();
+  return snapshot();
+});
+ipcMain.handle('notes:send', async () => {
+  const text = (state.notes || '').trim();
+  const token = store.getSecret(state.notesToken);
+  if (!text) return { error: 'Nothing to send.' };
+  if (!token) return { error: 'Add a GitHub token first.' };
+  try {
+    let num = state.notesIssue;
+    if (!num) {
+      const list = await ghApi(`/repos/${NOTES_REPO}/issues?state=open&per_page=100`, token);
+      const hit = list.find((i) => i.title === NOTES_TITLE && !i.pull_request);
+      num = hit ? hit.number : (await ghApi(`/repos/${NOTES_REPO}/issues`, token, { method: 'POST', body: JSON.stringify({ title: NOTES_TITLE, body: 'Notes sent from One Focus. A scheduled Claude task builds them and replies here.' }) })).number;
+      state.notesIssue = num;
+    }
+    await ghApi(`/repos/${NOTES_REPO}/issues/${num}/comments`, token, { method: 'POST', body: JSON.stringify({ body: text }) });
+  } catch (e) {
+    return { error: e.message };
+  }
+  state.notesArchive = [{ at: new Date().toISOString(), text, sent: true }, ...(state.notesArchive || [])].slice(0, 30);
+  state.notes = '';
+  store.save(state);
+  push();
+  return { ok: true };
+});
+
 // The typing bar: each submitted line is added to the end of Notes.
 ipcMain.handle('notes:add', (_e, raw) => {
   const line = String(raw || '').trim().slice(0, 2000);

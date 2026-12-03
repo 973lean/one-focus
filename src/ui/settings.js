@@ -422,7 +422,7 @@ function renderNotes() {
   if (document.activeElement !== notesEl && notesEl.value !== (S.notes || '')) notesEl.value = S.notes || '';
   const arch = S.notesArchive || [];
   $('s-archive').hidden = !arch.length;
-  $('s-archive-sum').textContent = `Copied before · ${arch.length}`;
+  $('s-archive-sum').textContent = `Earlier · ${arch.length}`;
   const list = $('s-archive-list');
   list.replaceChildren();
   for (const a of arch) {
@@ -432,7 +432,7 @@ function renderNotes() {
       try { await navigator.clipboard.writeText(a.text); again.textContent = 'Copied'; } catch { again.textContent = 'Select it'; }
       setTimeout(() => (again.textContent = 'Copy'), 1500);
     });
-    li.append(el('span', 'when', notesFmt.format(new Date(a.at))), again, el('p', 'txt', a.text));
+    li.append(el('span', 'when', notesFmt.format(new Date(a.at)) + (a.sent ? ' · sent' : '')), again, el('p', 'txt', a.text));
     list.append(li);
   }
 }
@@ -576,4 +576,36 @@ $('grp-add').addEventListener('click', () => {
   const id = 'g' + Date.now().toString(36);
   grpOpen.add(id);
   saveGroups([...readGroups(), { id, name: 'Project ' + (readGroups().length + 1), slots: 1, launch: 'off' }]);
+});
+
+// Send: post the notes to GitHub for the nightly Claude batch. Without a
+// token yet, Send opens the token field first.
+const notesMsg = (t) => {
+  $('s-notes-msg').textContent = t;
+  setTimeout(() => $('s-notes-msg').textContent === t && ($('s-notes-msg').textContent = ''), 4000);
+};
+$('s-notes-send').addEventListener('click', async () => {
+  clearTimeout(notesTimer);
+  await api.setNotes(notesEl.value);
+  if (!S.notesTokenSet) {
+    $('s-notes-tokenrow').hidden = false;
+    return $('s-notes-token').focus();
+  }
+  if (!notesEl.value.trim()) return;
+  $('s-notes-send').disabled = true;
+  const r = await api.sendNotes();
+  $('s-notes-send').disabled = false;
+  if (r && r.error) return notesMsg(r.error);
+  notesEl.value = '';
+  S = await api.getState();
+  notesMsg('Sent.');
+  renderNotes();
+});
+$('s-notes-token').addEventListener('keydown', async (e) => {
+  e.stopPropagation();
+  if (e.key !== 'Enter' || !e.target.value.trim()) return;
+  S = await api.setNotesToken(e.target.value.trim());
+  e.target.value = '';
+  $('s-notes-tokenrow').hidden = true;
+  $('s-notes-send').click();
 });

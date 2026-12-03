@@ -269,6 +269,10 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Planner edits (time, length, repeat, name, notes, Fit, re-plans) and rename/drop apply at once in the app; Google Tasks is updated in the background, in order, then one quiet resync. Until Google confirms, syncs keep the local version.
 - [x] Typing anywhere (or Ctrl+K) opens a small Note bar; Enter adds the line to Settings → Notes. (Replaces the add/switch quick bar.)
 
+## v0.47 — Instant adds, notes to Claude
+- [x] Creating tasks is instant (temporary id; Google creates the real one in the background and everything moves over). Starting a task no longer waits for Google either.
+- [x] Settings → Notes → Send posts the notes to the public "One Focus notes" issue on GitHub (token with Issues: Read and write); a scheduled Claude task builds them nightly (02:38 Sydney), ships to main and replies on the issue.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 
