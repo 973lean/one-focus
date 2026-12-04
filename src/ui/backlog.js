@@ -197,6 +197,8 @@ function backlogList(gid) {
       line.append(go);
     }
     if (you && r.ask) main.append(el('span', 'bl-ask', r.ask));
+    const steps = feat('items') && stepsEl(t);
+    if (steps) main.append(steps);
     if (S.backlog.show === 'details' && (t.notes || '').trim()) {
       const card = el('div', 'bl-notes');
       card.append(el('span', null, t.notes.trim())); // the clamp sits inside the padding
@@ -280,12 +282,12 @@ function backlogList(gid) {
     };
     const items = [];
     if (lane === 'active') {
-      items.push([you && r.ask ? 'Edit request' : 'Needs me', () => inlineEdit(main.querySelector('.bl-ask') || below(), r.ask || '', 200, (v) => blItem(t.id, { ask: v }), 'Request')]);
       items.push(['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink], ['Back to queue', () => blItem(t.id, { lane: 'queued', index: 0 })]);
     } else if (lane === 'queued') {
       if (freeIn(r.group) > 0) items.push(['Move to Active', () => blItem(t.id, { lane: 'active' })]);
       items.push([r.day ? 'Day · ' + dayLabel(r.day) : 'Day', editDay], [r.prompt || r.when ? 'Edit prompt & trigger' : 'Prompt & trigger', editPrompt], ['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink]);
     }
+    if (feat('items')) items.unshift([(t.items || []).length ? `Steps · ${t.items.filter((x) => x.done).length}/${t.items.length}` : 'Steps', () => openSteps(main, t)]);
     items.push(['Drop', () => dropTask(t)]);
     const more = el('button', 'bl-more', '⋯');
     more.title = 'More';
@@ -638,7 +640,7 @@ function paintBacklogCorner() {
   if (c.hidden) return closeMini();
   const on = backlogOn();
   $('bl-toggle').setAttribute('aria-pressed', String(on));
-  $('bl-opts').hidden = $('bl-tidy').hidden = !on;
+  $('bl-tidy').hidden = !on; // the settings button stays: it also holds Steps
   $('bl-opts').setAttribute('aria-pressed', String(!!mini));
   c.classList.toggle('is-on', on);
   c.classList.toggle('is-open', !!mini);
@@ -695,10 +697,26 @@ function paintMini(force) {
     return r;
   };
   mini.replaceChildren();
-  mini.append(
-    row('Mode', seg([['manual', 'Manual'], ['auto', 'Auto']], b.auto ? 'auto' : 'manual', (v) => api.backlog({ auto: v === 'auto' }))),
-    row('Cards', seg([['titles', 'Titles'], ['details', 'Details']], b.show === 'details' ? 'details' : 'titles', (v) => api.backlog({ show: v })))
-  );
+  // Steps: how many of a task's next steps show under it.
+  const sv = S.settings.stepsShow === undefined ? 1 : S.settings.stepsShow;
+  const preset = sv === 0 ? 'none' : sv === 1 ? 'one' : sv === 'all' ? 'all' : 'n';
+  const stepsBox = el('div', 'bl-mini__btns');
+  stepsBox.append(seg([['none', 'None'], ['one', '1'], ['all', 'All']], preset, (v) => api.updateSettings({ stepsShow: v === 'none' ? 0 : v === 'one' ? 1 : 'all' })));
+  const cap = el('input', 'bl-mini__cap' + (preset === 'n' ? ' is-on' : ''));
+  Object.assign(cap, { type: 'text', inputMode: 'numeric', maxLength: 2, placeholder: '#', value: preset === 'n' ? String(sv) : '' });
+  cap.title = 'Show this many';
+  cap.addEventListener('keydown', (e) => e.key === 'Enter' && cap.blur());
+  cap.addEventListener('change', async () => {
+    const n = parseInt(cap.value, 10);
+    if (n >= 0) (S = await api.updateSettings({ stepsShow: n })), render();
+  });
+  stepsBox.append(cap);
+  if (feat('items')) mini.append(row('Steps', stepsBox));
+  if (backlogOn())
+    mini.append(
+      row('Mode', seg([['manual', 'Manual'], ['auto', 'Auto']], b.auto ? 'auto' : 'manual', (v) => api.backlog({ auto: v === 'auto' }))),
+      row('Cards', seg([['titles', 'Titles'], ['details', 'Details']], b.show === 'details' ? 'details' : 'titles', (v) => api.backlog({ show: v })))
+    );
   // Claude: on/off; when on, add to Desktop / copy for Code.
   const cl = S.claude || {};
   const clBox = el('div', 'bl-mini__btns');

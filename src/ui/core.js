@@ -109,7 +109,105 @@ async function dropTask(t) {
   if (!t || !t.id) return;
   await api.task('delete', t.id);
 }
-function dropMenu(anchor, t, e) {
+function dropMenu(anchor, t, e, host) {
   e.preventDefault();
-  openBlMenu(anchor, [['Drop', () => dropTask(t)]], { x: e.clientX, y: e.clientY });
+  const items = [];
+  if (host && feat('items')) items.push([(t.items || []).length ? `Steps · ${(t.items || []).filter((x) => x.done).length}/${t.items.length}` : 'Steps', () => openSteps(host, t)]);
+  items.push(['Drop', () => dropTask(t)]);
+  openBlMenu(anchor, items, { x: e.clientX, y: e.clientY });
+}
+
+// ---------- Steps: a task's numbered sub-tasks (Google subtasks) ----------
+// View shows the next few under the title (Settings in View's corner: none,
+// 1, all or a number); right-click → Steps opens the full list to tick, add
+// and remove. Ticking is instant here; Google catches up.
+const stepsCap = () => {
+  const v = S && S.settings ? S.settings.stepsShow : 1;
+  return v === 'all' ? Infinity : Number.isInteger(v) ? v : 1;
+};
+function tickStep(t, it) {
+  it.done = !it.done;
+  api.item(t.id, 'toggle', it.id).then((s) => s && (S = s));
+}
+function stepsEl(t) {
+  const items = t.items || [];
+  const left = items.filter((x) => !x.done);
+  const cap = stepsCap();
+  if (!left.length || cap <= 0) return null;
+  const ul = el('ul', 'steps');
+  for (const it of left.slice(0, cap)) {
+    const li = el('li', 'steps__row');
+    const c = el('button', 'steps__check');
+    c.setAttribute('aria-label', 'Step done');
+    c.title = 'Step done';
+    c.addEventListener('click', (e) => {
+      e.stopPropagation();
+      li.classList.add('is-done');
+      tickStep(t, it);
+      setTimeout(render, 260);
+    });
+    li.append(c, el('span', 'steps__n', String(items.indexOf(it) + 1)), el('span', 'steps__t', it.title));
+    ul.append(li);
+  }
+  if (left.length > cap) ul.append(el('li', 'steps__more', `+${left.length - cap}`));
+  return ul;
+}
+// The full list, in a card under the title.
+function openSteps(host, t) {
+  if (host.querySelector('.steps-card')) return;
+  rowEdit = true;
+  const card = el('div', 'steps-card');
+  const list = el('ul', 'steps-card__list');
+  const draw = () => {
+    list.replaceChildren();
+    (t.items || []).forEach((it, i) => {
+      const li = el('li', 'steps-card__row' + (it.done ? ' is-done' : ''));
+      const c = el('button', 'steps__check');
+      c.setAttribute('aria-label', it.done ? 'Not done' : 'Step done');
+      c.addEventListener('click', (e) => (e.stopPropagation(), tickStep(t, it), draw()));
+      const x = el('button', 'steps-card__x', '×');
+      x.title = 'Remove step';
+      x.addEventListener('click', (e) => {
+        e.stopPropagation();
+        t.items = t.items.filter((y) => y !== it);
+        api.item(t.id, 'delete', it.id).then((s) => s && (S = s));
+        draw();
+      });
+      li.append(c, el('span', 'steps__n', String(i + 1)), el('span', 'steps__t', it.title), x);
+      list.append(li);
+    });
+  };
+  const add = el('input', 'steps-card__add');
+  Object.assign(add, { type: 'text', maxLength: 300, placeholder: 'Add a step', spellcheck: false });
+  add.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Enter' || !add.value.trim()) return;
+    const title = add.value.trim();
+    add.value = '';
+    t.items = [...(t.items || []), { id: 'tmp-' + Date.now().toString(36), title, done: false }];
+    draw();
+    api.item(t.id, 'add', null, title).then((s) => {
+      if (!s) return;
+      S = s;
+      const fresh = [...S.today.open, ...(S.today.done || [])].find((x) => x.id === t.id);
+      if (fresh && card.isConnected) (t.items = fresh.items), draw();
+    });
+  });
+  let shut = false;
+  const close = () => {
+    if (shut) return;
+    shut = true;
+    rowEdit = false;
+    card.remove();
+    document.removeEventListener('pointerdown', away, true);
+    render();
+  };
+  const away = (e) => !card.contains(e.target) && close();
+  card.addEventListener('click', (e) => e.stopPropagation());
+  card.append(list, add);
+  draw();
+  host.append(card);
+  setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+  add.focus();
 }

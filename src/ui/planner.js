@@ -1079,9 +1079,17 @@ function tasksList(opts = {}) {
       n.classList.add('is-edit');
       n.addEventListener('click', (e) => (e.stopPropagation(), editRank(n, t)));
     } else if (!done) n.title = 'Priority (set by its time)';
-    li.append(n, check, name, el('span', 'd', (m.repeat ? '↻ ' : '') + ((active && worked(t)) || when(t))));
+    // View: the title, then the task's next steps under it.
+    let mainCol = name;
+    if (opts.inMain && !done) {
+      mainCol = el('div', 'su-tasks__main');
+      mainCol.append(name);
+      const st = feat('items') && stepsEl(t);
+      if (st) mainCol.append(st);
+    }
+    li.append(n, check, mainCol, el('span', 'd', (m.repeat ? '↻ ' : '') + ((active && worked(t)) || when(t))));
     if (opts.inMain && !done) renameOnClick(name, t);
-    if (!done) li.addEventListener('contextmenu', (e) => !e.target.closest('input') && dropMenu(name, t, e));
+    if (!done) li.addEventListener('contextmenu', (e) => !e.target.closest('input') && dropMenu(name, t, e, opts.inMain ? mainCol : null));
     if (done) {
       const x = el('button', 'act su-tasks__clear', '×');
       x.title = 'Clear (stays completed in Google Tasks)';
