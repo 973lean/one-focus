@@ -59,6 +59,7 @@ function timeLabel(kind, iso) {
   if (kind === 'you') return ms < 60e3 ? 'Your turn' : 'Your turn · ' + dur(ms);
   if (kind === 'run') return ms < 60e3 ? 'Running' : 'Running ' + dur(ms);
   if (kind === 'done') return iso ? 'done ' + ago(iso) : '';
+  if (kind === 'now') return dur(ms);
   return ago(iso);
 }
 function paintBacklogTimes() {
@@ -139,7 +140,12 @@ function backlogList(gid) {
   const box = el('div', 'su-tasks bl');
   const full = L.groups.every((g) => L.active.filter((r) => r.group === g.id).length + (g.pending || []).length >= g.slots);
   const needsYou = L.active.some((r) => r.turn === 'you');
-  const focusId = (L.active.find((r) => r.turn === 'you') || {}).task?.id; // the oldest request anywhere
+  // Now: the task you started (it's running) is the one thing to do; it sits
+  // on its own above the lanes. Without one, the oldest request is marked.
+  const nowId = S.current && S.current.googleId;
+  const nowRow = nowId ? [...L.active, ...L.queued, ...L.evergreen].find((r) => r.task.id === nowId) : null;
+  if (nowRow) for (const k of ['active', 'queued', 'evergreen']) L[k] = L[k].filter((r) => r !== nowRow);
+  const focusId = nowRow ? null : (L.active.find((r) => r.turn === 'you') || {}).task?.id; // the oldest request anywhere
   const freeIn = (gid) => {
     const g = L.groups.find((x) => x.id === gid) || L.groups[0];
     return g.slots - L.active.filter((r) => r.group === g.id).length - (g.pending || []).length;
@@ -284,7 +290,7 @@ function backlogList(gid) {
       items.push([you && r.ask ? 'Edit request' : 'Needs me', () => inlineEdit(main.querySelector('.bl-ask') || below(), r.ask || '', 200, (v) => blItem(t.id, { ask: v }), 'Request')]);
       items.push(['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink], ['Back to queue', () => blItem(t.id, { lane: 'queued', index: 0 })]);
     } else if (lane === 'queued') {
-      if (freeIn(r.group) > 0) items.push(['Start', () => blItem(t.id, { lane: 'active' })]);
+      if (freeIn(r.group) > 0) items.push(['Move to Active', () => blItem(t.id, { lane: 'active' })]);
       items.push([r.day ? 'Day · ' + dayLabel(r.day) : 'Day', editDay], [r.prompt || r.when ? 'Edit prompt & trigger' : 'Prompt & trigger', editPrompt], ['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink], ['Evergreen', () => blItem(t.id, { lane: 'evergreen' })]);
     } else items.push(['Details', editNotes], [r.link ? 'Change link' : 'Link', editLink], ['Queue', () => blItem(t.id, { lane: 'queued' })]);
     items.push(['Drop', () => dropTask(t)]);
@@ -316,7 +322,17 @@ function backlogList(gid) {
       if (r.day) side.append(el('span', 'bl-day' + (r.day <= todayKey() ? ' is-today' : ''), dayLabel(r.day)));
       else if (!r.deadline) side.append(timeNode('d', 'ago', r.queuedAt));
     } else side.append(timeNode('d', 'done', r.lastDone));
-    li.append(grip, check, main, more, side);
+    // Start (on hover): make it the task you're on now; the running one can stop.
+    const go = el('button', 'bl-start', running ? 'Stop' : 'Start');
+    go.title = running ? 'Stop the timer' : 'Work on this now';
+    go.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (running) S = await api.stop();
+      else await startWithClaim(t.id);
+      render();
+    });
+    if (running) side.prepend(timeNode('bl-nowtime', 'now', S.current.since));
+    li.append(grip, check, main, more, go, side);
     return li;
   };
 
@@ -384,6 +400,14 @@ function backlogList(gid) {
     tabs.append(push);
   }
   box.append(tabs);
+  if (nowRow) {
+    const sec = el('section', 'bl-group bl-nowsec');
+    const ul = list(nowRow.lane, [nowRow], nowRow.group);
+    ul.classList.add('bl-nowlist');
+    ul.dataset.lane = 'now'; // not a drop target for lanes
+    sec.append(head('Now', ''), ul);
+    box.append(sec);
+  }
 
   // The list's section: what's in flight, its slots, then its queue
   // (quieter), then a field to add to it on hover.
@@ -512,7 +536,7 @@ function beginLaneDrag(e, li, box) {
   li.classList.add('is-placeholder');
   const line = el('div', 'bl-dropline');
   box.append(line);
-  const lists = [...box.querySelectorAll('.bl-list')];
+  const lists = [...box.querySelectorAll('.bl-list:not(.bl-nowlist)')];
   const groupInfo = backlogLanes().groups;
   let target = null;
   rowDrag = { x: e.clientX, y: e.clientY };
