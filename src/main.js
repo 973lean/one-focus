@@ -931,7 +931,7 @@ function watchCorners() {
 // Planner). Electron can't do two-key sequences, so it's always mod + key.
 // Shift alone only goes with F-keys (Shift+letter would fire whenever you type a capital).
 const SHORTCUT_MODS = { ctrlAlt: 'CommandOrControl+Alt', ctrlShift: 'CommandOrControl+Shift', altShift: 'Alt+Shift', shift: 'Shift' };
-const F_DEFAULT = { today: 'F8', week: 'F9', settings: 'F10' };
+const F_DEFAULT = { today: 'F8', week: 'F9', settings: 'F10', update: 'F11' };
 let shortcutTaken = []; // accelerators another app already owns
 // A key that couldn't be registered (another app had it, or Windows wasn't
 // ready at login) is tried again a few times, then on every unlock/resume.
@@ -951,7 +951,7 @@ function applyShortcuts(retrying) {
   shortcutTaken = [];
   if (state.settings.shortcuts === false) return;
   const mod = SHORTCUT_MODS[state.settings.shortcutMod] || SHORTCUT_MODS.ctrlAlt;
-  const keys = state.settings.shortcutMod === 'shift' ? { ...F_DEFAULT, ...(state.settings.shortcutFKeys || {}) } : { today: 'T', week: 'W', settings: 'S', ...(state.settings.shortcutKeys || {}) };
+  const keys = state.settings.shortcutMod === 'shift' ? { ...F_DEFAULT, ...(state.settings.shortcutFKeys || {}) } : { today: 'T', week: 'W', settings: 'S', update: 'U', ...(state.settings.shortcutKeys || {}) };
   const reg = (k, fn) => {
     const acc = `${mod}+${k}`;
     try {
@@ -962,6 +962,7 @@ function applyShortcuts(retrying) {
   };
   // Settings: here or on the main monitor, as set in Settings → Mode.
   reg(keys.settings, () => openSetupWindow('settings'));
+  reg(keys.update, () => updateNow(true)); // check, download and install in one go
   if (!light()) {
     reg(keys.today, () => openSetupWindow('today'));
     reg(keys.week, () => openSetupWindow('week'));
@@ -1880,12 +1881,23 @@ ipcMain.handle('goals:shift', (_e, raw) => {
   push();
   return snapshot();
 });
-ipcMain.handle('update:check', () => {
-  if (!updater) return;
+// Check by hand (Settings, or the update shortcut): install as soon as it's in.
+function updateNow(tell = false) {
+  if (!updater) return tell && notify('Running from source: no updates here.');
   if (update.status === 'ready') return installUpdate();
   installWhenReady = true;
+  tellUpdate = tell;
+  if (tell) notify(update.status === 'downloading' ? `Downloading ${update.version || 'the update'}… it installs when it's in.` : 'Checking for updates…');
   updater.checkForUpdates().catch(() => {});
-});
+}
+let tellUpdate = false;
+function notify(body) {
+  try {
+    const { Notification } = require('electron');
+    if (Notification.isSupported()) new Notification({ title: 'One Focus', body, silent: true }).show();
+  } catch {}
+}
+ipcMain.handle('update:check', () => updateNow());
 
 // ---------- auto-update ----------
 // Installed builds check the `builds` branch on GitHub every 30 minutes,
@@ -1910,7 +1922,12 @@ function setupUpdates() {
     setUpdate({ status: 'ready', version: i.version });
     if (installWhenReady) installUpdate();
   });
-  autoUpdater.on('update-not-available', () => (installWhenReady = false));
+  autoUpdater.on('update-not-available', () => {
+    installWhenReady = false;
+    if (tellUpdate) notify(`Up to date (${app.getVersion()}).`);
+    tellUpdate = false;
+  });
+  autoUpdater.on('update-available', (i) => tellUpdate && notify(`Updating to ${i.version}… One Focus restarts by itself.`));
   autoUpdater.on('error', () => update.status !== 'ready' && setUpdate({ status: 'error' }));
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
   check();
@@ -2252,15 +2269,15 @@ ipcMain.handle('settings:update', async (_e, patch) => {
     const k = { ...F_DEFAULT, ...(state.settings.shortcutFKeys || {}) };
     for (const [name, v] of Object.entries(patch.shortcutFKeys)) {
       const key = String(v || '').trim().toUpperCase().replace(/^(\d+)$/, 'F$1');
-      if (['today', 'week', 'settings'].includes(name) && /^F([1-9]|1[0-2])$/.test(key)) k[name] = key;
+      if (['today', 'week', 'settings', 'update'].includes(name) && /^F([1-9]|1[0-2])$/.test(key)) k[name] = key;
     }
     state.settings.shortcutFKeys = k;
   }
   if (patch.shortcutKeys && typeof patch.shortcutKeys === 'object') {
-    const k = { today: 'T', week: 'W', settings: 'S', ...(state.settings.shortcutKeys || {}) };
+    const k = { today: 'T', week: 'W', settings: 'S', update: 'U', ...(state.settings.shortcutKeys || {}) };
     for (const [name, v] of Object.entries(patch.shortcutKeys)) {
       const key = String(v || '').trim().toUpperCase();
-      if (['today', 'week', 'settings'].includes(name) && /^[A-Z0-9]$/.test(key)) k[name] = key;
+      if (['today', 'week', 'settings', 'update'].includes(name) && /^[A-Z0-9]$/.test(key)) k[name] = key;
     }
     state.settings.shortcutKeys = k;
   }
@@ -2340,6 +2357,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else app.on('second-instance', () => win && !win.isDestroyed() && bringToFront(win));
 
 app.whenReady().then(() => {
+  if (process.platform === 'win32') app.setAppUserModelId('com.onefocus.app'); // so Windows shows its notifications
   if (!app.hasSingleInstanceLock()) return;
   state = store.load();
   tracker = new Tracker(state, () => store.save(state));

@@ -220,12 +220,12 @@ function renderSettings() {
     const mods = { ctrlAlt: 'Ctrl+Alt', ctrlShift: 'Ctrl+Shift', altShift: 'Alt+Shift', shift: 'Shift' };
     const mod = mods[s.shortcutMod] || mods.ctrlAlt;
     const fk = s.shortcutMod === 'shift';
-    const k = fk ? { today: 'F8', week: 'F9', settings: 'F10', ...(s.shortcutFKeys || {}) } : { today: 'T', week: 'W', settings: 'S', ...(s.shortcutKeys || {}) };
+    const k = fk ? { today: 'F8', week: 'F9', settings: 'F10', update: 'F11', ...(s.shortcutFKeys || {}) } : { today: 'T', week: 'W', settings: 'S', update: 'U', ...(s.shortcutKeys || {}) };
     const taken = (S.shortcutTaken || []).map((a) => a.replace('CommandOrControl', 'Ctrl'));
-    $('s-shortcuts-desc').textContent = `${mod}+${k.today} Today, ${mod}+${k.week} Week, ${mod}+${k.settings} Settings.` + (taken.length ? ` ${taken.join(', ')} ${taken.length > 1 ? 'are' : 'is'} taken by another app: pick another letter.` : '');
+    $('s-shortcuts-desc').textContent = `${mod}+${k.today} Today, ${mod}+${k.week} Week, ${mod}+${k.settings} Settings, ${mod}+${k.update} Update.` + (taken.length ? ` ${taken.join(', ')} ${taken.length > 1 ? 'are' : 'is'} taken by another app: pick another letter.` : '');
     $('s-keys-row').hidden = s.shortcuts === false;
     document.querySelectorAll('#s-shortcut-mod .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.shortcutMod || 'ctrlAlt'))));
-    for (const n of ['today', 'week', 'settings']) if (document.activeElement !== $('s-key-' + n)) $('s-key-' + n).value = k[n];
+    for (const n of ['today', 'week', 'settings', 'update']) if (document.activeElement !== $('s-key-' + n)) $('s-key-' + n).value = k[n];
   }
   $('s-remind-blocks').checked = s.remindBlocks !== false;
   $('s-remind-over').checked = s.remindOver !== false;
@@ -303,7 +303,7 @@ function renderSettings() {
 document.querySelectorAll('#s-shortcut-mod .tab').forEach((t) =>
   t.addEventListener('click', async () => (S = await api.updateSettings({ shortcutMod: t.dataset.v })) && render())
 );
-for (const n of ['today', 'week', 'settings']) {
+for (const n of ['today', 'week', 'settings', 'update']) {
   const input = $('s-key-' + n);
   input.addEventListener('focus', () => input.select());
   input.addEventListener('input', async () => {
