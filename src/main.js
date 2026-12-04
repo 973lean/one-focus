@@ -384,6 +384,33 @@ function swapId(tmp, real) {
   push();
 }
 
+// The lists shown, main first: [{ id, name }] (each is one backlog group).
+function shownLists() {
+  const id = state.google.listId;
+  if (!id) return [];
+  const names = Object.fromEntries((state.google.lists || []).map((l) => [l.id, l.title]));
+  const extra = (state.settings.extraLists || []).filter((x) => x && x !== id);
+  return [{ id, name: names[id] || state.settings.listName || 'Tasks' }, ...extra.map((x) => ({ id: x, name: names[x] || 'List' }))];
+}
+const isShownList = (id) => typeof id === 'string' && shownLists().some((l) => l.id === id);
+
+// Move a task to another shown list: here at once, Google in the queue.
+function moveToList(rawId, dest) {
+  const id = rid(rawId);
+  const from = listFor(id);
+  if (!isShownList(dest) || from === dest) return;
+  const upd = (list) => (list || []).map((t) => (t.id === id ? { ...t, list: dest } : t));
+  today = { ...today, open: upd(today.open) };
+  const p = pendingAdd.get(rawId);
+  if (p) p.list = dest;
+  state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
+  toGoogle(async (c) => {
+    const r = rid(id);
+    const moved = await c.moveToList(from, r, dest);
+    if (moved && moved.id && moved.id !== r) swapId(r, moved.id);
+  });
+}
+
 // Which Google list a task lives in (tasks from extra lists carry `list`).
 function listFor(id) {
   const r = rid(id);
@@ -508,8 +535,10 @@ async function doSync() {
     // Added here, not created in Google yet: keep showing them.
     const waiting = [...pendingAdd.values()].filter((t) => !open.some((x) => x.id === t.id));
     today = { open: [...open.map(withItems), ...waiting], done: done.map(withItems), recent: recent.map(withItems), syncedAt: new Date().toISOString(), error: null };
-    // Backlog mode: new tasks join the queue, finished ones leave, auto fills slots.
-    if (state.backlog && state.backlog.on) {
+    // Each list shown is one backlog group; new tasks join their list's queue,
+    // finished ones leave, auto fills slots (lists with categories on).
+    state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
+    if (state.backlog.on) {
       state.backlog = Backlog.reconcile(state.backlog, today.open, new Date(), { since: fetchedAt });
       runLaunches();
     }
@@ -1254,15 +1283,29 @@ ipcMain.handle('backlog:settings', (_e, patch = {}) => {
   if ('auto' in patch) b.auto = !!patch.auto;
   if ('show' in patch) b.show = patch.show === 'details' ? 'details' : 'titles';
   if ('dayTab' in patch) b.dayTab = ['today', 'tomorrow', 'later'].includes(patch.dayTab) ? patch.dayTab : 'all';
-  if (typeof patch.projectTab === 'string') b.projectTab = patch.projectTab.slice(0, 40);
+  if (typeof patch.listTab === 'string') b.listTab = patch.listTab.slice(0, 200);
+  // One list's categories (Active / Queued / Evergreen) on or off.
+  if ('lanes' in patch) {
+    b = Backlog.fromLists(b, shownLists(), today.open);
+    const g = b.groups.find((x) => x.id === patch.group);
+    if (g) g.lanes = !!patch.lanes;
+    b.on = b.groups.some((x) => x.lanes);
+  }
   if (typeof patch.pushTo === 'string') b = Backlog.pushDays(b, patch.pushTo, new Date(), patch.group || null);
   if (b.on && today.syncedAt) b = Backlog.reconcile(b, today.open, new Date(), { prune: false });
-  if (Array.isArray(patch.groups)) b = Backlog.setGroups(b, patch.groups);
+  if (Array.isArray(patch.groups)) {
+    b = Backlog.setGroups(b, patch.groups);
+    b = Backlog.fromLists(b, shownLists(), today.open);
+  }
   if ('slots' in patch) b = Backlog.setSlots(b, patch.slots, new Date(), patch.group || null);
   state.backlog = b;
   return backlogChanged();
 });
 ipcMain.handle('backlog:item', (_e, id, patch = {}) => {
+  if (typeof patch.group === 'string' && patch.group !== listFor(id)) {
+    moveToList(id, patch.group); // dropped on another list's tab
+    if (!(state.backlog.groups.find((g) => g.id === patch.group) || {}).lanes) return backlogChanged();
+  }
   let b = Backlog.normalize(state.backlog);
   if (typeof patch.lane === 'string') b = Backlog.move(b, id, patch.lane, Number.isInteger(patch.index) ? patch.index : null, new Date(), typeof patch.group === 'string' ? patch.group : null);
   if (typeof patch.turn === 'string') b = Backlog.setTurn(b, id, patch.turn);
@@ -1283,9 +1326,10 @@ ipcMain.handle('backlog:add', async (_e, title, group) => {
   const t0 = String(title || '').trim().slice(0, 1024);
   if (!t0 || !client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
   try {
-    const last = today.open[today.open.length - 1];
-    const t = addLocally({ title: t0 }, { after: last && last.id });
-    let b = Backlog.ensure(Backlog.normalize(state.backlog), { id: t.id, title: t.title });
+    const list = isShownList(group) ? group : state.google.listId;
+    const last = today.open.filter((x) => (x.list || state.google.listId) === list).pop();
+    const t = addLocally({ title: t0, list }, { after: last && last.id });
+    let b = Backlog.ensure(Backlog.normalize(state.backlog), { id: t.id, title: t.title, list });
     b = Backlog.move(b, t.id, 'queued', null, new Date(), typeof group === 'string' ? group : null);
     state.backlog = b;
     backlogChanged();
@@ -1324,6 +1368,12 @@ function claudeApply(id, { status, request, link, group, top, due, day, prompt, 
   const g = typeof group === 'string' && group.trim() ? b.groups.find((x) => x.name.toLowerCase() === group.trim().toLowerCase() || x.id === group.trim()) : null;
   const gid = g ? g.id : null;
   const wasActive = b.items[id].lane === 'active';
+  if (gid && gid !== listFor(id)) {
+    state.backlog = b;
+    moveToList(id, gid); // another list
+    b = Backlog.normalize(state.backlog);
+  }
+  b = lanesFor(b, groupOfTask(id)); // Claude's statuses need the list's categories
   if (gid) b = Backlog.move(b, id, b.items[id].lane, null, now, gid); // regroup (an active one only if the group has room)
   if (added) b = Backlog.claim(b, id, now);
   const lane = b.items[id].lane;
@@ -1345,6 +1395,16 @@ function claudeApply(id, { status, request, link, group, top, due, day, prompt, 
   state.backlog = b;
 }
 
+const groupOfTask = (id) => listFor(id);
+function lanesFor(b, gid) {
+  const g = b.groups.find((x) => x.id === gid);
+  if (g && !g.lanes) {
+    g.lanes = true;
+    b.on = true;
+  }
+  return b;
+}
+
 const claudeDeps = () => ({
   version: app.getVersion(),
   view: claudeView,
@@ -1355,11 +1415,17 @@ const claudeDeps = () => ({
     claudeAdding++;
     let t;
     try {
-      const last = today.open[today.open.length - 1];
-      t = await client.insert(state.google.listId, { title, ...(details ? { notes: String(details).slice(0, 8000) } : {}) }, last && last.id);
+      // The group is a list: the task goes straight into it.
+      const gs = Backlog.normalize(state.backlog).groups;
+      const g = typeof group === 'string' && group.trim() ? gs.find((x) => x.name.toLowerCase() === group.trim().toLowerCase() || x.id === group.trim()) : null;
+      const list = g && isShownList(g.id) ? g.id : state.google.listId;
+      const last = today.open.filter((x) => (x.list || state.google.listId) === list).pop();
+      t = await client.insert(list, { title, ...(details ? { notes: String(details).slice(0, 8000) } : {}) }, last && last.id);
+      t = { ...t, list };
       showAdded(t);
-      state.backlog = Backlog.ensure({ ...Backlog.normalize(state.backlog), on: true }, { id: t.id, title: t.title });
-      claudeApply(t.id, { status, request, link, group, top, due, day, prompt, when, added: true });
+      state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
+      state.backlog = Backlog.ensure(lanesFor(Backlog.normalize(state.backlog), list), { id: t.id, title: t.title, list });
+      claudeApply(t.id, { status, request, link, top, due, day, prompt, when, added: true });
     } finally {
       claudeAdding--;
     }
@@ -1379,7 +1445,7 @@ const claudeDeps = () => ({
       today.open = today.open.map((x) => (x.id === t.id ? { ...x, ...(body.title ? { title: body.title } : {}), ...('notes' in body ? { notes: body.notes } : {}) } : x));
     }
     if (status === 'done') return void completeNow(t.id);
-    if (!state.backlog || !state.backlog.on) state.backlog = { ...Backlog.normalize(state.backlog), on: true };
+    state.backlog = lanesFor(Backlog.fromLists(state.backlog, shownLists(), today.open), listFor(t.id));
     if (today.syncedAt) state.backlog = Backlog.reconcile(state.backlog, today.open, new Date(), { prune: false });
     claudeApply(t.id, { status, request, link, group, due, day, prompt, when });
     store.save(state);
@@ -2132,6 +2198,7 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   }
   if (Array.isArray(patch.extraLists)) {
     state.settings.extraLists = patch.extraLists.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 12);
+    state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
     resync();
   }
   if ('popupStyle' in patch) state.settings.popupStyle = ['corner', 'bar', 'center'].includes(patch.popupStyle) ? patch.popupStyle : 'corner';

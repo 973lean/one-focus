@@ -307,3 +307,32 @@ test('work days: set, never in the past (they roll to today), push today to tomo
   b = B.reconcile(b, open('a', 'b', 'c'), later(3 * 24 * 60));
   assert.equal(b.items.a.day, B.dayOf(later(3 * 24 * 60)));
 });
+
+// ---------- lists are the groups ----------
+test('fromLists: one group per list; tasks follow their list; new lists start plain', () => {
+  const open = [
+    { id: 'a', title: 'A', list: 'L1' },
+    { id: 'b', title: 'B', list: 'L2' },
+  ];
+  // Before: one project with backlog mode on.
+  let b = B.fromLists({ on: true, groups: [{ id: 'main', name: 'Active', slots: 2, launch: 'code', dir: 'C:/x' }] }, [{ id: 'L1', name: 'Work' }, { id: 'L2', name: 'Home' }], open);
+  assert.deepEqual(b.groups.map((g) => [g.id, g.name, g.lanes]), [['L1', 'Work', true], ['L2', 'Home', false]]);
+  assert.equal(b.groups[0].slots, 2);
+  assert.equal(b.groups[0].dir, 'C:/x'); // the main list keeps the old setup
+  assert.equal(b.on, true);
+  b = B.reconcile(b, open);
+  assert.equal(B.groupOf(b, 'a'), 'L1');
+  assert.equal(B.groupOf(b, 'b'), 'L2');
+  // Plain lists never fill slots, even with a trigger.
+  b = B.patchItem(b, 'b', { when: 'slot' });
+  b = B.fill(b);
+  assert.equal(b.items.b.lane, 'queued');
+  // Settings kept on the next sync; turning a list off is remembered.
+  b.groups[0].lanes = false;
+  b = B.fromLists(b, [{ id: 'L1', name: 'Work' }, { id: 'L2', name: 'Home' }], open);
+  assert.equal(b.groups[0].lanes, false);
+  assert.equal(b.on, false);
+  // A task moved to another list in Google follows it.
+  b = B.fromLists(b, [{ id: 'L1', name: 'Work' }, { id: 'L2', name: 'Home' }], [{ id: 'a', title: 'A', list: 'L2' }, open[1]]);
+  assert.equal(B.groupOf(b, 'a'), 'L2');
+});

@@ -464,7 +464,8 @@ $('cl-code').addEventListener('click', async () => {
   setTimeout(() => (b.textContent = 'Copy for Claude Code'), 2500);
 });
 
-// ---------- Groups (backlog Active split; optional Claude session per open slot) ----------
+// ---------- Lists: per Google list, categories on/off (Active / Queued /
+// Evergreen), its slots and what a free slot starts ----------
 const LAUNCH_WORDS = { off: 'Nothing', code: 'Claude Code', chat: 'Claude chat' };
 const grpOpen = new Set(); // groups whose details are open
 function readGroups() {
@@ -472,9 +473,9 @@ function readGroups() {
     const v = (k) => d.querySelector(`[data-k="${k}"]`);
     return {
       id: d.dataset.id,
-      name: v('name').value,
+      name: d.dataset.name,
+      lanes: d.dataset.lanes === '1',
       slots: +v('slots').value,
-      match: v('match').value,
       launch: d.dataset.launch,
       dir: v('dir').value,
       taskMsg: v('taskMsg').value,
@@ -494,7 +495,8 @@ async function saveGroups(groups = readGroups(), rebuild = true) {
   }
 }
 function grpSummary(g) {
-  return [el('b', null, g.name), el('span', null, ` · ${g.slots} slot${g.slots > 1 ? 's' : ''}${g.match ? ' · ' + g.match : ''}${g.launch === 'off' ? '' : ' · ' + LAUNCH_WORDS[g.launch]}`)];
+  if (!g.lanes) return [el('b', null, g.name)];
+  return [el('b', null, g.name), el('span', null, ` · Categories · ${g.slots} slot${g.slots > 1 ? 's' : ''}${g.launch === 'off' ? '' : ' · ' + LAUNCH_WORDS[g.launch]}`)];
 }
 function renderGroups(force) {
   const list = $('grp-list');
@@ -508,6 +510,8 @@ function renderGroups(force) {
     const d = el('details', 'grp');
     d.dataset.id = g.id;
     d.dataset.launch = g.launch;
+    d.dataset.name = g.name;
+    d.dataset.lanes = g.lanes ? '1' : '';
     d.open = grpOpen.has(g.id);
     d.addEventListener('toggle', () => (d.open ? grpOpen.add(g.id) : grpOpen.delete(g.id)));
     const sum = el('summary');
@@ -528,8 +532,22 @@ function renderGroups(force) {
       if (attrs.off) Object.assign(input, { disabled: true, title: attrs.off });
       return f;
     };
+    // Categories: this list sorted into Active / Queued / Evergreen, or plain.
+    const catSeg = el('div', 'tabs st-seg');
+    for (const [k, label] of [['', 'Off'], ['1', 'On']]) {
+      const b = el('button', 'tab', label);
+      b.setAttribute('aria-selected', String((g.lanes ? '1' : '') === k));
+      b.addEventListener('click', () => {
+        d.dataset.lanes = k;
+        saveGroups();
+      });
+      catSeg.append(b);
+    }
+    const cat = el('div', 'field');
+    cat.title = 'Active, Queued and Evergreen for this list';
+    cat.append(el('span', null, 'Categories'), catSeg);
     const row = el('div', 'grp__row');
-    row.append(field('Name', 'name', g.name), field('Slots', 'slots', g.slots, { type: 'number', min: 1, max: 9 }), field('Max starts an hour', 'perHour', g.perHour, { type: 'number', min: 1, max: 30 }));
+    row.append(field('Slots', 'slots', g.slots, { type: 'number', min: 1, max: 9 }), field('Max starts an hour', 'perHour', g.perHour, { type: 'number', min: 1, max: 30 }));
     const seg = el('div', 'tabs st-seg');
     for (const k of ['off', 'code', 'chat']) {
       const b = el('button', 'tab', LAUNCH_WORDS[k]);
@@ -543,16 +561,17 @@ function renderGroups(force) {
     const when = el('div', 'field');
     when.append(el('span', null, 'When a slot opens, start'), seg);
     const off = g.launch === 'off';
+    for (const x of [row, when]) x.hidden = !g.lanes;
     body.append(
+      cat,
       row,
-      field('Words', 'match', g.match),
       when,
-      field('Folder', 'dir', g.dir, { hide: g.launch !== 'code' }),
-      field('Message for a task', 'taskMsg', g.taskMsg, { area: true, hide: off }),
-      field('Message when nothing is queued', 'emptyMsg', g.emptyMsg, { area: true, hide: off, off: S.claude && S.claude.on ? '' : 'Needs Settings → Claude turned on, so the session can add its task here.' })
+      field('Folder', 'dir', g.dir, { hide: !g.lanes || g.launch !== 'code' }),
+      field('Message for a task', 'taskMsg', g.taskMsg, { area: true, hide: !g.lanes || off }),
+      field('Message when nothing is queued', 'emptyMsg', g.emptyMsg, { area: true, hide: !g.lanes || off, off: S.claude && S.claude.on ? '' : 'Needs Settings → Claude turned on, so the session can add its task here.' })
     );
     const acts = el('div', 'actions');
-    if (!off) {
+    if (g.lanes && !off) {
       const test = el('button', 'btn btn--quiet', 'Start one now');
       test.addEventListener('click', async () => {
         const r = await api.backlogTest(g.id);
@@ -561,22 +580,12 @@ function renderGroups(force) {
       });
       acts.append(test);
     }
-    if (groups.length > 1) {
-      const del = el('button', 'btn btn--quiet', 'Remove project');
-      del.addEventListener('click', () => saveGroups(readGroups().filter((x) => x.id !== g.id)));
-      acts.append(del);
-    }
     if (acts.children.length) body.append(acts);
     d.append(sum, body);
     list.append(d);
   });
-  $('grp-add').hidden = groups.length >= 8;
+  $('grp-card').hidden = !S.connected || !groups.length;
 }
-$('grp-add').addEventListener('click', () => {
-  const id = 'g' + Date.now().toString(36);
-  grpOpen.add(id);
-  saveGroups([...readGroups(), { id, name: 'Project ' + (readGroups().length + 1), slots: 1, launch: 'off' }]);
-});
 
 // Send: post the notes to GitHub for the nightly Claude batch. Without a
 // token yet, Send opens the token field first.

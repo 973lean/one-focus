@@ -214,6 +214,11 @@ class Client {
   move(listId, id, previous) {
     return this.api('POST', `/lists/${enc(listId)}/tasks/${enc(id)}/move${previous ? '?previous=' + enc(previous) : ''}`);
   }
+
+  // To the top of another list (Google keeps the task, its id may change).
+  moveToList(listId, id, dest) {
+    return this.api('POST', `/lists/${enc(listId)}/tasks/${enc(id)}/move?destinationTasklist=${enc(dest)}`);
+  }
 }
 
 module.exports = { signIn, revoke, Client, AuthError };

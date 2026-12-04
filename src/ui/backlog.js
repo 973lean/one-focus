@@ -8,7 +8,20 @@
 // (main process); this file draws it.
 // The ui/*.js files share one global scope (plain scripts, loaded in order by index.html).
 
-const backlogOn = () => !!(S && S.backlog && S.backlog.on);
+// Lists are the groups: each Google list shown is a tab on View, and each has
+// its own switch for Active / Queued / Evergreen (off: a plain list).
+function shownLists() {
+  if (!S || !S.mainListId) return [];
+  const names = Object.fromEntries((S.googleLists || []).map((l) => [l.id, l.title]));
+  const extra = (S.settings.extraLists || []).filter((x) => x && x !== S.mainListId);
+  return [{ id: S.mainListId, name: names[S.mainListId] || S.settings.listName || 'Tasks' }, ...extra.map((x) => ({ id: x, name: names[x] || 'List' }))];
+}
+function curList() {
+  const ls = shownLists();
+  return (ls.find((l) => l.id === (S.backlog && S.backlog.listTab)) || ls[0] || {}).id || null;
+}
+const listLanes = (id) => !!(S && S.backlog && (S.backlog.groups || []).some((g) => g.id === id && g.lanes));
+const backlogOn = () => !!(S && S.backlog && listLanes(curList()));
 
 // Lanes as the main process orders them (see Backlog.lanes).
 function backlogLanes() {
@@ -117,9 +130,12 @@ function openBlMenu(btn, items, at = null) {
   document.addEventListener('keydown', blMenuKey, true);
 }
 
-function backlogList() {
+function backlogList(gid) {
   closeBlMenu();
-  const L = backlogLanes();
+  const L0 = backlogLanes();
+  const gInfo = L0.groups.find((g) => g.id === gid) || L0.groups[0];
+  const mine = (r) => r.group === gInfo.id;
+  const L = { ...L0, active: L0.active.filter(mine), queued: L0.queued.filter(mine), evergreen: L0.evergreen.filter(mine), groups: [gInfo] };
   const box = el('div', 'su-tasks bl');
   const full = L.groups.every((g) => L.active.filter((r) => r.group === g.id).length + (g.pending || []).length >= g.slots);
   const needsYou = L.active.some((r) => r.turn === 'you');
@@ -351,59 +367,8 @@ function backlogList() {
   };
 
   // Day tabs (quiet, on hover; they stay while one is picked): which part of
-  // each queue to show. On Today, → Tomorrow moves today's to tomorrow.
-  // Projects: with more than one, each has its own tab (always shown). A dot
-  // marks a project with a task waiting on you; drop a task on a tab to move
-  // it there; + adds a project.
-  const many = L.groups.length > 1;
-  const cur = many ? (L.groups.find((g) => g.id === S.backlog.projectTab) || L.groups[0]).id : null;
-  if (many) {
-    const pt = el('div', 'bl-ptabs');
-    for (const g of L.groups) {
-      const b = el('button', 'bl-ptab', g.name);
-      b.dataset.group = g.id;
-      b.setAttribute('aria-selected', String(g.id === cur));
-      if (L.active.some((r) => r.group === g.id && r.turn === 'you')) {
-        b.classList.add('has-ask');
-        b.title = 'Something here is waiting on you';
-      }
-      b.addEventListener('click', async () => ((S = await api.backlog({ projectTab: g.id })), render()));
-      pt.append(b);
-    }
-    if (L.groups.length < 8) {
-      const plus = el('button', 'bl-ptab bl-ptab--add', '+');
-      plus.title = 'New project';
-      plus.addEventListener('click', () => {
-        const input = el('input', 'bl-ptab__new');
-        Object.assign(input, { type: 'text', maxLength: 40, placeholder: 'Project', spellcheck: false });
-        let done = false;
-        const finish = async (save) => {
-          if (done) return;
-          done = true;
-          rowEdit = false;
-          const name = input.value.trim();
-          input.remove(); // so the redraw isn't held back as typing
-          if (!save || !name) return render();
-          const id = 'g' + Date.now().toString(36);
-          const groups = (S.backlog.groups || []).map((g) => ({ ...g }));
-          S = await api.backlog({ groups: [...groups, { id, name, slots: 1, match: '', launch: 'off' }], projectTab: id });
-          render();
-        };
-        input.addEventListener('keydown', (e) => {
-          e.stopPropagation();
-          if (e.key === 'Enter') finish(true);
-          if (e.key === 'Escape') finish(false);
-        });
-        input.addEventListener('blur', () => finish(true));
-        rowEdit = true;
-        plus.replaceWith(input);
-        input.focus();
-      });
-      pt.append(plus);
-    }
-    box.append(pt);
-  }
-
+  // the queue to show. On Today, → Tomorrow moves today's to tomorrow.
+  const cur = gInfo.id;
   const tab = S.backlog.dayTab || 'all';
   const tabs = el('div', 'bl-days' + (tab !== 'all' ? ' is-set' : ''));
   for (const [k, label] of [['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['later', 'Later']]) {
@@ -412,17 +377,17 @@ function backlogList() {
     b.addEventListener('click', async () => ((S = await api.backlog({ dayTab: k })), render()));
     tabs.append(b);
   }
-  if (tab === 'today' && L.queued.some((r) => inDayTab(r, 'today') && (!cur || r.group === cur))) {
+  if (tab === 'today' && L.queued.some((r) => inDayTab(r, 'today'))) {
     const push = el('button', 'bl-days__push', '→ Tomorrow');
     push.title = 'Move everything planned for today to tomorrow';
-    push.addEventListener('click', async () => ((S = await api.backlog({ pushTo: tomorrowKey(), ...(cur ? { group: cur } : {}) })), render()));
+    push.addEventListener('click', async () => ((S = await api.backlog({ pushTo: tomorrowKey(), group: cur })), render()));
     tabs.append(push);
   }
   box.append(tabs);
 
-  // The project's section: what's in flight, its slots, then its queue
+  // The list's section: what's in flight, its slots, then its queue
   // (quieter), then a field to add to it on hover.
-  for (const g of many ? L.groups.filter((x) => x.id === cur) : L.groups) {
+  for (const g of L.groups) {
     const sec = el('section', 'bl-group');
     sec.dataset.group = g.id;
     const rows = L.active.filter((r) => r.group === g.id);
@@ -440,7 +405,7 @@ function backlogList() {
       const tm = el('span', 'bl-slot__time', ago(p.at));
       Object.assign(tm.dataset, { kind: 'ago', at: p.at });
       h.append(el('i'), el('span', null, 'Starting Claude ·'), tm);
-      h.title = 'A Claude session was started for this project; the slot is held until it adds its task (up to 15 minutes).';
+      h.title = 'A Claude session was started for this list; the slot is held until it adds its task (up to 15 minutes).';
       ul.append(h);
     }
     for (let i = rows.length + holds.length; i < g.slots; i++) ul.append(el('li', 'bl-slot', 'Open slot'));
@@ -451,26 +416,6 @@ function backlogList() {
     box.append(sec);
   }
 
-  // A new group: a slim line on hover after the last one.
-  const ng = el('div', 'su-tasks__addwrap bl-add bl-newgroup');
-  const ngIn = el('input', 'su-tasks__add');
-  ngIn.type = 'text';
-  ngIn.maxLength = 40;
-  ngIn.placeholder = 'New project';
-  ngIn.addEventListener('keydown', async (e) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') return ngIn.blur();
-    if (e.key !== 'Enter' || !ngIn.value.trim()) return;
-    const name = ngIn.value.trim();
-    ngIn.value = '';
-    ngIn.blur();
-    const groups = (S.backlog.groups || []).map((g) => ({ ...g }));
-    const id = 'g' + Date.now().toString(36);
-    S = await api.backlog({ groups: [...groups, { id, name, slots: 1, match: '', launch: 'off' }], projectTab: id });
-    render();
-  });
-  ng.append(ngIn);
-
   // Evergreen: standing tasks. Brighter when every slot is busy and nothing
   // needs you: it's what to do while you wait.
   const waiting = full && !needsYou && L.active.length > 0;
@@ -479,7 +424,6 @@ function backlogList() {
   if (waiting) eg.classList.add('is-now'), egList.classList.add('is-now');
   eg.append(head('Evergreen', ''), egList);
   box.append(eg);
-  if (!many) box.append(ng); // one project: a slim line at the very end (with tabs, + does it)
   return box;
 }
 let rowEdit = false; // a deadline picker or the prompt editor is open
@@ -487,7 +431,7 @@ let rowEdit = false; // a deadline picker or the prompt editor is open
 function whenLabel(w, L) {
   w = String(w || '');
   if (w === 'slot') return 'when a slot opens';
-  if (w === 'empty') return 'when its project is empty';
+  if (w === 'empty') return 'when its list is empty';
   if (w.startsWith('after:')) {
     const t = S.today.open.find((x) => x.id === w.slice(6));
     return 'after ' + (t ? '“' + t.title + '”' : 'a task') + ' is done';
@@ -515,7 +459,7 @@ function openPromptEditor(main, r, L) {
   };
   opt('', 'By hand');
   opt('slot', 'When a slot opens');
-  opt('empty', 'When the project is empty');
+  opt('empty', 'When the list is empty');
   for (const x of [...L.active, ...L.queued].filter((y) => y.group === r.group && y.task.id !== r.task.id)) opt('after:' + x.task.id, 'After “' + (x.task.title.length > 40 ? x.task.title.slice(0, 39) + '…' : x.task.title) + '”');
   opt('at', 'At a time');
   const at = el('input', 'bl-prompt__at');
@@ -574,15 +518,15 @@ function beginLaneDrag(e, li, box) {
   rowDrag = { x: e.clientX, y: e.clientY };
   box.classList.add('is-dragging');
 
-  const ptabs = [...document.querySelectorAll('#vw-list .bl-ptab[data-group]')];
+  const ptabs = [...document.querySelectorAll('#vw-list .bl-ptab[data-list]')];
   const move = (ev) => {
     ghost.style.transform = `translate(${ev.clientX - rowDrag.x}px, ${ev.clientY - rowDrag.y}px)`;
-    // Over another project's tab: it moves to that project's queue.
+    // Over another list's tab: it moves to that list (its queue).
     const overTab = ptabs.find((t) => { const r = t.getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top - 6 && ev.clientY <= r.bottom + 6; });
     for (const t of ptabs) t.classList.toggle('is-drop', t === overTab);
     if (overTab && overTab.getAttribute('aria-selected') !== 'true') {
       line.hidden = true;
-      target = { lane: 'queued', index: null, group: overTab.dataset.group };
+      target = { lane: 'queued', index: null, group: overTab.dataset.list };
       return;
     }
     // The lane under the pointer (its heading counts), else the nearest.
@@ -660,7 +604,7 @@ function paintBacklogCorner() {
   if (mini) paintMini();
 }
 $('bl-toggle').addEventListener('click', async () => {
-  S = await api.backlog({ on: !backlogOn() });
+  S = await api.backlog({ lanes: !backlogOn(), group: curList() });
   if (!backlogOn()) closeMini();
   render();
 });
@@ -736,70 +680,6 @@ function paintMini(force) {
     clBox.append(d, c);
   }
   mini.append(row('Claude', clBox));
-  // Groups: name, slots, what a free slot starts.
-  const head = el('div', 'bl-mini__head');
-  head.append(el('span', 'bl-mini__label', 'Projects'));
-  const more = el('button', 'bl-act', 'All settings');
-  more.title = 'Folders, words and messages: Settings → Projects';
-  more.addEventListener('click', () => {
-    closeMini();
-    setView('settings');
-    setTimeout(() => $('grp-card') && $('grp-card').scrollIntoView({ block: 'start' }), 60);
-  });
-  head.append(more);
-  mini.append(head);
-  const groups = (b.groups || []).map((g) => ({ ...g }));
-  const save = async () => ((S = await api.backlog({ groups })), render());
-  for (const g of groups) {
-    const r = el('div', 'bl-mini__grp');
-    const name = el('input', 'bl-mini__name');
-    Object.assign(name, { type: 'text', value: g.name, maxLength: 40, spellcheck: false });
-    name.addEventListener('change', () => ((g.name = name.value.trim() || g.name), save()));
-    name.addEventListener('keydown', (e) => e.key === 'Enter' && name.blur());
-    const slots = el('span', 'bl-mini__slots');
-    const minus = el('button', 'bl-act', '−');
-    const n = el('span', null, String(g.slots));
-    const plus = el('button', 'bl-act', '+');
-    minus.disabled = g.slots <= 1;
-    plus.disabled = g.slots >= 9;
-    minus.title = 'One slot fewer';
-    plus.title = 'One slot more';
-    minus.addEventListener('click', () => ((g.slots -= 1), save()));
-    plus.addEventListener('click', () => ((g.slots += 1), save()));
-    slots.append(minus, n, plus);
-    const starts = el('select', 'bl-mini__starts');
-    for (const [v, label] of [['off', 'Starts nothing'], ['code', 'Claude Code'], ['chat', 'Claude chat']]) {
-      const o = el('option', null, label);
-      o.value = v;
-      starts.append(o);
-    }
-    starts.value = g.launch;
-    starts.title = 'What a free slot starts';
-    starts.addEventListener('change', () => ((g.launch = starts.value), save()));
-    r.append(name, slots, starts);
-    if (groups.length > 1) {
-      const del = el('button', 'bl-act bl-mini__del', '×');
-      del.title = 'Remove project';
-      del.addEventListener('click', () => {
-        groups.splice(groups.indexOf(g), 1);
-        save();
-      });
-      r.append(del);
-    }
-    mini.append(r);
-  }
-  if (groups.length < 8) {
-    const add = el('input', 'bl-mini__name bl-mini__add');
-    Object.assign(add, { type: 'text', maxLength: 40, placeholder: 'New project', spellcheck: false });
-    add.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || !add.value.trim()) return;
-      groups.push({ id: 'g' + Date.now().toString(36), name: add.value.trim(), slots: 1, match: '', launch: 'off' });
-      add.value = '';
-      add.blur();
-      save();
-    });
-    mini.append(add);
-  }
 }
 $('bl-tidy').addEventListener('click', async () => {
   const b = $('bl-tidy');

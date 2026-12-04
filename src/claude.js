@@ -36,7 +36,7 @@ const TOOLS = [
         request: { type: 'string', description: 'What you need from the user, as a short instruction. Implies status "needs_you".' },
         link: { type: 'string', description: 'URL of this chat or session (https), if you know it, so the user can jump back in.' },
         top: { type: 'boolean', description: 'Put it at the top of the queue instead of the end.' },
-        group: { type: 'string', description: 'Group name from one_focus_backlog (each group has its own active slots). If One Focus started this session for a group, use that one. Leave out to let One Focus sort it by its words.' },
+        group: { type: 'string', description: 'List name from one_focus_backlog (each Google Tasks list is a group with its own active slots). If One Focus started this session for a list, use that one. Leave out for the main list.' },
         work_day: { type: 'string', description: 'The day the user plans to work on it, YYYY-MM-DD (empty string clears it). Not a deadline.' },
         due: { type: 'string', description: 'Deadline as YYYY-MM-DD, if the task has one.' },
         details: { type: 'string', description: 'At most two short lines: only what is needed to act. Longer material belongs in the chat, not the task.' },
@@ -59,7 +59,7 @@ const TOOLS = [
         request: { type: 'string', description: 'What you need from the user now. Sets status "needs_you". Empty string clears it.' },
         link: { type: 'string', description: 'URL of the chat or session (https). Empty string removes it.' },
         title: { type: 'string', description: 'A new title.' },
-        group: { type: 'string', description: 'Move it to this group (name from one_focus_backlog).' },
+        group: { type: 'string', description: 'Move it to this list (name from one_focus_backlog).' },
         work_day: { type: 'string', description: 'The day the user plans to work on it, YYYY-MM-DD (empty string clears it). Not a deadline.' },
         due: { type: 'string', description: 'Deadline as YYYY-MM-DD; empty string removes it.' },
         details: { type: 'string', description: 'New details (Google Tasks notes). At most two short lines: only what is needed to act. Longer material belongs in the chat, not the task.' },
@@ -96,7 +96,7 @@ function describe(view) {
   const groups = view.groups || [];
   const gname = (r) => (groups.length > 1 ? ` [${(groups.find((g) => g.id === r.group) || {}).name || ''}]` : '');
   lines.push(`Active ${view.active.length}/${view.slots}${view.auto ? ' (auto fills from the queue)' : ''}:`);
-  if (groups.length > 1) lines.push('  Groups: ' + groups.map((g) => `${g.name} ${g.active}/${g.slots}`).join(', '));
+  if (groups.length > 1) lines.push('  Lists: ' + groups.map((g) => `${g.name} ${g.active}/${g.slots}`).join(', '));
   if (!view.active.length) lines.push('  (none)');
   const due = (r) => (r.day ? ` (work day ${r.day})` : '') + (r.deadline ? ` (due ${r.deadline})` : '') + (r.when ? ` (runs: ${r.when})` : '') + (r.task.notes ? ` — details: ${r.task.notes.replace(/\s+/g, ' ').slice(0, 160)}` : '');
   for (const r of view.active) lines.push(`  - [${r.turn === 'you' ? 'needs you' : 'running'}]${gname(r)} ${r.task.title} (id ${r.task.id})${due(r)}${r.ask ? ` — request: ${r.ask}` : ''}${r.link ? ` — ${r.link}` : ''}`);

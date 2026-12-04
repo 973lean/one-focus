@@ -1106,13 +1106,18 @@ function tasksList(opts = {}) {
     return li;
   };
   // Tasks with a time sort by that time, so only the rest can be moved.
-  const movable = S.today.open.filter((t) => !planOf('g:' + t.id) && !goalOf('g:' + t.id));
+  const only = opts.only || null; // one list (View's tab)
+  const inOnly = (t) => !only || (t.list || S.mainListId) === only;
+  const movable = S.today.open.filter((t) => inOnly(t) && !planOf('g:' + t.id) && !goalOf('g:' + t.id));
   if (!S.connected) ul.append(el('li', 'empty', 'Connect Google Tasks in Settings to see your list here.'));
   // Finished in the last 24 hours follow straight on (they clear by themselves
   // a day later; the corner button clears them all now).
   const recent = S.today.recent || S.today.done;
-  const extra = (S.settings.extraLists || []).filter((x) => x && x !== S.mainListId);
-  if (!extra.length) {
+  const extra = only ? [] : (S.settings.extraLists || []).filter((x) => x && x !== S.mainListId);
+  if (only) {
+    for (const t of S.today.open.filter(inOnly)) ul.append(row(t, false));
+    for (const t of recent.filter(inOnly)) ul.append(row(t, true));
+  } else if (!extra.length) {
     for (const t of S.today.open) ul.append(row(t, false));
     for (const t of recent) ul.append(row(t, true));
   } else {
@@ -1153,7 +1158,7 @@ function tasksList(opts = {}) {
     if (e.key !== 'Enter' || !add.value.trim()) return;
     const title = add.value.trim();
     add.value = '';
-    await api.task('add', null, title);
+    await api.task('add', only && only !== S.mainListId ? 'list:' + only : null, title);
     setTimeout(() => { const again = document.querySelector('.su-tasks__add'); if (again) again.focus(); }, 60);
   });
   box.append(ul);
@@ -1259,7 +1264,28 @@ function renderViewTab() {
     logSig = workSig;
     api.getLog().then((d) => ((logData = d), renderViewTab()));
   }
-  box.replaceChildren(backlogOn() ? backlogList() : tasksList({ inMain: true }));
+  // One tab per Google list (with more than one); each is a plain list or,
+  // with its categories on (Settings → Lists), Active / Queued / Evergreen.
+  const ls = shownLists();
+  const cur = curList();
+  const body = listLanes(cur) ? backlogList(cur) : tasksList({ inMain: true, only: ls.length > 1 ? cur : null });
+  if (ls.length > 1) {
+    const pt = el('div', 'bl-ptabs');
+    for (const l of ls) {
+      const b = el('button', 'bl-ptab', l.name);
+      b.dataset.list = l.id;
+      b.setAttribute('aria-selected', String(l.id === cur));
+      const asks = Object.entries((S.backlog && S.backlog.items) || {}).some(([id, it]) => it.lane === 'active' && it.turn === 'you' && (S.backlog.groupOf || {})[id] === l.id);
+      if (asks && l.id !== cur) {
+        b.classList.add('has-ask');
+        b.title = 'Something here is waiting on you';
+      }
+      b.addEventListener('click', async () => ((S = await api.backlog({ listTab: l.id })), render()));
+      pt.append(b);
+    }
+    body.prepend(pt);
+  }
+  box.replaceChildren(body);
   if (refocus) {
     const f = refocus === '*' ? box.querySelector('.su-tasks__add') : box.querySelector(`.bl-group[data-group="${CSS.escape(refocus)}"] .su-tasks__add`);
     if (f) f.focus();

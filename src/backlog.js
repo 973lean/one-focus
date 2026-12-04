@@ -7,8 +7,9 @@
 //   queued    — waiting for a free slot, in order.
 //   evergreen — standing tasks to do while every slot is busy. Ticking one
 //               only records when you last did it; it stays.
-// Groups split Active: each has its own slots and words that sort tasks into
-// it ("roblox, rbx"). A group can start a Claude session when a slot opens:
+// Groups are the Google Tasks lists shown (fromLists): each list is one group
+// with its own slots, and its own switch (lanes) for sorting its tasks into
+// Active / Queued / Evergreen at all — a list with it off is a plain list. A group can start a Claude session when a slot opens:
 // for the task that just took the slot (taskMsg), or, with nothing queued,
 // with a standing message (emptyMsg) so Claude finds the next thing itself.
 // A session started that way holds its slot ("pending") until Claude adds its
@@ -28,7 +29,7 @@ const clamp = (n, a, z, d) => Math.min(Math.max(Math.round(+n) || d, a), z);
 
 function normGroup(g = {}, i = 0) {
   return {
-    id: String(g.id || 'g' + (i + 1)).replace(/[^\w-]/g, '').slice(0, 40) || 'g' + (i + 1),
+    id: String(g.id || 'g' + (i + 1)).replace(/[^\w=+\/-]/g, '').slice(0, 200) || 'g' + (i + 1),
     name: String(g.name || '').trim().slice(0, 40) || (i ? 'Group ' + (i + 1) : 'Active'),
     slots: clamp(g.slots, 1, MAX_SLOTS, 3),
     match: String(g.match || '').slice(0, 200),
@@ -37,6 +38,7 @@ function normGroup(g = {}, i = 0) {
     taskMsg: g.taskMsg == null ? '{task}' : String(g.taskMsg).slice(0, 4000),
     emptyMsg: String(g.emptyMsg || '').slice(0, 4000),
     perHour: clamp(g.perHour, 1, 30, 6),
+    lanes: g.lanes !== false, // Active / Queued / Evergreen for this list (off: a plain list)
   };
 }
 
@@ -45,7 +47,7 @@ function normalize(bl) {
   b.items = { ...(b.items || {}) };
   const seen = new Set();
   b.groups = (Array.isArray(b.groups) && b.groups.length ? b.groups : [{ id: 'main', name: 'Active', slots: b.slots }])
-    .slice(0, 8)
+    .slice(0, 13)
     .map(normGroup)
     .map((g, i) => {
       let id = g.id;
@@ -127,7 +129,37 @@ function ensureItem(b, t, now) {
     return;
   }
   const at = t.updated && Date.parse(t.updated) < now.getTime() ? new Date(t.updated).toISOString() : now.toISOString();
-  b.items[t.id] = { lane: 'queued', rank: nextRank(b, 'queued'), queuedAt: at, title: t.title, addedAt: now.toISOString() };
+  b.items[t.id] = { lane: 'queued', rank: nextRank(b, 'queued'), queuedAt: at, title: t.title, addedAt: now.toISOString(), ...(t.list ? { group: t.list } : {}) };
+}
+
+// The groups are the lists shown, in order ([{ id, name }]); every task is in
+// its own list's group. Each list keeps its setup (slots, sessions, lanes);
+// a newly shown list starts plain. The first time (groups were projects
+// before), the main list takes over the first project's setup, with lanes on
+// if backlog mode was. on = any list has lanes.
+function fromLists(bl, lists, open = []) {
+  if (!Array.isArray(lists) || !lists.length) return normalize(bl);
+  const legacy = !(bl && Array.isArray(bl.groups) && bl.groups.some((g) => g && lists.some((l) => l.id === g.id) && 'lanes' in g));
+  const b = normalize(bl);
+  const old = new Map(b.groups.map((g) => [g.id, g]));
+  b.groups = lists.slice(0, 13).map((l, i) => {
+    const prev = old.get(l.id) || (legacy && i === 0 ? { ...b.groups[0], lanes: !!(bl && bl.on) } : { slots: 3, launch: 'off', lanes: false });
+    return normGroup({ ...prev, id: l.id, name: l.name, match: '', lanes: legacy && i === 0 ? !!(bl && bl.on) : prev.lanes }, i);
+  });
+  const ids = new Set(b.groups.map((g) => g.id));
+  for (const t of open) {
+    const it = b.items[t.id];
+    const gid = ids.has(t.list) ? t.list : b.groups[0].id;
+    if (it && it.group !== gid) {
+      const next = { ...it, group: gid };
+      delete next.pinned;
+      b.items[t.id] = next;
+    }
+  }
+  b.pending = b.pending.filter((p) => ids.has(p.group));
+  b.slots = b.groups.reduce((n, g) => n + g.slots, 0);
+  b.on = b.groups.some((g) => g.lanes);
+  return b;
 }
 // One task finished here (before Google confirms): it leaves its lane now.
 function drop(bl, id, now = new Date()) {
@@ -165,6 +197,7 @@ function fill(bl, now = new Date()) {
   const b = normalize(bl);
   b.pending = livePending(b, now);
   for (const g of b.groups) {
+    if (!g.lanes) continue; // a plain list never fills slots
     let free = freeIn(b, g.id, now);
     for (const [id] of inLane(b, 'queued').filter(([x]) => groupOf(b, x) === g.id).sort(byRank)) {
       if (free <= 0) break;
@@ -370,7 +403,7 @@ function launches(bl, now = new Date(), { mcp = true } = {}) {
   }
   if (b.on && b.auto && mcp)
     for (const g of b.groups) {
-      if (g.launch === 'off' || !g.emptyMsg.trim() || used(g.id) >= g.perHour) continue;
+      if (!g.lanes || g.launch === 'off' || !g.emptyMsg.trim() || used(g.id) >= g.perHour) continue;
       if (freeIn(b, g.id, now) <= 0) continue;
       if (inLane(b, 'queued').some(([x]) => groupOf(b, x) === g.id)) continue;
       const sig = g.slots + ':' + (b.rev[g.id] || 0);
@@ -413,4 +446,4 @@ function lanes(bl, open, now = new Date()) {
   return { active, queued: rows('queued').sort(rank), evergreen: rows('evergreen').sort(rank), slots: b.slots, groups };
 }
 
-module.exports = { dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, drop, fill, move, claim, release, setTurn, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };
+module.exports = { fromLists, dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, drop, fill, move, claim, release, setTurn, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };
