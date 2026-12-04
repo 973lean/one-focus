@@ -63,6 +63,8 @@ function snapshot() {
     plans: plansFor([...today.open, ...today.done]),
     notes: state.notes || '',
     notesTokenSet: !!state.notesToken,
+    googleLists: (state.google.lists || []).map((l) => ({ id: l.id, title: l.title })),
+    mainListId: state.google.listId || null,
     backlog: backlogSnap(),
     claude: { on: !!(state.claude && state.claude.on), port: claudePort, error: claudeError, desktop: claudeDesktopOn },
     launches: launchLog,
@@ -293,8 +295,9 @@ const startOfDay = () => {
   return d;
 };
 // Google stores a task's date as midnight UTC of that day: keep "YYYY-MM-DD".
-const pick = (t) => ({ id: t.id, title: t.title.trim(), notes: t.notes || '', completed: t.completed || null, due: t.due ? t.due.slice(0, 10) : null, updated: t.updated || null });
-const byPosition = (a, b) => (a.position < b.position ? -1 : a.position > b.position ? 1 : 0);
+const pick = (t) => ({ id: t.id, title: t.title.trim(), notes: t.notes || '', completed: t.completed || null, due: t.due ? t.due.slice(0, 10) : null, updated: t.updated || null, list: t.list || null });
+// Main list first, then each extra list in order; inside a list, Google's order.
+const byPosition = (a, b) => (a._li || 0) - (b._li || 0) || (a.position < b.position ? -1 : a.position > b.position ? 1 : 0);
 
 let syncing = null;
 function sync() {
@@ -331,13 +334,14 @@ let tmpN = 0;
 function addLocally(fields, { after = null, top = false } = {}) {
   const id = 'tmp-' + Date.now().toString(36) + '-' + tmpN++;
   const due = fields.due ? String(fields.due).slice(0, 10) : null;
-  const t = { id, title: fields.title, notes: fields.notes || '', completed: null, due, items: [] };
+  const list = fields.list || state.google.listId;
+  const t = { id, title: fields.title, notes: fields.notes || '', completed: null, due, items: [], list };
   pendingAdd.set(id, t);
   today = { ...today, open: top ? [t, ...today.open] : [...today.open, t] };
   if (state.backlog && state.backlog.on) state.backlog = Backlog.ensure(state.backlog, t);
   toGoogle(async (c, l) => {
     try {
-      const made = await c.insert(l, { title: fields.title, notes: fields.notes || undefined, due: due ? due + 'T00:00:00.000Z' : undefined }, top ? undefined : after ? rid(after) : undefined);
+      const made = await c.insert(list, { title: fields.title, notes: fields.notes || undefined, due: due ? due + 'T00:00:00.000Z' : undefined }, top ? undefined : after ? rid(after) : undefined);
       swapId(id, made.id);
     } catch (e) {
       // Google refused: take it back out (the error shows) rather than keep a task only here.
@@ -380,6 +384,13 @@ function swapId(tmp, real) {
   push();
 }
 
+// Which Google list a task lives in (tasks from extra lists carry `list`).
+function listFor(id) {
+  const r = rid(id);
+  const t = [...(today.open || []), ...(today.done || []), ...(today.recent || [])].find((x) => x.id === r || x.id === id) || pendingAdd.get(id);
+  return (t && t.list) || state.google.listId;
+}
+
 function editLocally(id, fields) {
   const upd = (list) => (list || []).map((t) => (t.id === id ? { ...t, ...fields } : t));
   today = { ...today, open: upd(today.open), done: upd(today.done), recent: upd(today.recent) };
@@ -402,7 +413,27 @@ async function doSync() {
       store.save(state);
     }
     const fetchedAt = Date.now(); // tasks added after this aren't in this list yet
-    const raw = await client.listTasks(listId);
+    // Extra lists (Settings → Google Tasks): each task keeps its list; lists stay
+    // in their own order (main list first), tasks in each list's own order.
+    const extra = (state.settings.extraLists || []).filter((x) => x && x !== listId);
+    const lists = [listId, ...extra];
+    const raw = [];
+    for (let li = 0; li < lists.length; li++) {
+      let items = [];
+      try {
+        items = await client.listTasks(lists[li]);
+      } catch (e) {
+        if (li === 0 || e.auth) throw e; // a removed extra list just drops out
+      }
+      for (const t of items) raw.push({ ...t, list: lists[li], _li: li });
+    }
+    // Names of every list on the account, for Settings (cheap, once in a while).
+    if (!state.google.lists || Date.now() - (state.google.listsAt || 0) > 10 * 60e3) {
+      try {
+        state.google.lists = await client.lists();
+        state.google.listsAt = Date.now();
+      } catch {}
+    }
     // Finished here but not confirmed by Google yet: already done.
     const all = raw
       .filter((t) => !t.parent && (t.title || '').trim() && !pendingGone.has(t.id))
@@ -446,7 +477,7 @@ async function doSync() {
       // The next copy follows the pattern (m.base) if one was kept by a
       // "this one only" change; otherwise it copies this task.
       const b = m.base || {};
-      const created = await client.insert(listId, { title: (b.title || t.title).trim(), notes: t.notes || undefined, due: next + 'T00:00:00.000Z' });
+      const created = await client.insert(t.list || listId, { title: (b.title || t.title).trim(), notes: t.notes || undefined, due: next + 'T00:00:00.000Z' });
       const meta = { repeat: m.repeat };
       if (m.mins) meta.mins = m.mins;
       if (m.plan) {
@@ -806,7 +837,8 @@ ipcMain.handle('plan:many', async (_e, list) => {
   store.save(state);
   for (const m of moved) {
     editLocally(m.id, { due: m.day });
-    toGoogle((c, l) => c.patch(l, rid(m.id), { due: m.day + 'T00:00:00.000Z' }), confirmEdit(m.id));
+    const lst = listFor(m.id);
+    toGoogle((c) => c.patch(lst, rid(m.id), { due: m.day + 'T00:00:00.000Z' }), confirmEdit(m.id));
   }
   push();
   return snapshot();
@@ -1039,7 +1071,7 @@ async function answerReminder(action) {
     // Done & start: the task you were on is finished, then the planned one begins.
     const prev = state.current;
     if (action === 'doneStart' && prev && prev.googleId && !isHold(prev) && state.google.listId)
-      await client.patch(state.google.listId, prev.googleId, { status: 'completed' }).catch(() => {});
+      await client.patch(listFor(prev.googleId), prev.googleId, { status: 'completed' }).catch(() => {});
     const t = today.open.find((x) => x.id === r.taskId);
     if (t) tracker.setCurrent({ key: 'g:' + t.id, title: t.title, googleId: t.id });
     if (action === 'doneStart') await resync();
@@ -1054,7 +1086,7 @@ async function answerReminder(action) {
 ipcMain.handle('item:action', async (_e, rawParent, action, itemId, value) => {
   const parentId = rid(rawParent);
   if (!client || !state.google.listId) return snapshot();
-  const listId = state.google.listId;
+  const listId = listFor(parentId);
   const t = today.open.find((x) => x.id === parentId) || today.done.find((x) => x.id === parentId);
   try {
     if (action === 'add' && String(value || '').trim()) {
@@ -1134,7 +1166,8 @@ ipcMain.handle('task:detail', async (_e, rawId, patch) => {
   if (typeof patch.notes === 'string') body.notes = patch.notes.slice(0, 8000);
   if (Object.keys(body).length) {
     editLocally(id, body);
-    toGoogle((c, l) => c.patch(l, rid(id), body), confirmEdit(id));
+    const lst = listFor(id);
+    toGoogle((c) => c.patch(lst, rid(id), body), confirmEdit(id));
   }
   push();
   return snapshot();
@@ -1150,7 +1183,7 @@ ipcMain.handle('task:duplicate', async (_e, id, raw) => {
   let previous = id;
   try {
     for (let i = 0; i < n; i++) {
-      const c = await client.insert(state.google.listId, { title: t.title, notes: t.notes || undefined, due: t.due ? t.due + 'T00:00:00.000Z' : undefined }, previous);
+      const c = await client.insert(listFor(id), { title: t.title, notes: t.notes || undefined, due: t.due ? t.due + 'T00:00:00.000Z' : undefined }, previous);
       previous = c.id;
       const meta = {};
       if (m.mins) meta.mins = m.mins;
@@ -1180,7 +1213,7 @@ ipcMain.handle('task:split', async (_e, id, cutIso, resumeIso) => {
   if (Number.isNaN(cut) || Number.isNaN(resume) || resume < cut || first < 5 || rest < 5) return { error: 'Nothing to split.' };
   try {
     const day = localDate(new Date(resume));
-    const c = await client.insert(state.google.listId, { title: t.title, notes: t.notes || undefined, due: day + 'T00:00:00.000Z' }, id);
+    const c = await client.insert(listFor(id), { title: t.title, notes: t.notes || undefined, due: day + 'T00:00:00.000Z' }, id);
     const copy = { plan: { start: new Date(resume).toISOString(), mins: rest }, goal: new Date(resume + rest * 60e3).toISOString(), mins: rest };
     if (m.category) copy.category = m.category;
     state.taskMeta['g:' + c.id] = copy;
@@ -1340,7 +1373,7 @@ const claudeDeps = () => ({
     if (typeof title === 'string' && title.trim()) body.title = title.trim().slice(0, 1024);
     if (typeof details === 'string') body.notes = details.slice(0, 8000);
     if (Object.keys(body).length) {
-      await client.patch(state.google.listId, t.id, body);
+      await client.patch(listFor(t.id), t.id, body);
       today.open = today.open.map((x) => (x.id === t.id ? { ...x, ...(body.title ? { title: body.title } : {}), ...('notes' in body ? { notes: body.notes } : {}) } : x));
     }
     if (status === 'done') return void completeNow(t.id);
@@ -1615,7 +1648,8 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
     store.save(state);
     const due = localDate(start);
     editLocally(id, { due });
-    toGoogle((c, l) => c.patch(l, rid(id), { due: due + 'T00:00:00.000Z' }), confirmEdit(id));
+    const lst = listFor(id);
+    toGoogle((c) => c.patch(lst, rid(id), { due: due + 'T00:00:00.000Z' }), confirmEdit(id));
   } else {
     delete meta.plan;
     delete meta.goal;
@@ -1860,7 +1894,8 @@ ipcMain.handle('current:start', async (_e, rawId) => {
   // Instant: moving it to the top of the list happens in Google in the background.
   if (today.open[0] && today.open[0].id !== t.id) {
     today = { ...today, open: [t, ...today.open.filter((x) => x.id !== t.id)] };
-    toGoogle((c, l) => c.move(l, rid(t.id)));
+    const lst = listFor(t.id);
+    toGoogle((c) => c.move(lst, rid(t.id)));
   }
   return { ok: true };
 });
@@ -1974,15 +2009,17 @@ function completeNow(id) {
   }
   store.save(state);
   push();
-  toGoogle((c, l) => c.patch(l, rid(id), { status: 'completed' }), () => (pendingDone.delete(id), pendingDone.delete(rid(id))));
+  const lst = listFor(id);
+  toGoogle((c) => c.patch(lst, rid(id), { status: 'completed' }), () => (pendingDone.delete(id), pendingDone.delete(rid(id))));
   return true;
 }
 
 ipcMain.handle('task:action', async (_e, action, rawId, value) => {
   const id = typeof rawId === 'string' ? rid(rawId) : rawId;
   if (!client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
-  const listId = state.google.listId;
+  const listId = listFor(id);
   const title = typeof value === 'string' ? value.trim().slice(0, 1024) : '';
+  const addList = typeof id === 'string' && id.startsWith('list:') ? id.slice(5) : null;
   if (action === 'complete') return completeNow(id) ? { ok: true } : { error: 'Couldn’t finish it.' };
   try {
     if (action === 'reopen') {
@@ -1992,12 +2029,15 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
       editLocally(id, { title });
       if (state.current && state.current.googleId === id) tracker.setCurrent({ ...state.current, title });
       push();
-      toGoogle((c, l) => c.patch(l, rid(id), { title }), confirmEdit(id));
+      const lst = listFor(id);
+      toGoogle((c) => c.patch(lst, rid(id), { title }), confirmEdit(id));
       return { ok: true };
     } else if (action === 'add' && title) {
       // Added from the Today tab: scheduled for today. From All: no date. Instant.
       const last = today.open[today.open.length - 1];
-      addLocally({ title, due: id === 'today' ? todayDue() : null }, { after: last && last.id });
+      const inList = addList ? today.open.filter((x) => (x.list || state.google.listId) === addList) : today.open;
+      const prevInList = inList[inList.length - 1];
+      addLocally({ title, due: id === 'today' ? todayDue() : null, list: addList || undefined }, { after: (addList ? prevInList : last) && (addList ? prevInList : last).id });
       store.save(state);
       push();
       return { ok: true };
@@ -2010,6 +2050,7 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
       store.save(state);
     } else if (action === 'delete') {
       // Gone at once here; Google is told in the background.
+      const lst = listFor(id); // before it leaves the lists
       pendingGone.add(id);
       const drop = (list) => (list || []).filter((t) => t.id !== id);
       today = { ...today, open: drop(today.open), done: drop(today.done), recent: drop(today.recent) };
@@ -2017,11 +2058,11 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
       delete state.taskMeta['g:' + id]; // its plan and repeat go with it
       store.save(state);
       push();
-      toGoogle((c, l) => c.remove(l, rid(id)), () => pendingGone.delete(id));
+      toGoogle((c) => c.remove(lst, rid(id)), () => pendingGone.delete(id));
       return { ok: true };
     }
     else if (action === 'focus') await client.move(listId, id);
-    else if (action === 'move') await client.move(listId, id, value || undefined);
+    else if (action === 'move') await client.move(listId, id, value && listFor(value) === listId ? value : undefined);
     else if (action === 'addStart' && title) {
       // Switch to something unplanned: add it to the top and start it now. Instant.
       const t = addLocally({ title, due: todayDue() }, { top: true });
@@ -2074,6 +2115,10 @@ ipcMain.handle('settings:update', async (_e, patch) => {
     const f = { ...(state.settings.features || {}) };
     for (const [k, v] of Object.entries(patch.features)) if (FEATURES.includes(k)) f[k] = !!v;
     state.settings.features = f;
+  }
+  if (Array.isArray(patch.extraLists)) {
+    state.settings.extraLists = patch.extraLists.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 12);
+    resync();
   }
   if ('popupStyle' in patch) state.settings.popupStyle = ['corner', 'bar', 'center'].includes(patch.popupStyle) ? patch.popupStyle : 'corner';
   if ('settingsMode' in patch) state.settings.settingsMode = patch.settingsMode === 'modal' ? 'modal' : 'inline';

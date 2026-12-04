@@ -609,3 +609,29 @@ $('s-notes-token').addEventListener('keydown', async (e) => {
   $('s-notes-tokenrow').hidden = true;
   $('s-notes-send').click();
 });
+
+// Google Tasks → more lists: tick other Google lists to show them as their own
+// sections in View and Tasks (the main list is always shown).
+function renderLists() {
+  const box = $('s-lists');
+  if (!box || !S) return;
+  const others = (S.googleLists || []).filter((l) => l.id !== S.mainListId);
+  $('s-lists-row').hidden = !S.connected || !others.length;
+  const on = new Set(S.settings.extraLists || []);
+  box.replaceChildren();
+  for (const l of others) {
+    const b = el('button', 'tab', l.title);
+    b.setAttribute('aria-pressed', String(on.has(l.id)));
+    b.addEventListener('click', async () => {
+      const next = on.has(l.id) ? [...on].filter((x) => x !== l.id) : [...on, l.id];
+      S = await api.updateSettings({ extraLists: next });
+      render();
+    });
+    box.append(b);
+  }
+}
+const _renderSettings3 = renderSettings;
+renderSettings = function () {
+  _renderSettings3();
+  renderLists();
+};

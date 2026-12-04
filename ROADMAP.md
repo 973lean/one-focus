@@ -273,6 +273,11 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Creating tasks is instant (temporary id; Google creates the real one in the background and everything moves over). Starting a task no longer waits for Google either.
 - [x] Settings → Notes → Send posts the notes to the public "One Focus notes" issue on GitHub (token with Issues: Read and write); a scheduled Claude task builds them nightly (02:38 Sydney), ships to main and replies on the issue.
 
+## v0.48 — Several Google lists, aligned cards
+- [x] Settings → Google Tasks → More lists: tick other Google lists; each shows as its own plain section (with its own add field) in View and the Planner's Tasks tab. Tasks from every ticked list can be planned, started and timed; every Google call goes to the task's own list. One list = no change.
+- [x] Planner cards snap to each other's edges (within 8 min) when dragged or stretched; plan lengths round to 5 minutes.
+- [x] The typing bar keeps what you typed when it closes (goes to Notes).
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

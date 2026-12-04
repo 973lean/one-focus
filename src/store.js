@@ -10,6 +10,7 @@ const DEFAULTS = {
     showElapsed: true,
     alwaysOnTop: false,
     listName: 'One Focus',
+    extraLists: [], // more Google Tasks lists shown as their own sections (ids)
     clientId: '',
     clientSecret: '',
     askCategory: true, // category chips after Done

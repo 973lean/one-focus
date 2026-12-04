@@ -1108,12 +1108,38 @@ function tasksList(opts = {}) {
   // Tasks with a time sort by that time, so only the rest can be moved.
   const movable = S.today.open.filter((t) => !planOf('g:' + t.id) && !goalOf('g:' + t.id));
   if (!S.connected) ul.append(el('li', 'empty', 'Connect Google Tasks in Settings to see your list here.'));
-  for (const t of S.today.open) ul.append(row(t, false));
   // Finished in the last 24 hours follow straight on (they clear by themselves
   // a day later; the corner button clears them all now).
   const recent = S.today.recent || S.today.done;
-  for (const t of recent) ul.append(row(t, true));
-  if (S.connected && !S.today.open.length && !recent.length) ul.append(el('li', 'empty', 'Your list is empty.'));
+  const extra = (S.settings.extraLists || []).filter((x) => x && x !== S.mainListId);
+  if (!extra.length) {
+    for (const t of S.today.open) ul.append(row(t, false));
+    for (const t of recent) ul.append(row(t, true));
+  } else {
+    // Several Google lists: one plain section per list, each with its own add field.
+    const names = Object.fromEntries((S.googleLists || []).map((l) => [l.id, l.title]));
+    const inList = (t, id) => (t.list || S.mainListId) === id;
+    for (const id of [S.mainListId, ...extra]) {
+      ul.append(el('li', 'su-tasks__sec', id === S.mainListId ? S.settings.listName || names[id] || 'Tasks' : names[id] || 'List'));
+      for (const t of S.today.open.filter((x) => inList(x, id))) ul.append(row(t, false));
+      for (const t of recent.filter((x) => inList(x, id))) ul.append(row(t, true));
+      const li = el('li', 'su-tasks__addrow');
+      const inp = el('input', 'su-tasks__add');
+      inp.type = 'text';
+      inp.maxLength = 300;
+      inp.placeholder = 'Add a task';
+      inp.addEventListener('keydown', async (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') return inp.blur();
+        if (e.key !== 'Enter' || !inp.value.trim()) return;
+        const title = inp.value.trim();
+        inp.value = '';
+        await api.task('add', 'list:' + id, title);
+      });
+      li.append(inp);
+      ul.append(li);
+    }
+  }
   // Add a task: a quiet field that appears when the pointer comes near.
   const addWrap = el('div', 'su-tasks__addwrap');
   const add = el('input', 'su-tasks__add');
@@ -1130,7 +1156,8 @@ function tasksList(opts = {}) {
     await api.task('add', null, title);
     setTimeout(() => { const again = document.querySelector('.su-tasks__add'); if (again) again.focus(); }, 60);
   });
-  box.append(ul, addWrap);
+  box.append(ul);
+  if (!extra.length) box.append(addWrap); // with sections, each list has its own field
   return box;
 }
 

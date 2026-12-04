@@ -1378,3 +1378,19 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .quick .quick__in { border-bottom: 0 !important; }
 
 #s-notes-tokenrow input { flex: 1; font-size: 13px; }
+
+/* Several Google lists: a quiet heading per list in View / Tasks. */
+.su-tasks__list li.su-tasks__sec { cursor: default; border-bottom: 0; padding: 22px 6px 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-tertiary); }
+.su-tasks__list li.su-tasks__sec:first-child { padding-top: 4px; }
+.su-tasks__list li.su-tasks__sec:hover { background: none; }
+.su-tasks__list li.su-tasks__addrow { cursor: default; border-bottom: 0; padding: 4px 0; }
+.su-tasks__list li.su-tasks__addrow:hover { background: none; }
+.su-tasks__list li.su-tasks__addrow .su-tasks__add { opacity: 0; }
+.su-tasks__list li.su-tasks__addrow:hover .su-tasks__add, .su-tasks__list li.su-tasks__addrow .su-tasks__add:focus, .su-tasks__list li.su-tasks__addrow .su-tasks__add:not(:placeholder-shown) { opacity: 1; }
+/* Settings → More lists: toggle chips. */
+.st-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-chips .tab { font-size: 12px; padding: 5px 11px; border: 1px solid var(--hairline); border-radius: 999px; color: var(--fg-secondary); }
+.st-chips .tab[aria-pressed="true"] { background: rgba(245, 245, 244, 0.12); color: var(--fg); border-color: transparent; }
+/* The per-list add field folds to a thin strip until the pointer reaches it. */
+.su-tasks__list li.su-tasks__addrow { max-height: 14px; overflow: hidden; padding: 0; transition: max-height var(--dur) var(--ease); }
+.su-tasks__list li.su-tasks__addrow:hover, .su-tasks__list li.su-tasks__addrow:focus-within, .su-tasks__list li.su-tasks__addrow:has(.su-tasks__add:not(:placeholder-shown)) { max-height: 64px; padding: 6px 0 2px; }

@@ -159,6 +159,18 @@ class Client {
     return (await this.api('POST', '/users/@me/lists', { title: name })).id;
   }
 
+  // Every task list on the account: [{ id, title }].
+  async lists() {
+    const out = [];
+    let pageToken;
+    do {
+      const j = await this.api('GET', `/users/@me/lists?maxResults=100${pageToken ? '&pageToken=' + enc(pageToken) : ''}`);
+      out.push(...(j.items || []).map((l) => ({ id: l.id, title: l.title })));
+      pageToken = j.nextPageToken;
+    } while (pageToken);
+    return out;
+  }
+
   async listTasks(listId) {
     const out = [];
     let pageToken;
