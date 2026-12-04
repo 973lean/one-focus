@@ -1879,7 +1879,12 @@ ipcMain.handle('goals:shift', (_e, raw) => {
   push();
   return snapshot();
 });
-ipcMain.handle('update:check', () => updater && update.status !== 'ready' && updater.checkForUpdates().catch(() => {}));
+ipcMain.handle('update:check', () => {
+  if (!updater) return;
+  if (update.status === 'ready') return installUpdate();
+  installWhenReady = true;
+  updater.checkForUpdates().catch(() => {});
+});
 
 // ---------- auto-update ----------
 // Installed builds check the `builds` branch on GitHub every 30 minutes,
@@ -1900,18 +1905,33 @@ function setupUpdates() {
   autoUpdater.on('checking-for-update', () => update.status !== 'ready' && setUpdate({ status: 'checking' }));
   autoUpdater.on('update-not-available', () => setUpdate({ status: 'current' }));
   autoUpdater.on('update-available', (i) => setUpdate({ status: 'downloading', version: i.version }));
-  autoUpdater.on('update-downloaded', (i) => setUpdate({ status: 'ready', version: i.version }));
+  autoUpdater.on('update-downloaded', (i) => {
+    setUpdate({ status: 'ready', version: i.version });
+    if (installWhenReady) installUpdate();
+  });
+  autoUpdater.on('update-not-available', () => (installWhenReady = false));
   autoUpdater.on('error', () => update.status !== 'ready' && setUpdate({ status: 'error' }));
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
   check();
   setInterval(check, 30 * 60e3);
 }
 
+// One click: nothing may hold the quit back (the hidden Planner window only
+// hides on close), so every window goes first, then the silent install
+// runs and reopens the app.
 function installUpdate() {
   if (!updater || update.status !== 'ready') return;
+  quitting = true;
   tracker.pause('quit');
-  updater.quitAndInstall(true, true); // silent install, then reopen
+  store.save(state);
+  app.removeAllListeners('window-all-closed');
+  for (const w of BrowserWindow.getAllWindows()) w.removeAllListeners('close');
+  setImmediate(() => {
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy();
+    updater.quitAndInstall(true, true);
+  });
 }
+let installWhenReady = false; // a check asked for by hand installs as soon as it's downloaded
 
 ipcMain.handle('log:get', () => ({
   taskMeta: state.taskMeta,
