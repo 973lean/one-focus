@@ -1071,7 +1071,15 @@ function tasksList(opts = {}) {
     const name = titleWithSeries(el('span', 't', t.title), t);
     // Running or finished: real time on it (minutes [first start]); others: planned/due.
     const active = done || (S.current && S.current.googleId === t.id);
-    li.append(check, name, el('span', 'd', (m.repeat ? '↻ ' : '') + ((active && worked(t)) || when(t))));
+    // Priority: the task's place in its list (1 = first). Finishing one moves
+    // the rest up; a new task starts last. Click the number to give it another.
+    const n = el('span', 'su-tasks__n', done ? '' : String(rankOf(t)));
+    if (!done && movable.includes(t)) {
+      n.title = 'Priority · click to change';
+      n.classList.add('is-edit');
+      n.addEventListener('click', (e) => (e.stopPropagation(), editRank(n, t)));
+    } else if (!done) n.title = 'Priority (set by its time)';
+    li.append(n, check, name, el('span', 'd', (m.repeat ? '↻ ' : '') + ((active && worked(t)) || when(t))));
     if (opts.inMain && !done) renameOnClick(name, t);
     if (!done) li.addEventListener('contextmenu', (e) => !e.target.closest('input') && dropMenu(name, t, e));
     if (done) {
@@ -1109,6 +1117,46 @@ function tasksList(opts = {}) {
   const only = opts.only || null; // one list (View's tab)
   const inOnly = (t) => !only || (t.list || S.mainListId) === only;
   const movable = S.today.open.filter((t) => inOnly(t) && !planOf('g:' + t.id) && !goalOf('g:' + t.id));
+  const listOf = (t) => t.list || S.mainListId;
+  const rankOf = (t) => S.today.open.filter((x) => listOf(x) === listOf(t)).indexOf(t) + 1;
+  // Type a new priority: the task moves there (among the ones without a time).
+  const editRank = (n, t) => {
+    const inp = el('input', 'su-tasks__nin');
+    Object.assign(inp, { type: 'text', inputMode: 'numeric', maxLength: 3, value: String(rankOf(t)) });
+    let fin = false;
+    const finish = (save) => {
+      if (fin) return;
+      fin = true;
+      const want = parseInt(inp.value, 10);
+      inp.replaceWith(n);
+      if (!save || !want || want === rankOf(t)) return render();
+      const peers = S.today.open.filter((x) => listOf(x) === listOf(t));
+      const mv = movable.filter((x) => listOf(x) === listOf(t));
+      const fixedBefore = peers.slice(0, want - 1).filter((x) => x !== t && !mv.includes(x)).length;
+      const ids = mv.map((x) => x.id).filter((x) => x !== t.id);
+      const to = Math.min(Math.max(want - 1 - fixedBefore, 0), ids.length);
+      ids.splice(to, 0, t.id);
+      const byId = new Map(S.today.open.map((x) => [x.id, x]));
+      const moved = new Set(ids);
+      const slots = S.today.open.map((x, i) => (moved.has(x.id) ? i : -1)).filter((i) => i >= 0);
+      const next = S.today.open.slice();
+      slots.forEach((i, k) => (next[i] = byId.get(ids[k])));
+      S.today.open = next;
+      const previous = to > 0 ? ids[to - 1] : null;
+      moveQueue = moveQueue.then(() => api.task('move', t.id, previous)).catch(() => {});
+      render();
+    };
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') finish(true);
+      if (e.key === 'Escape') finish(false);
+    });
+    inp.addEventListener('blur', () => finish(true));
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    n.replaceWith(inp);
+    inp.focus();
+    inp.select();
+  };
   if (!S.connected) ul.append(el('li', 'empty', 'Connect Google Tasks in Settings to see your list here.'));
   // Finished in the last 24 hours follow straight on (they clear by themselves
   // a day later; the corner button clears them all now).
