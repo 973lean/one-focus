@@ -144,7 +144,7 @@ class Client {
     if (knownId) {
       try {
         const l = await this.api('GET', `/users/@me/lists/${enc(knownId)}`);
-        if (l.title === name) return l.id;
+        if (l && l.id) return l.id; // the list picked, even if renamed in Google
       } catch (e) {
         if (e.auth) throw e;
       }

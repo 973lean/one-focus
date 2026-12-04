@@ -3,7 +3,7 @@
 
 // ---------- Settings ----------
 
-const fields = { 's-client-id': 'clientId', 's-client-secret': 'clientSecret', 's-list': 'listName', 's-review': 'reviewUrl' };
+const fields = { 's-client-id': 'clientId', 's-client-secret': 'clientSecret', 's-review': 'reviewUrl' };
 const toggles = {
   's-since': 'showSince',
   's-elapsed': 'showElapsed',
@@ -294,7 +294,7 @@ function renderSettings() {
   $('g-connect').hidden = S.connected;
   $('g-disconnect').hidden = !S.connected;
   $('g-status').textContent = S.connected
-    ? S.today.error || `Connected. The first unfinished task in “${s.listName}” waits for you to start it.`
+    ? S.today.error || 'Connected'
     : 'Not connected. One Focus will use one Google Tasks list and create it if it doesn’t exist.';
 }
 
@@ -619,21 +619,28 @@ $('s-notes-token').addEventListener('keydown', async (e) => {
   $('s-notes-send').click();
 });
 
-// Google Tasks → more lists: tick other Google lists to show them as their own
-// sections in View and Tasks (the main list is always shown).
+// Google Tasks → Lists: pick which of your Google lists One Focus shows (each
+// is a tab on View). The first one picked is the main list (new tasks from
+// Now go there); at least one stays picked.
 function renderLists() {
   const box = $('s-lists');
   if (!box || !S) return;
-  const others = (S.googleLists || []).filter((l) => l.id !== S.mainListId);
-  $('s-lists-row').hidden = !S.connected || !others.length;
-  const on = new Set(S.settings.extraLists || []);
+  const all = S.googleLists || [];
+  $('s-lists-row').hidden = !S.connected || !all.length;
+  const on = new Set([S.mainListId, ...(S.settings.extraLists || [])].filter(Boolean));
   box.replaceChildren();
-  for (const l of others) {
+  for (const l of all) {
     const b = el('button', 'tab', l.title);
     b.setAttribute('aria-pressed', String(on.has(l.id)));
+    if (l.id === S.mainListId) b.title = 'Main list: new tasks go here';
     b.addEventListener('click', async () => {
-      const next = on.has(l.id) ? [...on].filter((x) => x !== l.id) : [...on, l.id];
-      S = await api.updateSettings({ extraLists: next });
+      const next = new Set(on);
+      if (next.has(l.id)) next.delete(l.id);
+      else next.add(l.id);
+      if (!next.size) return;
+      // Keep the main list first while it stays picked; the rest in account order.
+      const ordered = [...(next.has(S.mainListId) ? [S.mainListId] : []), ...all.map((x) => x.id).filter((x) => next.has(x) && x !== S.mainListId)];
+      S = await api.updateSettings({ showLists: ordered });
       render();
     });
     box.append(b);

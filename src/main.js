@@ -2196,6 +2196,17 @@ ipcMain.handle('settings:update', async (_e, patch) => {
     for (const [k, v] of Object.entries(patch.features)) if (FEATURES.includes(k)) f[k] = !!v;
     state.settings.features = f;
   }
+  // Settings → Lists: the lists to show, main first.
+  if (Array.isArray(patch.showLists)) {
+    const known = new Map((state.google.lists || []).map((l) => [l.id, l.title]));
+    const ids = patch.showLists.filter((x) => typeof x === 'string' && known.has(x)).slice(0, 13);
+    if (ids.length) {
+      state.google.listId = ids[0];
+      state.settings.listName = known.get(ids[0]);
+      prev.listName = state.settings.listName; // not a rename: keep the id
+      patch.extraLists = ids.slice(1);
+    }
+  }
   if (Array.isArray(patch.extraLists)) {
     state.settings.extraLists = patch.extraLists.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 12);
     state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
