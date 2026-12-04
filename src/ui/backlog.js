@@ -332,6 +332,38 @@ function backlogList(gid) {
       render();
     });
     if (running) side.prepend(timeNode('bl-nowtime', 'now', S.current.since));
+    // Queued: its priority (place in the queue). Click to type another.
+    if (lane === 'queued') {
+      const n = el('span', 'su-tasks__n is-edit', String(L.queued.indexOf(r) + 1));
+      n.title = 'Priority · click to change';
+      n.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const inp = el('input', 'su-tasks__nin');
+        Object.assign(inp, { type: 'text', inputMode: 'numeric', maxLength: 3, value: n.textContent });
+        let fin = false;
+        const finish = (save) => {
+          if (fin) return;
+          fin = true;
+          rowEdit = false;
+          const want = parseInt(inp.value, 10);
+          inp.replaceWith(n);
+          if (save && want && want !== L.queued.indexOf(r) + 1) blItem(t.id, { lane: 'queued', index: Math.max(0, want - 1) });
+          else render();
+        };
+        inp.addEventListener('keydown', (ev) => {
+          ev.stopPropagation();
+          if (ev.key === 'Enter') finish(true);
+          if (ev.key === 'Escape') finish(false);
+        });
+        inp.addEventListener('blur', () => finish(true));
+        inp.addEventListener('click', (ev) => ev.stopPropagation());
+        rowEdit = true;
+        n.replaceWith(inp);
+        inp.focus();
+        inp.select();
+      });
+      li.append(n);
+    }
     li.append(grip, check, main, more, go, side);
     return li;
   };
