@@ -1073,7 +1073,9 @@ async function answerReminder(action) {
     if (action === 'doneStart' && prev && prev.googleId && !isHold(prev) && state.google.listId)
       await client.patch(listFor(prev.googleId), prev.googleId, { status: 'completed' }).catch(() => {});
     const t = today.open.find((x) => x.id === r.taskId);
+    const was = idleBefore();
     if (t) tracker.setCurrent({ key: 'g:' + t.id, title: t.title, googleId: t.id });
+    if (t) offerClaim(was);
     if (action === 'doneStart') await resync();
   } else if (action === 'done' && client && state.google.listId) completeNow(r.taskId); else if (action === 'extend') extendCurrent(15);
   else if (action === 'extend30') extendCurrent(30);
@@ -1883,13 +1885,25 @@ function pullPlanToNow(id) {
   store.save(state);
 }
 
+// Started after sitting idle (from anywhere: Now, View, the Planner, a
+// reminder): One Focus offers to count that idle stretch as this task.
+function idleBefore() {
+  const o = state.open;
+  return o && o.key === 'idle' ? Date.now() - Date.parse(o.start) : 0;
+}
+function offerClaim(idleMs) {
+  if (idleMs >= 5 * 60e3 && feat('idleClaim') && win && !win.isDestroyed()) win.webContents.send('claim:offer', idleMs);
+}
+
 ipcMain.handle('current:start', async (_e, rawId) => {
   if (!client) return { error: 'Connect Google Tasks in Settings first.' };
   const id = rawId && rid(rawId);
   const t = id ? today.open.find((x) => x.id === id) : snapshot().next;
   if (!t) return { error: 'Nothing in the list to start.' };
   pullPlanToNow(t.id);
+  const was = idleBefore();
   tracker.setCurrent({ key: 'g:' + t.id, title: t.title, googleId: t.id });
+  offerClaim(was);
   push();
   // Instant: moving it to the top of the list happens in Google in the background.
   if (today.open[0] && today.open[0].id !== t.id) {

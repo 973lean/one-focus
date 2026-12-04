@@ -861,9 +861,12 @@ body.closing::after { right: 0; border-left: 1px solid var(--fg-secondary); }
 .row-goal { padding: 0 0 10px; border-bottom: 1px solid var(--hairline); }
 
 /* "Count it?" after starting from idle */
-.claim { position: absolute; top: calc(100% + var(--space-2)); left: 50%; transform: translateX(-50%); display: flex; gap: var(--space-2); align-items: baseline; white-space: nowrap; font-size: var(--size-small); color: var(--fg-secondary); }
-.claim .act { color: var(--fg); }
-.claim #claim-no { color: var(--fg-tertiary); }
+/* Idle before a start: one quiet chip to count it, × to let it go. */
+.claim { position: absolute; top: calc(100% + var(--space-2)); left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 2px; border: 1px solid var(--hairline); border-radius: 999px; white-space: nowrap; font-size: var(--size-small); animation: nudge-in 300ms var(--ease); }
+.claim__yes { padding: 3px 10px; border-radius: 999px; color: var(--fg-secondary); font-variant-numeric: tabular-nums; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.claim__yes:hover { color: var(--fg); background: rgba(245, 245, 244, 0.07); }
+.claim__no { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; color: var(--fg-tertiary); font-size: 13px; line-height: 1; }
+.claim__no:hover { color: var(--fg); }
 
 /* Log: summary view */
 .log-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }

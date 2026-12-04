@@ -202,19 +202,20 @@ startEl.addEventListener('click', () => busy(startEl, () => startWithClaim()));
 // ---------- Forgot to press Start? Offer to count the idle stretch. ----------
 
 let claim = null; // { timer }
+// Starting is the same everywhere; the main process offers the idle stretch
+// (claim:offer) whichever window or reminder started it.
 async function startWithClaim(id) {
-  const idleMs = S.open && S.open.key === 'idle' ? live() : 0;
-  const r = await api.start(id);
-  if (r && r.error) return r;
-  if (idleMs >= 5 * 60e3 && feat('idleClaim')) {
-    clearTimeout(claim && claim.timer);
-    claim = { timer: setTimeout(endClaim, 20000) };
-    $('claim-text').textContent = `Idle ${dur(idleMs)} before this. Count it as this task?`;
-    $('claim').hidden = false;
-    renderNow();
-  }
-  return r;
+  return api.start(id);
 }
+api.onClaimOffer((idleMs) => {
+  if (setupMode) return; // the offer shows under the task on One Focus
+  clearTimeout(claim && claim.timer);
+  claim = { timer: setTimeout(endClaim, 30000) };
+  $('claim-yes').textContent = `+ ${dur(idleMs)} idle`;
+  $('claim-yes').title = `Count the ${dur(idleMs)} idle before this as this task`;
+  $('claim').hidden = false;
+  renderNow();
+});
 function endClaim() {
   if (!claim) return;
   clearTimeout(claim.timer);

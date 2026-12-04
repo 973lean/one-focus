@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   setNotes: (text) => ipcRenderer.invoke('notes:set', text),
   cutNotes: () => ipcRenderer.invoke('notes:cut'),
   addNote: (text) => ipcRenderer.invoke('notes:add', text),
+  onClaimOffer: (cb) => ipcRenderer.on('claim:offer', (_e, ms) => cb(ms)),
   sendNotes: () => ipcRenderer.invoke('notes:send'),
   setNotesToken: (t) => ipcRenderer.invoke('notes:token', t),
   repeatScope: (id, scope) => ipcRenderer.invoke('task:repeatScope', id, scope),
