@@ -6,7 +6,7 @@
 
 const PROTOCOL = '2025-06-18';
 
-const INSTRUCTIONS = `One Focus is the user's task list on their second monitor. In backlog mode it shows Active tasks (each either "running" — you are working, the user waits — or "needs you" — a request the user must answer), Queued tasks, and Evergreen tasks. The user only ever looks at one thing: the oldest request. Keep it true:
+const INSTRUCTIONS = `One Focus is the user's task list on their second monitor. In backlog mode it shows Active tasks (each either "running" — you are working, the user waits — or "needs you" — a request the user must answer), and Queued tasks. The user only ever looks at one thing: the oldest request. Keep it true:
 - When you start a piece of work that will take a while or that the user will come back to, add it with one_focus_add_task (status "running", and the link to this chat or session if you know it).
 - The moment you need something from the user to continue (a decision, a file, a review, a reference), call one_focus_update_task with a short imperative request, e.g. "Review batch 4 (12 hooks)" or "Send a reference video of the double jump".
 - When they've answered and you're working again, set status "running". When the work is finished, set status "done".
@@ -14,13 +14,13 @@ const INSTRUCTIONS = `One Focus is the user's task list on their second monitor.
 - You can queue follow-up work for later: add it with a prompt and run_when (e.g. "after:<id of this task>"), and One Focus will start it in a new session when the time comes.
 Don't add tasks for quick one-reply questions.`;
 
-const STATUS = ['running', 'needs_you', 'queued', 'evergreen', 'done'];
+const STATUS = ['running', 'needs_you', 'queued', 'done'];
 
 const TOOLS = [
   {
     name: 'one_focus_backlog',
     title: 'Read the backlog',
-    description: 'What is active (running or needing the user), queued and evergreen in One Focus, with ids. Use it to find a task before updating it, or to tell the user what needs them next.',
+    description: 'What is active (running or needing the user) and queued in One Focus, with ids. Use it to find a task before updating it, or to tell the user what needs them next.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
@@ -32,7 +32,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         title: { type: 'string', description: 'Short and specific, starting with the project, e.g. "Copy: hooks batch 4 for the serum ad".' },
-        status: { type: 'string', enum: ['running', 'needs_you', 'queued', 'evergreen'], description: 'Default "queued". "running"/"needs_you" take an active slot if one is free; otherwise it is queued.' },
+        status: { type: 'string', enum: ['running', 'needs_you', 'queued'], description: 'Default "queued". "running"/"needs_you" take an active slot if one is free; otherwise it is queued.' },
         request: { type: 'string', description: 'What you need from the user, as a short instruction. Implies status "needs_you".' },
         link: { type: 'string', description: 'URL of this chat or session (https), if you know it, so the user can jump back in.' },
         top: { type: 'boolean', description: 'Put it at the top of the queue instead of the end.' },
@@ -102,15 +102,11 @@ function describe(view) {
   for (const r of view.active) lines.push(`  - [${r.turn === 'you' ? 'needs you' : 'running'}]${gname(r)} ${r.task.title} (id ${r.task.id})${due(r)}${r.ask ? ` — request: ${r.ask}` : ''}${r.link ? ` — ${r.link}` : ''}`);
   lines.push(`Queued ${view.queued.length}:`);
   for (const r of view.queued) lines.push(`  -${gname(r)} ${r.task.title} (id ${r.task.id})${due(r)}`);
-  if (view.evergreen.length) {
-    lines.push('Evergreen:');
-    for (const r of view.evergreen) lines.push(`  - ${r.task.title} (id ${r.task.id})`);
-  }
   lines.push(need.length ? `The one thing for the user now: ${need[0].task.title}${need[0].ask ? ` — ${need[0].ask}` : ''}.` : 'Nothing needs the user right now.');
   return lines.join('\n');
 }
 
-// deps: { view() -> { on, auto, slots, active, queued, evergreen, open },
+// deps: { view() -> { on, auto, slots, active, queued, open },
 //         add({ title, status, request, link, top }) -> task,
 //         update(task, { status, request, link, title }) -> void,
 //         version }
@@ -138,7 +134,7 @@ async function handle(msg, deps) {
       if (a.status && !STATUS.includes(a.status)) return ok(id, text('Unknown status: ' + a.status, true));
       const t = await deps.add({ title, status: a.status || (a.request ? 'needs_you' : 'queued'), request: a.request, link: a.link, top: !!a.top, group: a.group, due: a.due, day: a.work_day, details: a.details, prompt: a.prompt, when: a.run_when });
       const v = deps.view();
-      const row = [...v.active, ...v.queued, ...v.evergreen].find((r) => r.task.id === t.id);
+      const row = [...v.active, ...v.queued].find((r) => r.task.id === t.id);
       const where = !row ? 'added' : row.lane === 'active' ? (row.turn === 'you' ? 'active, waiting on the user' : 'active, running') : row.lane;
       const full = (a.status === 'running' || a.status === 'needs_you' || a.request) && row && row.lane !== 'active';
       return ok(id, text(`Added "${t.title}" (id ${t.id}): ${where}.${full ? ' Every active slot is busy, so it is queued.' : ''}`));
@@ -151,7 +147,7 @@ async function handle(msg, deps) {
       await deps.update(t, { status: a.status, request: a.request, link: a.link, title: a.title, group: a.group, due: a.due, day: a.work_day, details: a.details, prompt: a.prompt, when: a.run_when });
       if (a.status === 'done') return ok(id, text(`Finished "${t.title}".`));
       const after = deps.view();
-      const row = [...after.active, ...after.queued, ...after.evergreen].find((r) => r.task.id === t.id);
+      const row = [...after.active, ...after.queued].find((r) => r.task.id === t.id);
       const state = !row ? 'updated' : row.lane === 'active' ? (row.turn === 'you' ? `needs the user${row.ask ? ': ' + row.ask : ''}` : 'running') : row.lane;
       const refused = (a.status === 'running' || a.status === 'needs_you' || a.request) && row && row.lane !== 'active';
       return ok(id, text(`"${(a.title || t.title).trim()}" is now ${state}.${refused ? ' Every active slot is busy, so it stays ' + row.lane + '.' : ''}`));

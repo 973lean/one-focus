@@ -1259,13 +1259,13 @@ ipcMain.handle('task:split', async (_e, id, cutIso, resumeIso) => {
   }
 });
 
-// ---------- Backlog mode (View): active / queued / evergreen ----------
+// ---------- Backlog mode (View): active / queued ----------
 // For the page: the backlog plus each task's group and each group's holds.
 function backlogSnap() {
   const b = Backlog.normalize(state.backlog);
   const v = Backlog.lanes(b, today.open);
   const groupOf = {};
-  for (const r of [...v.active, ...v.queued, ...v.evergreen]) groupOf[r.task.id] = r.group;
+  for (const r of [...v.active, ...v.queued]) groupOf[r.task.id] = r.group;
   return { ...b, groupOf, groupInfo: v.groups };
 }
 // settings: { on, auto, slots }. item: { lane, index } moves it; { turn }
@@ -1284,7 +1284,7 @@ ipcMain.handle('backlog:settings', (_e, patch = {}) => {
   if ('show' in patch) b.show = patch.show === 'details' ? 'details' : 'titles';
   if ('dayTab' in patch) b.dayTab = ['today', 'tomorrow', 'later'].includes(patch.dayTab) ? patch.dayTab : 'all';
   if (typeof patch.listTab === 'string') b.listTab = patch.listTab.slice(0, 200);
-  // One list's categories (Active / Queued / Evergreen) on or off.
+  // One list's categories (Active / Queued) on or off.
   if ('lanes' in patch) {
     b = Backlog.fromLists(b, shownLists(), today.open);
     const g = b.groups.find((x) => x.id === patch.group);
@@ -1362,6 +1362,7 @@ function claudeView() {
 // claim(): a task from Claude never starts a session for itself, and takes a
 // slot held for a session started for its group.
 function claudeApply(id, { status, request, link, group, top, due, day, prompt, when, added = false }) {
+  if (status === 'evergreen') status = 'queued'; // Evergreen is gone
   let b = Backlog.normalize(state.backlog);
   if (!b.items[id]) return;
   const now = new Date();
@@ -1377,9 +1378,9 @@ function claudeApply(id, { status, request, link, group, top, due, day, prompt, 
   if (gid) b = Backlog.move(b, id, b.items[id].lane, null, now, gid); // regroup (an active one only if the group has room)
   if (added) b = Backlog.claim(b, id, now);
   const lane = b.items[id].lane;
-  const wantActive = status === 'running' || status === 'needs_you' || (request && status !== 'queued' && status !== 'evergreen') || (wasActive && !status);
+  const wantActive = status === 'running' || status === 'needs_you' || (request && status !== 'queued') || (wasActive && !status);
   if (wantActive && lane !== 'active') b = Backlog.move(b, id, 'active', null, now);
-  else if ((status === 'queued' || status === 'evergreen') && lane !== status) b = Backlog.move(b, id, status, status === 'queued' && top ? 0 : null, now);
+  else if (status === 'queued' && lane !== status) b = Backlog.move(b, id, status, top ? 0 : null, now);
   else if (top && lane === 'queued') b = Backlog.move(b, id, 'queued', 0, now);
   if (b.items[id] && b.items[id].lane === 'active') {
     if (status === 'running') b = Backlog.setTurn(b, id, 'agent', now);

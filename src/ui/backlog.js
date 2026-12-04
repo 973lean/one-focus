@@ -1,15 +1,14 @@
-// Backlog mode on View: Active (with open slots), Queued, Evergreen.
+// Backlog mode on View: Active (with open slots) and Queued.
 // Many things can be in flight (AI workflows running side by side); One Focus
 // still holds: the oldest request (an active task waiting on you) is the one
-// thing to do now, and it leads the list. With nothing needing you and every
-// slot busy, Evergreen is what to do while you wait. Auto mode fills free
+// thing to do now, and it leads the list. Auto mode fills free
 // slots from the top of the queue. The switches sit in View's bottom-left
 // corner and only show when the pointer is near. Logic lives in src/backlog.js
 // (main process); this file draws it.
 // The ui/*.js files share one global scope (plain scripts, loaded in order by index.html).
 
 // Lists are the groups: each Google list shown is a tab on View, and each has
-// its own switch for Active / Queued / Evergreen (off: a plain list).
+// its own switch for Active / Queued (off: a plain list).
 function shownLists() {
   if (!S || !S.mainListId) return [];
   const names = Object.fromEntries((S.googleLists || []).map((l) => [l.id, l.title]));
@@ -34,7 +33,7 @@ function backlogLanes() {
   const rank = (x, y) => (x.rank || 0) - (y.rank || 0);
   const active = rows('active').sort((x, y) => (x.turn === y.turn ? Date.parse(x.since) - Date.parse(y.since) : x.turn === 'you' ? -1 : 1));
   const groups = b.groupInfo || [{ id: 'main', name: 'Active', slots: b.slots, active: active.length, pending: [] }];
-  return { active, queued: rows('queued').sort(rank), evergreen: rows('evergreen').sort(rank), slots: b.slots, groups };
+  return { active, queued: rows('queued').sort(rank), slots: b.slots, groups };
 }
 
 // "just now", "12m ago", "3h ago", "yesterday", "Mon", "Nov 3".
@@ -136,15 +135,13 @@ function backlogList(gid) {
   const L0 = backlogLanes();
   const gInfo = L0.groups.find((g) => g.id === gid) || L0.groups[0];
   const mine = (r) => r.group === gInfo.id;
-  const L = { ...L0, active: L0.active.filter(mine), queued: L0.queued.filter(mine), evergreen: L0.evergreen.filter(mine), groups: [gInfo] };
+  const L = { ...L0, active: L0.active.filter(mine), queued: L0.queued.filter(mine), groups: [gInfo] };
   const box = el('div', 'su-tasks bl');
-  const full = L.groups.every((g) => L.active.filter((r) => r.group === g.id).length + (g.pending || []).length >= g.slots);
-  const needsYou = L.active.some((r) => r.turn === 'you');
   // Now: the task you started (it's running) is the one thing to do; it sits
   // on its own above the lanes. Without one, the oldest request is marked.
   const nowId = S.current && S.current.googleId;
-  const nowRow = nowId ? [...L.active, ...L.queued, ...L.evergreen].find((r) => r.task.id === nowId) : null;
-  if (nowRow) for (const k of ['active', 'queued', 'evergreen']) L[k] = L[k].filter((r) => r !== nowRow);
+  const nowRow = nowId ? [...L.active, ...L.queued].find((r) => r.task.id === nowId) : null;
+  if (nowRow) for (const k of ['active', 'queued']) L[k] = L[k].filter((r) => r !== nowRow);
   const focusId = nowRow ? null : (L.active.find((r) => r.turn === 'you') || {}).task?.id; // the oldest request anywhere
   const freeIn = (gid) => {
     const g = L.groups.find((x) => x.id === gid) || L.groups[0];
@@ -175,16 +172,11 @@ function backlogList(gid) {
     grip.innerHTML = '<svg viewBox="0 0 6 10"><circle cx="1.2" cy="1.2" r="1"/><circle cx="4.8" cy="1.2" r="1"/><circle cx="1.2" cy="5" r="1"/><circle cx="4.8" cy="5" r="1"/><circle cx="1.2" cy="8.8" r="1"/><circle cx="4.8" cy="8.8" r="1"/></svg>';
     grip.addEventListener('pointerdown', (e) => beginLaneDrag(e, li, box));
 
-    // Evergreen: the circle records "did it" and the task stays.
     const check = el('button', 'check');
-    check.setAttribute('aria-label', lane === 'evergreen' ? 'Did it (it stays)' : 'Done');
-    check.title = lane === 'evergreen' ? 'Did it (it stays)' : 'Done';
+    check.setAttribute('aria-label', 'Done');
+    check.title = 'Done';
     check.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (lane === 'evergreen') {
-        li.classList.add('is-flash');
-        return blItem(t.id, { didIt: true });
-      }
       li.classList.add('is-busy');
       await api.task('complete', t.id);
     });
@@ -291,8 +283,8 @@ function backlogList(gid) {
       items.push(['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink], ['Back to queue', () => blItem(t.id, { lane: 'queued', index: 0 })]);
     } else if (lane === 'queued') {
       if (freeIn(r.group) > 0) items.push(['Move to Active', () => blItem(t.id, { lane: 'active' })]);
-      items.push([r.day ? 'Day · ' + dayLabel(r.day) : 'Day', editDay], [r.prompt || r.when ? 'Edit prompt & trigger' : 'Prompt & trigger', editPrompt], ['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink], ['Evergreen', () => blItem(t.id, { lane: 'evergreen' })]);
-    } else items.push(['Details', editNotes], [r.link ? 'Change link' : 'Link', editLink], ['Queue', () => blItem(t.id, { lane: 'queued' })]);
+      items.push([r.day ? 'Day · ' + dayLabel(r.day) : 'Day', editDay], [r.prompt || r.when ? 'Edit prompt & trigger' : 'Prompt & trigger', editPrompt], ['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink]);
+    }
     items.push(['Drop', () => dropTask(t)]);
     const more = el('button', 'bl-more', '⋯');
     more.title = 'More';
@@ -306,7 +298,7 @@ function backlogList(gid) {
 
     // Right side: whose turn (click to flip), the deadline or queued time, or last done.
     const side = el('span', 'bl-side');
-    if (r.deadline && lane !== 'evergreen') side.append(el('span', 'bl-due' + (dueSoon(r.deadline) ? ' is-soon' : ''), lane === 'active' ? dueLabel(r.deadline).replace(/^due /, '') : dueLabel(r.deadline)));
+    if (r.deadline) side.append(el('span', 'bl-due' + (dueSoon(r.deadline) ? ' is-soon' : ''), lane === 'active' ? dueLabel(r.deadline).replace(/^due /, '') : dueLabel(r.deadline)));
     if (lane === 'active') {
       const st = el('button', 'bl-state' + (you ? ' is-you' : ''));
       st.title = you ? 'Hand it back: mark it running' : 'Mark it as needing you';
@@ -333,7 +325,7 @@ function backlogList(gid) {
     });
     if (running) side.prepend(timeNode('bl-nowtime', 'now', S.current.since));
     // Queued: its priority (place in the queue). Click to type another.
-    if (lane === 'queued') {
+    if (lane === 'queued' && r !== nowRow) {
       const n = el('span', 'su-tasks__n is-edit', String(L.queued.indexOf(r) + 1));
       n.title = 'Priority · click to change';
       n.addEventListener('click', (e) => {
@@ -472,14 +464,6 @@ function backlogList(gid) {
     box.append(sec);
   }
 
-  // Evergreen: standing tasks. Brighter when every slot is busy and nothing
-  // needs you: it's what to do while you wait.
-  const waiting = full && !needsYou && L.active.length > 0;
-  const eg = el('section', 'bl-group bl-evergreen');
-  const egList = list('evergreen', L.evergreen);
-  if (waiting) eg.classList.add('is-now'), egList.classList.add('is-now');
-  eg.append(head('Evergreen', ''), egList);
-  box.append(eg);
   return box;
 }
 let rowEdit = false; // a deadline picker or the prompt editor is open

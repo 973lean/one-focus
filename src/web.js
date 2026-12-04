@@ -36,7 +36,6 @@ function buildView({ now = new Date(), current, open, done, sessions, live, task
           slots: backlog.slots,
           active: backlog.active.map((r) => ({ title: r.task.title, turn: r.turn, since: r.since, ask: r.ask || null })),
           queued: backlog.queued.map((r) => ({ title: r.task.title, queuedAt: r.queuedAt })),
-          evergreen: backlog.evergreen.map((r) => ({ title: r.task.title, lastDone: r.lastDone || null })),
         }
       : null,
     upcoming: Object.keys(upcoming)

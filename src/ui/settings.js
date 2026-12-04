@@ -464,8 +464,7 @@ $('cl-code').addEventListener('click', async () => {
   setTimeout(() => (b.textContent = 'Copy for Claude Code'), 2500);
 });
 
-// ---------- Lists: per Google list, categories on/off (Active / Queued /
-// Evergreen), its slots and what a free slot starts ----------
+// ---------- Lists: per Google list, categories on/off (Active / Queued), its slots and what a free slot starts ----------
 const LAUNCH_WORDS = { off: 'Nothing', code: 'Claude Code', chat: 'Claude chat' };
 const grpOpen = new Set(); // groups whose details are open
 function readGroups() {
@@ -532,7 +531,7 @@ function renderGroups(force) {
       if (attrs.off) Object.assign(input, { disabled: true, title: attrs.off });
       return f;
     };
-    // Categories: this list sorted into Active / Queued / Evergreen, or plain.
+    // Categories: this list sorted into Active / Queued, or plain.
     const catSeg = el('div', 'tabs st-seg');
     for (const [k, label] of [['', 'Off'], ['1', 'On']]) {
       const b = el('button', 'tab', label);
@@ -544,7 +543,7 @@ function renderGroups(force) {
       catSeg.append(b);
     }
     const cat = el('div', 'field');
-    cat.title = 'Active, Queued and Evergreen for this list';
+    cat.title = 'Active and Queued for this list';
     cat.append(el('span', null, 'Categories'), catSeg);
     const row = el('div', 'grp__row');
     row.append(field('Slots', 'slots', g.slots, { type: 'number', min: 1, max: 9 }), field('Max starts an hour', 'perHour', g.perHour, { type: 'number', min: 1, max: 30 }));

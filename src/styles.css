@@ -1127,14 +1127,12 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 /* Planner Tasks tab: room on the left for the arrows, even in a narrow window. */
 .su-days > .su-tasks { padding-left: 22px; padding-right: 22px; }
 
-/* ---------- Backlog mode (View): Active · Queued · Evergreen ---------- */
+/* ---------- Backlog mode (View): Active · Queued ---------- */
 .bl { position: relative; }
 .bl-head { display: flex; align-items: baseline; gap: 8px; padding: 22px 6px 8px; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-tertiary); }
 .bl > .bl-head:first-child { padding-top: 0; }
 .bl-head__count { font-weight: 400; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
 .bl-head__hint { font-weight: 400; letter-spacing: 0.02em; text-transform: none; font-size: 12px; }
-.bl-head.is-now { color: var(--fg-secondary); }
-.bl-head.is-now .bl-head__hint { color: var(--fg); }
 /* + / − slot buttons: only while the pointer is on the Active heading or list. */
 .bl-slots { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur) var(--ease); }
 .bl-head:hover .bl-slots, .bl-head:has(+ .bl-list:hover) .bl-slots { opacity: 1; }
@@ -1239,7 +1237,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 #view-view { bottom: 40px; }
 .bl-pill, .bl-mode { background: var(--bg); }
 .bl-list[data-lane="queued"] li.bl-row .t { color: var(--fg-secondary); }
-.bl-list.is-now li.bl-row .t { color: var(--fg); }
 @container (max-width: 560px) {
   .bl-acts .bl-act--link { display: none; }
   .bl-list li.bl-row:hover .bl-acts { gap: 10px; }
@@ -1278,7 +1275,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .bl-date { align-self: flex-start; margin-top: 2px; font: inherit; font-size: 12px; color: var(--fg); background: transparent; border: 0; border-bottom: 1px solid var(--fg-tertiary); color-scheme: dark; padding: 1px 0; outline: none; }
 .bl-ghost .bl-more, .bl-ghost .bl-menu { display: none !important; }
 .bl.is-dragging .bl-more { opacity: 0 !important; }
-.bl-evergreen .bl-head { padding-top: 22px; }
 
 /* Active tasks read as cards: a soft fill and full-ink titles, a little
    brighter on hover; the one thing to do now has a hairline ring. */
@@ -1308,7 +1304,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .bl-notes { display: block; }
 .bl-notes > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .bl-add .su-tasks__add { margin-top: 0; }
-.bl-group .bl-head.is-group, .bl-evergreen .bl-head { padding-top: 16px; }
+.bl-group .bl-head.is-group { padding-top: 16px; }
 
 /* Day tabs: quiet until the pointer is on the list (or one is picked). */
 .bl-days { display: flex; align-items: center; gap: 14px; padding: 0 10px 6px; opacity: 0; transition: opacity var(--dur) var(--ease); }
@@ -1363,7 +1359,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .bl-ptab.is-drop::before { content: ""; position: absolute; inset: -2px -8px 6px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--fg-tertiary); }
 .bl-ptabs + .bl-days { padding-top: 4px; }
 .bl-days { padding-bottom: 0; min-height: 24px; }
-.bl-group:not(.bl-evergreen) > .bl-head:first-child { padding-top: 10px; }
+.bl-group > .bl-head:first-child { padding-top: 10px; }
 .bl-ptabs { margin-bottom: 2px; }
 
 /* Task details → Edit time: one row per logged stretch. */

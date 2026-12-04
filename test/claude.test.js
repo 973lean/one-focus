@@ -14,9 +14,9 @@ function fakeApp() {
   const view = () => ({ on: app.bl.on, auto: app.bl.auto, ...B.lanes(app.bl, app.open), open: app.open });
   const apply = (id, { status, request, link }) => {
     const it = app.bl.items[id];
-    const wantActive = status === 'running' || status === 'needs_you' || (request && status !== 'queued' && status !== 'evergreen');
+    const wantActive = status === 'running' || status === 'needs_you' || (request && status !== 'queued');
     if (wantActive && it.lane !== 'active') app.bl = B.move(app.bl, id, 'active');
-    else if ((status === 'queued' || status === 'evergreen') && it.lane !== status) app.bl = B.move(app.bl, id, status);
+    else if (status === 'queued' && it.lane !== status) app.bl = B.move(app.bl, id, status);
     if (app.bl.items[id].lane === 'active') {
       if (status === 'running') app.bl = B.setTurn(app.bl, id, 'agent');
       if (status === 'needs_you' && !request) app.bl = B.setTurn(app.bl, id, 'you');

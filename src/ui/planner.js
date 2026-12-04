@@ -1313,7 +1313,7 @@ function renderViewTab() {
     api.getLog().then((d) => ((logData = d), renderViewTab()));
   }
   // One tab per Google list (with more than one); each is a plain list or,
-  // with its categories on (Settings → Lists), Active / Queued / Evergreen.
+  // with its categories on (Settings → Lists), Active / Queued.
   const ls = shownLists();
   const cur = curList();
   const body = listLanes(cur) ? backlogList(cur) : tasksList({ inMain: true, only: ls.length > 1 ? cur : null });

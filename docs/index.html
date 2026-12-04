@@ -196,7 +196,7 @@
           <div class="hours">${hours}</div>
           <p class="total">${dur(data.focusedMs)} focused</p>
         </section>
-        ${bl ? `<section><h2 class="eyebrow">In flight · ${bl.active.length}/${bl.slots}</h2>${inflight ? `<ul>${inflight}</ul>` : '<p class="empty">Nothing in flight.</p>'}${bl.evergreen.length ? `<p class="total">Evergreen: ${bl.evergreen.map((e) => esc(e.title)).join(' · ')}</p>` : ''}</section>` : ''}
+        ${bl ? `<section><h2 class="eyebrow">In flight · ${bl.active.length}/${bl.slots}</h2>${inflight ? `<ul>${inflight}</ul>` : '<p class="empty">Nothing in flight.</p>'}</section>` : ''}
         <section>
           <h2 class="eyebrow">Tasks</h2>
           ${today ? `<ul>${today}</ul>` : '<p class="empty">Nothing scheduled today.</p>'}

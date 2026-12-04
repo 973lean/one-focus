@@ -39,7 +39,6 @@ test('a full Active lane refuses more; slots never drop below what is active', (
   const before = JSON.stringify(b);
   b = B.move(b, 'b', 'active', null, T0);
   assert.equal(JSON.stringify(b), before);
-  b = B.move(b, 'b', 'evergreen', null, T0);
   b = B.setSlots(b, 0, T0);
   assert.equal(b.slots, 1);
 });
@@ -62,11 +61,12 @@ test('your turn sorts first, then the longest running', () => {
   assert.deepEqual(B.lanes(b, open('a', 'b', 'c')).active.map((r) => r.task.id), ['c', 'a', 'b']);
 });
 
-test('evergreen: ticking records the time; links must be http(s)', () => {
-  let b = B.reconcile({ ...B.blank(), auto: false }, open('a'), T0);
-  b = B.move(b, 'a', 'evergreen', null, T0);
-  b = B.patchItem(b, 'a', { didIt: true, link: 'javascript:alert(1)' }, later(4));
-  assert.equal(b.items.a.lastDone, later(4).toISOString());
+test('links must be http(s); old evergreen tasks wait at the end of the queue', () => {
+  let b = B.reconcile({ ...B.blank(), auto: false }, open('a', 'z'), T0);
+  b = B.normalize({ ...b, items: { ...b.items, z: { ...b.items.z, lane: 'evergreen', rank: 1 } } });
+  assert.equal(b.items.z.lane, 'queued');
+  assert.deepEqual(B.lanes(b, open('a', 'z')).queued.map((r) => r.task.id), ['a', 'z']);
+  b = B.patchItem(b, 'a', { link: 'javascript:alert(1)' }, later(4));
   assert.equal(b.items.a.link, undefined);
   b = B.patchItem(b, 'a', { link: 'https://claude.ai/chat/123' }, later(5));
   assert.equal(b.items.a.link, 'https://claude.ai/chat/123');
@@ -125,9 +125,8 @@ test('empty group: one standing launch holds the slot until Claude adds its task
   assert.equal(B.launches(b, later(1)).todo.length, 0); // the slot is held
   // a hand-dragged task can't take the held slot
   b = B.reconcile(b, titled(['u', 'Roblox: mine']), later(1));
-  b = B.move(b, 'u', 'evergreen', null, later(1));
   b = B.move(b, 'u', 'active', null, later(1));
-  assert.equal(laneOf(b, 'u'), 'evergreen');
+  assert.equal(laneOf(b, 'u'), 'queued');
   // Claude adds its task: claim frees the hold and the task takes the slot (no session for it)
   b = B.ensure(b, { id: 'x', title: 'Roblox: lobby UI' }, later(2));
   b = B.claim(b, 'x', later(2));

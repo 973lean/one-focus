@@ -5,18 +5,16 @@
 //               One Focus still holds: of everything in flight, the oldest
 //               request is the one thing to do now.
 //   queued    — waiting for a free slot, in order.
-//   evergreen — standing tasks to do while every slot is busy. Ticking one
-//               only records when you last did it; it stays.
 // Groups are the Google Tasks lists shown (fromLists): each list is one group
 // with its own slots, and its own switch (lanes) for sorting its tasks into
-// Active / Queued / Evergreen at all — a list with it off is a plain list. A group can start a Claude session when a slot opens:
+// Active / Queued at all — a list with it off is a plain list. A group can start a Claude session when a slot opens:
 // for the task that just took the slot (taskMsg), or, with nothing queued,
 // with a standing message (emptyMsg) so Claude finds the next thing itself.
 // A session started that way holds its slot ("pending") until Claude adds its
 // task, or for 15 minutes. perHour caps launches per group.
 // Auto mode fills free slots from the top of the queue. Pure: no Electron.
 
-const LANES = ['active', 'queued', 'evergreen'];
+const LANES = ['active', 'queued'];
 const MAX_SLOTS = 9;
 const LAUNCH = ['off', 'code', 'chat'];
 const PENDING_MS = 15 * 60e3;
@@ -38,13 +36,20 @@ function normGroup(g = {}, i = 0) {
     taskMsg: g.taskMsg == null ? '{task}' : String(g.taskMsg).slice(0, 4000),
     emptyMsg: String(g.emptyMsg || '').slice(0, 4000),
     perHour: clamp(g.perHour, 1, 30, 6),
-    lanes: g.lanes !== false, // Active / Queued / Evergreen for this list (off: a plain list)
+    lanes: g.lanes !== false, // Active / Queued for this list (off: a plain list)
   };
 }
 
 function normalize(bl) {
   const b = { ...blank(), ...(bl || {}) };
   b.items = { ...(b.items || {}) };
+  // Evergreen is gone: what was there waits at the end of the queue.
+  for (const [id, it] of Object.entries(b.items))
+    if (it && it.lane === 'evergreen') {
+      const next = { ...it, lane: 'queued', rank: 1e6 + (it.rank || 0) };
+      delete next.lastDone;
+      b.items[id] = next;
+    }
   const seen = new Set();
   b.groups = (Array.isArray(b.groups) && b.groups.length ? b.groups : [{ id: 'main', name: 'Active', slots: b.slots }])
     .slice(0, 13)
@@ -324,7 +329,6 @@ function patchItem(bl, id, patch, now = new Date()) {
     if (a && it.lane === 'active') Object.assign(next, { ask: a, turn: 'you', since: it.turn === 'you' ? it.since : now.toISOString() });
     else delete next.ask;
   }
-  if (patch.didIt && it.lane === 'evergreen') next.lastDone = now.toISOString();
   if ('prompt' in patch) {
     const p = String(patch.prompt || '').trim().slice(0, 4000);
     if (p) next.prompt = p;
@@ -443,7 +447,7 @@ function lanes(bl, open, now = new Date()) {
   const rank = (x, y) => (x.rank || 0) - (y.rank || 0);
   const active = rows('active').sort((x, y) => (x.turn === y.turn ? Date.parse(x.since) - Date.parse(y.since) : x.turn === 'you' ? -1 : 1));
   const groups = b.groups.map((g) => ({ ...g, active: active.filter((r) => r.group === g.id).length, pending: livePending(b, now).filter((p) => p.group === g.id) }));
-  return { active, queued: rows('queued').sort(rank), evergreen: rows('evergreen').sort(rank), slots: b.slots, groups };
+  return { active, queued: rows('queued').sort(rank), slots: b.slots, groups };
 }
 
 module.exports = { fromLists, dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, drop, fill, move, claim, release, setTurn, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };
