@@ -2233,6 +2233,7 @@ ipcMain.handle('settings:update', async (_e, patch) => {
     state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
     resync();
   }
+  if ('nowColor' in patch) state.settings.nowColor = ['white', 'blue', 'orange'].includes(patch.nowColor) || /^#[0-9a-f]{6}$/i.test(String(patch.nowColor)) ? patch.nowColor : 'white';
   if ('popupStyle' in patch) state.settings.popupStyle = ['corner', 'bar', 'center'].includes(patch.popupStyle) ? patch.popupStyle : 'corner';
   if ('settingsMode' in patch) state.settings.settingsMode = patch.settingsMode === 'modal' ? 'modal' : 'inline';
   if ('appMode' in patch) state.settings.appMode = patch.appMode === 'light' ? 'light' : 'full';

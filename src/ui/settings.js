@@ -282,6 +282,7 @@ function renderSettings() {
       ? `Live at ${w.url.replace('https://', '')} · updated ${w.publishedAt ? hm(w.publishedAt) : '—'}`
       : 'Off. See today and the coming days in any browser at a private link.';
   renderGroups();
+  paintNowColor();
   // Claude: on/off, then add to Claude Desktop / copy the Claude Code command.
   const cl = S.claude || {};
   $('cl-on').hidden = !!cl.on;
@@ -650,3 +651,24 @@ renderSettings = function () {
   _renderSettings3();
   renderLists();
 };
+
+// Now colour: the Now card's highlight (Settings → Lists).
+const NOW_COLORS = { white: '#F5F5F4', blue: '#5B8CFF', orange: '#F2994A' };
+const nowHex = () => NOW_COLORS[(S && S.settings.nowColor) || 'white'] || S.settings.nowColor;
+function paintNowColor() {
+  if (!S) return;
+  document.documentElement.style.setProperty('--now', nowHex());
+  const v = S.settings.nowColor || 'white';
+  const custom = !NOW_COLORS[v];
+  document.querySelectorAll('#s-now-color .swatch').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v ? b.dataset.v === v : custom)));
+  const box = document.querySelector('#s-now-color .swatch--custom');
+  if (custom) {
+    box.style.setProperty('--c', v);
+    if (document.activeElement !== $('s-now-hex')) $('s-now-hex').value = v;
+  } else box.style.removeProperty('--c');
+}
+document.querySelectorAll('#s-now-color .swatch[data-v]').forEach((b) =>
+  b.addEventListener('click', async () => ((S = await api.updateSettings({ nowColor: b.dataset.v })), render()))
+);
+$('s-now-hex').addEventListener('input', (e) => document.documentElement.style.setProperty('--now', e.target.value));
+$('s-now-hex').addEventListener('change', async (e) => ((S = await api.updateSettings({ nowColor: e.target.value })), render()));

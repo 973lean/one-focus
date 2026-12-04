@@ -132,6 +132,7 @@ function openBlMenu(btn, items, at = null) {
 
 function backlogList(gid) {
   closeBlMenu();
+  if (typeof paintNowColor === 'function') paintNowColor();
   const L0 = backlogLanes();
   const gInfo = L0.groups.find((g) => g.id === gid) || L0.groups[0];
   const mine = (r) => r.group === gInfo.id;

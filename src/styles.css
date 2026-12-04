@@ -1258,8 +1258,17 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .bl-list li.bl-row:hover .bl-start { display: inline; }
 .bl.is-dragging .bl-start { display: none !important; }
 /* Now: the one task you started, above the lanes. */
-.bl-nowlist li.bl-row { background: var(--fill); border-radius: 8px; border-bottom-color: transparent; padding-left: 10px; padding-right: 10px; }
+.bl-nowlist li.bl-row { background: color-mix(in srgb, var(--now, #F5F5F4) 9%, transparent); box-shadow: inset 2px 0 0 var(--now, #F5F5F4); border-radius: 8px; border-bottom-color: transparent; padding-left: 10px; padding-right: 10px; }
+.bl-nowlist li.bl-row:hover { background: color-mix(in srgb, var(--now, #F5F5F4) 13%, transparent); }
 .bl-nowlist li.bl-row .t { color: var(--fg) !important; font-size: 15px; }
+.bl-nowlist li.bl-row .t::before { background: var(--now, #F5F5F4) !important; }
+.bl-nowsec .bl-head__name { color: var(--now, #F5F5F4); opacity: 0.85; }
+/* Now colour picker (Settings → Lists) */
+.swatches { display: flex; gap: 10px; align-items: center; }
+.swatch { position: relative; width: 20px; height: 20px; border-radius: 50%; background: var(--c, conic-gradient(#ff6b6b, #f2c94c, #6fcf97, #56ccf2, #bb6bd9, #ff6b6b)); box-shadow: 0 0 0 1px var(--hairline); cursor: pointer; transition: box-shadow var(--dur) var(--ease); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--fg-secondary); }
+.swatch:hover:not([aria-pressed="true"]) { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--fg-tertiary); }
+.swatch--custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
 .bl-nowtime { font-size: 12px; color: var(--fg-secondary); font-variant-numeric: tabular-nums; }
 .bl-nowlist .bl-side > :not(.bl-nowtime):not(.bl-due) { display: none; }
 .bl-due { font-size: 12px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
