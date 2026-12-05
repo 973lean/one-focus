@@ -1917,10 +1917,31 @@ function installUpdate() {
   store.save(state);
   app.removeAllListeners('window-all-closed');
   for (const w of BrowserWindow.getAllWindows()) w.removeAllListeners('close');
+  relaunchAfterInstall();
   setImmediate(() => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy();
     updater.quitAndInstall(true, true);
   });
+}
+// The silent installer is asked to reopen the app, but that doesn't always
+// happen. A small detached watcher waits for the installer to finish (at
+// most ~3 minutes) and starts One Focus if it isn't running by then.
+function relaunchAfterInstall() {
+  if (process.platform !== 'win32') return;
+  try {
+    const exe = process.execPath.replace(/'/g, "''");
+    const name = path.basename(process.execPath, '.exe').replace(/'/g, "''");
+    const ps = [
+      // Done = the app's exe has been rewritten and no installer is running.
+      `$m = (Get-Item -LiteralPath '${exe}').LastWriteTime`,
+      '$t = 0',
+      "while ($t -lt 180) { Start-Sleep -Seconds 2; $t += 2; $new = (Get-Item -LiteralPath '" + exe + "' -ErrorAction SilentlyContinue).LastWriteTime; $setup = Get-Process | Where-Object { $_.ProcessName -match 'Setup|installer' }; if ($new -and $new -ne $m -and -not $setup) { break } }",
+      'Start-Sleep -Seconds 3',
+      `if (-not (Get-Process -Name '${name}' -ErrorAction SilentlyContinue)) { Start-Process -FilePath '${exe}' }`,
+    ].join('; ');
+    const child = require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+  } catch {}
 }
 let installWhenReady = false; // a check asked for by hand installs as soon as it's downloaded
 
