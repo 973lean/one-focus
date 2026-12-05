@@ -6,42 +6,43 @@
 
 const PROTOCOL = '2025-06-18';
 
-const INSTRUCTIONS = `One Focus is the user's task list on their second monitor. In backlog mode it shows Active tasks (each either "running" — you are working, the user waits — or "needs you" — a request the user must answer), and Queued tasks. The user only ever looks at one thing: the oldest request. Keep it true:
-- When you start a piece of work that will take a while or that the user will come back to, add it with one_focus_add_task (status "running", and the link to this chat or session if you know it).
-- The moment you need something from the user to continue (a decision, a file, a review, a reference), call one_focus_update_task with a short imperative request, e.g. "Review batch 4 (12 hooks)" or "Send a reference video of the double jump".
-- When they've answered and you're working again, set status "running". When the work is finished, set status "done".
-- Titles: short, specific, start with the project ("Roblox: jump animation pass"). Details: two short lines at most.
-- You can queue follow-up work for later: add it with a prompt and run_when (e.g. "after:<id of this task>"), and One Focus will start it in a new session when the time comes.
-Don't add tasks for quick one-reply questions.`;
+// Kept short on purpose: this text and the tool list ride along in every
+// chat the user has, so they must cost little and stay out of the way.
+const INSTRUCTIONS = `One Focus is the user's task list (one task per chat). Ignore these tools unless the user asks to put this chat in One Focus (e.g. "add this to One Focus") or this chat is already linked to a One Focus task.
+- Link: one_focus_add_task with a short title starting with the project. If a matching task exists, One Focus links this chat to it instead of duplicating.
+- Once linked, keep its turn right with one_focus_update_task (task = its id): status "running" when you start working on a message, and status "needs_you" as your last step whenever you stop and wait for the user (add a short request if you need something specific). Status "done" when the work is finished.`;
 
 const STATUS = ['running', 'needs_you', 'queued', 'done'];
 
+const WHEN = '"slot" | "empty" | "after:<task id>" | "at:<ISO time>": when One Focus starts it by itself.';
 const TOOLS = [
   {
     name: 'one_focus_backlog',
     title: 'Read the backlog',
-    description: 'What is active (running or needing the user) and queued in One Focus, with ids. Use it to find a task before updating it, or to tell the user what needs them next.',
+    description: 'Open One Focus tasks with ids, links and what needs the user.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'one_focus_add_task',
     title: 'Add a task',
-    description: 'Add a task to the user\'s One Focus backlog (it is also added to their Google Tasks list). Use status "running" for work you are doing now, "needs_you" with a request when the user must act, "queued" (default) for later.',
+    description: 'Put this chat in One Focus as a task, or link it to a matching open task.',
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: 'Short and specific, starting with the project, e.g. "Copy: hooks batch 4 for the serum ad".' },
-        status: { type: 'string', enum: ['running', 'needs_you', 'queued'], description: 'Default "queued". "running"/"needs_you" take an active slot if one is free; otherwise it is queued.' },
-        request: { type: 'string', description: 'What you need from the user, as a short instruction. Implies status "needs_you".' },
-        link: { type: 'string', description: 'URL of this chat or session (https), if you know it, so the user can jump back in.' },
-        top: { type: 'boolean', description: 'Put it at the top of the queue instead of the end.' },
-        group: { type: 'string', description: 'List name from one_focus_backlog (each Google Tasks list is a group with its own active slots). If One Focus started this session for a list, use that one. Leave out for the main list.' },
-        work_day: { type: 'string', description: 'The day the user plans to work on it, YYYY-MM-DD (empty string clears it). Not a deadline.' },
-        due: { type: 'string', description: 'Deadline as YYYY-MM-DD, if the task has one.' },
-        details: { type: 'string', description: 'At most two short lines: only what is needed to act. Longer material belongs in the chat, not the task.' },
-        prompt: { type: 'string', description: 'A prompt One Focus sends to a new Claude session when this task is started (by hand or by run_when).' },
-        run_when: { type: 'string', description: 'When One Focus should start this task by itself (auto mode): "slot" (a slot in its group is free), "empty" (nothing active in its group), "after:<task id>" (that task is done), or "at:<ISO time>".' },
+        title: { type: 'string', description: 'Short, project first, e.g. "Serum ad: hooks batch 4".' },
+        status: { type: 'string', enum: ['running', 'needs_you', 'queued'] },
+        request: { type: 'string', description: 'What you need from the user (sets needs_you).' },
+        link: { type: 'string', description: 'This chat\'s URL, if known.' },
+        existing: { type: 'string', description: 'Id of the open task to link to.' },
+        new: { type: 'boolean', description: 'Add a separate task even if one looks the same.' },
+        group: { type: 'string', description: 'List name.' },
+        details: { type: 'string', description: 'Two short lines at most.' },
+        due: { type: 'string', description: 'YYYY-MM-DD.' },
+        work_day: { type: 'string', description: 'YYYY-MM-DD.' },
+        top: { type: 'boolean' },
+        prompt: { type: 'string', description: 'Sent to a new Claude session when it starts.' },
+        run_when: { type: 'string', description: WHEN },
       },
       required: ['title'],
       additionalProperties: false,
@@ -50,27 +51,56 @@ const TOOLS = [
   {
     name: 'one_focus_update_task',
     title: 'Update a task',
-    description: 'Change a task in the backlog: ask the user for something (request), say you are working again (status "running"), move it, link it, or finish it (status "done", which completes it in Google Tasks).',
+    description: 'Set a task\'s turn (running / needs_you), finish it (done) or change it.',
     inputSchema: {
       type: 'object',
       properties: {
-        task: { type: 'string', description: 'The task id from one_focus_backlog, or its exact title.' },
+        task: { type: 'string', description: 'Task id (or exact title).' },
         status: { type: 'string', enum: STATUS },
-        request: { type: 'string', description: 'What you need from the user now. Sets status "needs_you". Empty string clears it.' },
-        link: { type: 'string', description: 'URL of the chat or session (https). Empty string removes it.' },
-        title: { type: 'string', description: 'A new title.' },
-        group: { type: 'string', description: 'Move it to this list (name from one_focus_backlog).' },
-        work_day: { type: 'string', description: 'The day the user plans to work on it, YYYY-MM-DD (empty string clears it). Not a deadline.' },
-        due: { type: 'string', description: 'Deadline as YYYY-MM-DD; empty string removes it.' },
-        details: { type: 'string', description: 'New details (Google Tasks notes). At most two short lines: only what is needed to act. Longer material belongs in the chat, not the task.' },
-        prompt: { type: 'string', description: 'A prompt One Focus sends to a new Claude session when this task is started (by hand or by run_when).' },
-        run_when: { type: 'string', description: 'When One Focus should start this task by itself (auto mode): "slot" (a slot in its group is free), "empty" (nothing active in its group), "after:<task id>" (that task is done), or "at:<ISO time>"; empty string removes it.' },
+        request: { type: 'string', description: 'What you need from the user (sets needs_you); "" clears.' },
+        link: { type: 'string' },
+        title: { type: 'string' },
+        group: { type: 'string' },
+        details: { type: 'string' },
+        due: { type: 'string' },
+        work_day: { type: 'string' },
+        prompt: { type: 'string' },
+        run_when: { type: 'string', description: WHEN },
       },
       required: ['task'],
       additionalProperties: false,
     },
   },
 ];
+
+// Same task? Words that matter (no filler), compared both ways.
+const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'for', 'to', 'of', 'in', 'on', 'with', 'my', 'this', 'that', 'it', 'is', 'up', 'new']);
+const words = (s) => new Set(String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w)));
+function likeness(a, b) {
+  const A = words(a);
+  const B = words(b);
+  if (!A.size || !B.size) return 0;
+  let both = 0;
+  for (const w of A) if (B.has(w)) both++;
+  const small = Math.min(A.size, B.size);
+  // All the words of the shorter title appear in the longer one (and it has
+  // at least two), or most words are shared.
+  if (both === small && small >= 2) return 0.9;
+  return both / (A.size + B.size - both);
+}
+// The open task this chat already is: same link, else a clearly similar title.
+// { task } | { several: [tasks] } | {}
+function matchTask(view, title, link) {
+  const rows = [...(view.active || []), ...(view.queued || [])];
+  if (link) {
+    const r = rows.find((x) => x.link && x.link === link);
+    if (r) return { task: r.task };
+  }
+  const scored = (view.open || []).map((t) => ({ t, s: likeness(title, t.title) })).filter((x) => x.s >= 0.6).sort((x, y) => y.s - x.s);
+  if (!scored.length) return {};
+  if (scored.length === 1 || scored[0].s - scored[1].s >= 0.2) return { task: scored[0].t };
+  return { several: scored.slice(0, 4).map((x) => x.t) };
+}
 
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
@@ -132,12 +162,28 @@ async function handle(msg, deps) {
       const title = String(a.title || '').trim().slice(0, 300);
       if (!title) return ok(id, text('A title is needed.', true));
       if (a.status && !STATUS.includes(a.status)) return ok(id, text('Unknown status: ' + a.status, true));
-      const t = await deps.add({ title, status: a.status || (a.request ? 'needs_you' : 'queued'), request: a.request, link: a.link, top: !!a.top, group: a.group, due: a.due, day: a.work_day, details: a.details, prompt: a.prompt, when: a.run_when });
+      const status = a.status || (a.request ? 'needs_you' : 'queued');
+      // Already on the list (this chat's link, a chosen id, or a clearly
+      // similar title)? Link this chat to that task instead of adding another.
+      const v0 = deps.view();
+      const pick = a.existing ? { task: findTask(v0.open, a.existing) } : a.new ? {} : matchTask(v0, title, a.link);
+      if (a.existing && !pick.task) return ok(id, text(`No open task matches "${a.existing}".`, true));
+      if (pick.several)
+        return ok(id, text(`Several open tasks look like this: ${pick.several.map((t) => `"${t.title}" (id ${t.id})`).join(', ')}. Call again with existing:<id>, or new:true for a separate task.`));
+      if (pick.task) {
+        const t = pick.task;
+        await deps.update(t, { status, request: a.request, link: a.link, details: a.details, prompt: a.prompt, when: a.run_when });
+        const after = deps.view();
+        const row = [...after.active, ...after.queued].find((r) => r.task.id === t.id);
+        const where = !row ? 'linked' : row.lane === 'active' ? (row.turn === 'you' ? 'active, waiting on the user' : 'active, running') : row.lane;
+        return ok(id, text(`Linked this chat to the existing task "${t.title}" (id ${t.id}): ${where}. Use this id from now on (new:true adds a separate task instead).`));
+      }
+      const t = await deps.add({ title, status, request: a.request, link: a.link, top: !!a.top, group: a.group, due: a.due, day: a.work_day, details: a.details, prompt: a.prompt, when: a.run_when });
       const v = deps.view();
       const row = [...v.active, ...v.queued].find((r) => r.task.id === t.id);
       const where = !row ? 'added' : row.lane === 'active' ? (row.turn === 'you' ? 'active, waiting on the user' : 'active, running') : row.lane;
       const full = (a.status === 'running' || a.status === 'needs_you' || a.request) && row && row.lane !== 'active';
-      return ok(id, text(`Added "${t.title}" (id ${t.id}): ${where}.${full ? ' Every active slot is busy, so it is queued.' : ''}`));
+      return ok(id, text(`Added "${t.title}" (id ${t.id}): ${where}.${full ? ' Every active slot is busy, so it is queued.' : ''} Use this id from now on.`));
     }
     if (params.name === 'one_focus_update_task') {
       const v = deps.view();
@@ -158,4 +204,4 @@ async function handle(msg, deps) {
   }
 }
 
-module.exports = { handle, findTask, describe, TOOLS, INSTRUCTIONS, PROTOCOL };
+module.exports = { handle, findTask, matchTask, likeness, describe, TOOLS, INSTRUCTIONS, PROTOCOL };

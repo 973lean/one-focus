@@ -47,13 +47,15 @@ function fakeApp() {
 }
 const call = (app, name, args, id = 1) => Claude.handle({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }, app.deps);
 const textOf = (r) => r.result.content[0].text;
+const list0 = () => Claude.TOOLS;
 
 test('initialize, tools/list, notifications and unknown methods', async () => {
   const app = fakeApp();
   const init = await Claude.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-03-26' } }, app.deps);
   assert.equal(init.result.protocolVersion, '2025-03-26');
   assert.ok(init.result.capabilities.tools);
-  assert.match(init.result.instructions, /oldest request/);
+  assert.match(init.result.instructions, /one task per chat/);
+  assert.ok(JSON.stringify(list0()).length < 3500, 'tool list stays small');
   assert.equal(await Claude.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }, app.deps), null);
   const list = await Claude.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, app.deps);
   assert.deepEqual(list.result.tools.map((t) => t.name), ['one_focus_backlog', 'one_focus_add_task', 'one_focus_update_task']);
@@ -200,4 +202,30 @@ test('bridge: a refused connection (401) still answers Claude instead of going s
   const byId = Object.fromEntries(got.map((m) => [m.id, m]));
   assert.equal(byId[1].result.serverInfo.name, 'one-focus');
   assert.match(byId[2].result.content[0].text, /refused the connection/);
+});
+
+test('adding a chat that is already on the list links it instead of duplicating', async () => {
+  const app = fakeApp();
+  await call(app, 'one_focus_add_task', { title: 'Landing page: hero copy' });
+  await call(app, 'one_focus_add_task', { title: 'Roblox: jump animation' });
+  // Similar title: linked to the existing task, now running, with the link.
+  let r = await call(app, 'one_focus_add_task', { title: 'Hero copy for the landing page', status: 'running', link: 'https://claude.ai/chat/9' });
+  assert.match(textOf(r), /Linked this chat to the existing task "Landing page: hero copy"/);
+  assert.equal(app.open.length, 2);
+  const id = app.open[0].id;
+  assert.equal(app.bl.items[id].link, 'https://claude.ai/chat/9');
+  assert.equal(app.bl.items[id].lane, 'active');
+  // Same link again, any title: the same task.
+  r = await call(app, 'one_focus_add_task', { title: 'Something else', link: 'https://claude.ai/chat/9', status: 'needs_you' });
+  assert.match(textOf(r), /existing task "Landing page: hero copy"/);
+  assert.equal(app.bl.items[id].turn, 'you');
+  // new:true forces a separate task; existing:<id> picks one.
+  await call(app, 'one_focus_add_task', { title: 'Landing page hero copy', new: true });
+  assert.equal(app.open.length, 3);
+  r = await call(app, 'one_focus_add_task', { title: 'Landing page hero copy' });
+  assert.match(textOf(r), /Several open tasks look like this/);
+  r = await call(app, 'one_focus_add_task', { title: 'x', existing: app.open[1].id });
+  assert.match(textOf(r), /Roblox: jump animation/);
+  // Unrelated titles don't merge.
+  assert.ok(Claude.likeness('Tax return 2026', 'Landing page: hero copy') < 0.6);
 });

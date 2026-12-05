@@ -474,10 +474,9 @@ $('cl-code').addEventListener('click', async () => {
 });
 // Things to ask Claude once it's connected; a click copies one.
 const CLAUDE_ASKS = [
+  'Add this chat to One Focus',
   'What’s on my One Focus backlog?',
-  'Add this to my One Focus queue: ',
-  'Put what you’re working on in One Focus as running',
-  'Mark that done in One Focus',
+  'Mark this done in One Focus',
 ];
 function paintClaudeAsks(live) {
   const box = $('cl-asks');

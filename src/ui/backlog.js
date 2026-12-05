@@ -673,11 +673,20 @@ function paintBacklogCorner() {
   const on = backlogOn();
   $('bl-toggle').setAttribute('aria-pressed', String(on));
   $('bl-tidy').hidden = !on; // the settings button stays: it also holds Steps
+  $('bl-mode').hidden = !on;
+  const auto = !!(S.backlog && S.backlog.auto);
+  for (const b of $('bl-mode').children) b.setAttribute('aria-pressed', String((b.dataset.v === 'auto') === auto));
   $('bl-opts').setAttribute('aria-pressed', String(!!mini));
   c.classList.toggle('is-on', on);
   c.classList.toggle('is-open', !!mini);
   if (mini) paintMini();
 }
+// Manual / AI, beside the Backlog pill while backlog mode is on.
+for (const b of $('bl-mode').children)
+  b.addEventListener('click', async () => {
+    S = await api.backlog({ auto: b.dataset.v === 'auto' });
+    render();
+  });
 $('bl-toggle').addEventListener('click', async () => {
   S = await api.backlog({ lanes: !backlogOn(), group: curList() });
   if (!backlogOn()) closeMini();
@@ -746,7 +755,6 @@ function paintMini(force) {
   if (feat('items')) mini.append(row('Steps', stepsBox));
   if (backlogOn())
     mini.append(
-      row('Mode', seg([['manual', 'Manual'], ['auto', 'Auto']], b.auto ? 'auto' : 'manual', (v) => api.backlog({ auto: v === 'auto' }))),
       row('Cards', seg([['titles', 'Titles'], ['details', 'Details']], b.show === 'details' ? 'details' : 'titles', (v) => api.backlog({ show: v })))
     );
   // Claude: on/off; when on, add to Desktop / copy for Code.
