@@ -150,7 +150,12 @@ function stepsEl(t) {
     li.append(c, el('span', 'steps__n', String(items.indexOf(it) + 1)), el('span', 'steps__t', it.title));
     ul.append(li);
   }
-  if (left.length > cap) ul.append(el('li', 'steps__more', `+${left.length - cap}`));
+  // The rest as +n at the end of the last shown step's line.
+  if (left.length > cap) {
+    const more = el('span', 'steps__more', `+${left.length - cap}`);
+    more.title = left.slice(cap).map((x) => x.title).join('\n');
+    ul.lastElementChild.append(more);
+  }
   return ul;
 }
 // The full list, in a card under the title.
