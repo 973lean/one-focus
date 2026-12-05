@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { orderTasks, nextDate, repeatsOn } = require('../src/plan');
+const { orderTasks, nextDate, repeatsOn, structureOn } = require('../src/plan');
 
 test('timed tasks first, earliest first; untimed keep list order', () => {
   const open = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
@@ -38,4 +38,18 @@ test('custom repeats: every 2 days, every 2 weeks on Mon+Thu, monthly', () => {
   assert.equal(repeatsOn('2026-11-11', r, '2026-11-23'), true);
   assert.equal(label(r), 'Every 2 weeks · Mon, Thu');
   assert.equal(label({ every: 1, unit: 'month' }), 'Monthly');
+});
+
+test('day structure: types per weekday, dates override, old weekends flag still works', () => {
+  const base = { start: '09:00', end: '17:00', work: [], breaks: [] };
+  const sat = new Date(2026, 11, 5); // Saturday
+  const mon = new Date(2026, 11, 7);
+  assert.equal(structureOn({ ...base, weekends: false }, sat).off, true);
+  assert.equal(structureOn({ ...base, weekends: true }, sat).start, '09:00');
+  const ds = { ...base, types: [{ id: 'wk', name: 'Weekend', start: '10:00', end: '14:00', work: [], breaks: [] }], week: ['off', 'base', 'base', 'base', 'base', 'base', 'wk'], dates: { '2026-12-07': 'off' } };
+  assert.equal(structureOn(ds, sat).name, 'Weekend');
+  assert.equal(structureOn(ds, sat).start, '10:00');
+  assert.equal(structureOn(ds, mon).off, true); // a date set off
+  assert.equal(structureOn(ds, new Date(2026, 11, 8)).name, 'Workday');
+  assert.equal(structureOn(ds, new Date(2026, 11, 6)).off, true); // Sunday
 });

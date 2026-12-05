@@ -1450,3 +1450,20 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .su-tasks__list .steps .steps__t { flex: 0 1 auto; }
 .su-tasks__list .steps__more { padding-left: 20px; font-size: 11px; color: var(--fg-tertiary); }
 .bl-mini__cap { border: 0 !important; box-shadow: inset 0 0 0 1px var(--hairline) !important; background: transparent !important; color: var(--fg-secondary); }
+
+/* ---------- Day structure: day types, weekdays, dates ---------- */
+.ds-types { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.ds-type { padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--hairline); transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.ds-type:hover { color: var(--fg); }
+.ds-type[aria-pressed="true"] { color: var(--fg); background: var(--fill); box-shadow: none; }
+.ds-type--add { width: 30px; padding: 5px 0; text-align: center; color: var(--fg-tertiary); }
+.ds-days { display: flex; gap: 6px; }
+.ds-day { width: 30px; height: 30px; border-radius: 50%; font-size: 12px; color: var(--fg-tertiary); box-shadow: inset 0 0 0 1px var(--hairline); transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.ds-day.is-other { color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--fg-tertiary); }
+.ds-day[aria-pressed="true"] { color: var(--bg); background: var(--fg); box-shadow: none; }
+.ds-day:hover:not([aria-pressed="true"]) { color: var(--fg); }
+.ds-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ds-date { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px; color: var(--fg-secondary); background: var(--fill); }
+.ds-date .act { font-size: 12px; padding: 0 4px; color: var(--fg-tertiary); }
+.ds-pick { font-size: 12px !important; width: auto !important; color: var(--fg-tertiary); color-scheme: dark; background: transparent !important; border: 0 !important; box-shadow: inset 0 0 0 1px var(--hairline) !important; border-radius: 999px; padding: 4px 10px !important; }
+.ds-name { font-size: 13px !important; }

@@ -35,8 +35,9 @@ const dateAt = (dayKey, minutes) => {
 // Hours shown: the workday (or 7am–11pm), widened to fit anything planned.
 function suHours() {
   const ds = S.settings.dayStructure;
-  let h0 = ds ? Math.max(0, Math.floor(toMin(ds.start) / 60) - 1) : 7;
-  let h1 = ds ? Math.min(24, Math.ceil(toMin(ds.end) / 60) + 1) : 23;
+  const all = ds ? [ds, ...(ds.types || [])] : [];
+  let h0 = ds ? Math.max(0, Math.floor(Math.min(...all.map((x) => toMin(x.start))) / 60) - 1) : 7;
+  let h1 = ds ? Math.min(24, Math.ceil(Math.max(...all.map((x) => toMin(x.end))) / 60) + 1) : 23;
   const items = [
     ...S.today.open.map((t) => planOf('g:' + t.id)).filter(Boolean),
     ...(S.breaks || []),
@@ -179,13 +180,16 @@ function replanFromNow(b) {
   return out;
 }
 
+let dsType = 'base'; // the day type open in the Day structure sheet
+// The day structure that applies on a date (its type, or off); null = none set.
+const dayOn = (d) => window.Plan.structureOn(S.settings.dayStructure, d);
 // Work windows for a day in minutes ([[from, to]]), from the day structure.
 // null = no structure set; [] = a day off.
 function workWindows(d) {
-  const ds = S.settings.dayStructure;
-  if (!ds) return null;
-  if ((d.getDay() === 0 || d.getDay() === 6) && !ds.weekends) return [];
-  const w = ds.work && ds.work.length ? ds.work : [[ds.start, ds.end]];
+  const day = dayOn(d);
+  if (!day) return null;
+  if (day.off) return [];
+  const w = day.work.length ? day.work : [[day.start, day.end]];
   return w.map(([a, b]) => [toMin(a), toMin(b)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
 }
 const outsideWork = (win, a, b) => feat('offHours') && !!win && !win.some(([x, y]) => a >= x && b <= y);
@@ -196,8 +200,8 @@ function dayGaps(d) {
   const out = [];
   const win = workWindows(d) || [];
   for (let i = 1; i < win.length; i++) if (win[i][0] > win[i - 1][1]) out.push([win[i - 1][1], win[i][0]]);
-  const ds = S.settings.dayStructure;
-  if (ds && win.length) for (const [a, b] of ds.breaks || []) out.push([toMin(a), toMin(b)]);
+  const day = dayOn(d);
+  if (day && !day.off && win.length) for (const [a, b] of day.breaks) out.push([toMin(a), toMin(b)]);
   const key = ld(d);
   for (const b of S.breaks || []) {
     const s = new Date(b.start);
@@ -670,13 +674,13 @@ function dayCard(i, now, h0, h1, { wide }) {
     openDraft(col, d, min, px);
   });
 
-  if (ds) {
-    const weekend = d.getDay() === 0 || d.getDay() === 6;
-    if (weekend && !ds.weekends) col.append(span('su-off', h0 * 60, h1 * 60));
+  const day = dayOn(d);
+  if (day) {
+    if (day.off) col.append(span('su-off', h0 * 60, h1 * 60));
     else {
-      col.append(span('su-off', h0 * 60, toMin(ds.start)), span('su-off', toMin(ds.end), h1 * 60));
-      for (const [a, b] of ds.work) col.append(span('su-work', toMin(a), toMin(b)));
-      for (const [a, b] of ds.breaks) col.append(span('su-sbreak', toMin(a), toMin(b), 'break'));
+      col.append(span('su-off', h0 * 60, toMin(day.start)), span('su-off', toMin(day.end), h1 * 60));
+      for (const [a, b] of day.work) col.append(span('su-work', toMin(a), toMin(b)));
+      for (const [a, b] of day.breaks) col.append(span('su-sbreak', toMin(a), toMin(b), 'break'));
     }
   }
   for (let h = h0; h <= h1; h++) {
@@ -1780,10 +1784,20 @@ function renderSheet() {
     return;
   }
 
-  // Day structure: workday, work blocks, breaks. Shown as faint bands.
+  // Day structure: day types (Workday, Weekend…), each with its hours, work
+  // blocks and breaks; which weekdays use which type; dates set apart. Off is
+  // a type too (no hours). Shown as faint bands; plan anything anywhere.
   const ds = S.settings.dayStructure || { start: '09:00', end: '17:30', work: [['09:00', '12:00'], ['13:00', '17:30']], breaks: [['12:00', '13:00']], weekends: false };
   const save = async (next) => ((S = await api.updateSettings({ dayStructure: next })), render());
   if (!S.settings.dayStructure) save(ds);
+  const types = ds.types || [];
+  const week = Array.isArray(ds.week) && ds.week.length === 7 ? ds.week : [0, 1, 2, 3, 4, 5, 6].map((i) => (i === 0 || i === 6 ? (ds.weekends ? 'base' : 'off') : 'base'));
+  const dates = ds.dates || {};
+  const cur = dsType === 'off' || dsType === 'base' || types.some((t) => t.id === dsType) ? dsType : 'base';
+  const editT = cur === 'base' ? ds : types.find((t) => t.id === cur);
+  // Write the type being edited back (the base type is the structure itself).
+  const saveT = (patch) =>
+    save(cur === 'base' ? { ...ds, ...patch, week, dates } : { ...ds, week, dates, types: types.map((t) => (t.id === cur ? { ...t, ...patch } : t)) });
   const timeIn = (v, onChange) => {
     const i = el('input');
     i.type = 'time';
@@ -1802,29 +1816,106 @@ function renderSheet() {
   const list = (field, label, fallback) => {
     const wrapEl = el('div', 'su-list');
     wrapEl.append(el('span', 'label', label));
-    ds[field].forEach((pair, i) =>
-      wrapEl.append(
-        rangeRow(
-          pair,
-          (np) => save({ ...ds, [field]: ds[field].map((x, j) => (j === i ? np : x)) }),
-          () => save({ ...ds, [field]: ds[field].filter((_, j) => j !== i) })
-        )
-      )
+    const arr = editT[field] || [];
+    arr.forEach((pair, i) =>
+      wrapEl.append(rangeRow(pair, (np) => saveT({ [field]: arr.map((x, j) => (j === i ? np : x)) }), () => saveT({ [field]: arr.filter((_, j) => j !== i) })))
     );
     const add = el('button', 'act', '+ Add');
-    add.addEventListener('click', () => save({ ...ds, [field]: [...ds[field], fallback] }));
+    add.addEventListener('click', () => saveT({ [field]: [...arr, fallback] }));
     wrapEl.append(add);
     return wrapEl;
   };
-  const day = el('div', 'su-range-row');
-  day.append(timeIn(ds.start, (v) => save({ ...ds, start: v })), el('span', null, '–'), timeIn(ds.end, (v) => save({ ...ds, end: v })));
-  const wk = el('label', 'toggle');
-  const box = el('input');
-  box.type = 'checkbox';
-  box.checked = !!ds.weekends;
-  box.addEventListener('change', () => save({ ...ds, weekends: box.checked }));
-  wk.append(box, el('span', null, 'Weekends are workdays'));
+
+  // Types: Workday · Weekend · … · Off · +
+  const chips = el('div', 'ds-types');
+  const chip = (id, name) => {
+    const b = el('button', 'ds-type', name);
+    b.setAttribute('aria-pressed', String(cur === id));
+    b.addEventListener('click', () => ((dsType = id), renderSetup()));
+    return b;
+  };
+  chips.append(chip('base', 'Workday'), ...types.map((t) => chip(t.id, t.name)), chip('off', 'Off'));
+  if (types.length < 6) {
+    const plus = el('button', 'ds-type ds-type--add', '+');
+    plus.title = 'New day type';
+    plus.addEventListener('click', () => {
+      const id = 't' + Date.now().toString(36);
+      dsType = id;
+      const name = types.some((t) => t.name === 'Weekend') ? 'Day ' + (types.length + 2) : 'Weekend';
+      save({ ...ds, week, dates, types: [...types, { id, name, start: '10:00', end: '15:00', work: [], breaks: [] }] });
+    });
+    chips.append(plus);
+  }
+
+  // Days: the weekdays on this type (tap to move a day to it; tap again: off).
+  const days = el('div', 'ds-days');
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  for (const i of order) {
+    const b = el('button', 'ds-day', 'SMTWTFS'[i]);
+    b.title = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i] + ' · ' + (week[i] === 'off' ? 'Off' : week[i] === 'base' ? 'Workday' : (types.find((t) => t.id === week[i]) || {}).name || 'Workday');
+    b.setAttribute('aria-pressed', String(week[i] === cur));
+    if (week[i] !== cur && week[i] !== 'off') b.classList.add('is-other');
+    b.addEventListener('click', () => {
+      const next = week.slice();
+      next[i] = week[i] === cur ? (cur === 'off' ? 'base' : 'off') : cur;
+      save({ ...ds, week: next, dates });
+    });
+    days.append(b);
+  }
+
+  // Dates: specific days on this type (e.g. a holiday Off, a Saturday shoot).
+  const dateBox = el('div', 'ds-dates');
+  for (const [k, r] of Object.entries(dates).sort()) {
+    if (r !== cur) continue;
+    const c = el('span', 'ds-date');
+    c.append(el('span', null, new Date(k + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })));
+    const x = el('button', 'act', '×');
+    x.title = 'Remove date';
+    x.addEventListener('click', () => {
+      const next = { ...dates };
+      delete next[k];
+      save({ ...ds, week, dates: next });
+    });
+    c.append(x);
+    dateBox.append(c);
+  }
+  const pick = el('input', 'ds-pick');
+  pick.type = 'date';
+  pick.min = S.todayDate;
+  pick.title = 'Add a date';
+  pick.addEventListener('change', () => {
+    const v = pick.value;
+    if (!v) return;
+    pick.blur();
+    save({ ...ds, week, dates: { ...dates, [v]: cur } });
+  });
+  dateBox.append(pick);
+
+  const parts = [sheetTop(el('span', 'su-sheet__name', 'Day structure')), chips];
+  if (cur !== 'off') {
+    if (cur !== 'base') {
+      const nm = el('input', 'ds-name');
+      Object.assign(nm, { type: 'text', value: editT.name, maxLength: 24, spellcheck: false });
+      nm.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && nm.blur()));
+      nm.addEventListener('change', () => nm.value.trim() && saveT({ name: nm.value.trim() }));
+      parts.push(el('span', 'label', 'Name'), nm);
+    }
+    const hours = el('div', 'su-range-row');
+    hours.append(timeIn(editT.start, (v) => saveT({ start: v })), el('span', null, '–'), timeIn(editT.end, (v) => saveT({ end: v })));
+    parts.push(el('span', 'label', 'Hours'), hours, list('work', 'Work blocks', ['14:00', '16:00']), list('breaks', 'Breaks', ['15:00', '15:15']));
+  }
+  parts.push(el('span', 'label', 'Days'), days, el('span', 'label', 'Dates'), dateBox);
   const acts = el('div', 'acts-row');
+  if (cur !== 'base' && cur !== 'off') {
+    const del = el('button', 'act', 'Remove ' + editT.name);
+    del.addEventListener('click', () => {
+      dsType = 'base';
+      const nd = {};
+      for (const [k, r] of Object.entries(dates)) if (r !== cur) nd[k] = r;
+      save({ ...ds, types: types.filter((t) => t.id !== cur), week: week.map((r) => (r === cur ? 'off' : r)), dates: nd });
+    });
+    acts.append(del);
+  }
   const clear = el('button', 'act', 'Clear day structure');
   clear.addEventListener('click', async () => {
     suSheet = null;
@@ -1832,16 +1923,8 @@ function renderSheet() {
     render();
   });
   acts.append(clear);
-  sheet.append(
-    sheetTop(el('span', 'su-sheet__name', 'Day structure')),
-    el('p', 'hint', 'A light guide for your days. Work blocks and breaks show as faint bands; you can still plan anything anywhere.'),
-    el('span', 'label', 'Workday'),
-    day,
-    list('work', 'Work blocks', ['14:00', '16:00']),
-    list('breaks', 'Breaks', ['15:00', '15:15']),
-    wk,
-    acts
-  );
+  parts.push(acts);
+  sheet.append(...parts);
 }
 
 // Duplicate: a small window asking how many copies.

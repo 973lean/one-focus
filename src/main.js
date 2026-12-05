@@ -261,9 +261,9 @@ function beforeWorkday(d = new Date()) {
   if (!ds) return false;
   if (state.current) state.workedOn = localDate(d);
   if (state.workedOn === localDate(d)) return false;
-  const weekend = d.getDay() === 0 || d.getDay() === 6;
-  if (weekend && !ds.weekends) return true;
-  const [h, m] = ds.start.split(':').map(Number);
+  const day = planning.structureOn(ds, d);
+  if (day.off) return true;
+  const [h, m] = day.start.split(':').map(Number);
   return d.getHours() * 60 + d.getMinutes() < h * 60 + m;
 }
 
@@ -976,8 +976,8 @@ function applyShortcuts(retrying) {
 function autoPlanSlots(d = new Date()) {
   const ap = state.settings.autoPlan;
   if (light() || !ap || ap.mode === 'off') return [];
-  const ds = state.settings.dayStructure || { start: '09:00', end: '17:30', weekends: false };
-  if ((d.getDay() === 0 || d.getDay() === 6) && !ds.weekends) return [];
+  const ds = planning.structureOn(state.settings.dayStructure || { start: '09:00', end: '17:30', weekends: false }, d);
+  if (ds.off) return [];
   const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
   const toMin = (v) => +v.slice(0, 2) * 60 + +v.slice(3, 5);
   // Each slot has a window it can still fire in: you might sit down at 9:40
@@ -1151,7 +1151,21 @@ function cleanStructure(d) {
     (Array.isArray(list) ? list : []).map(([a, b]) => [hm(a), hm(b)]).filter(([a, b]) => a && b && a < b).slice(0, 8);
   const start = hm(d.start) || '09:00';
   const end = hm(d.end) || '17:30';
-  return { start, end: end > start ? end : '17:30', work: ranges(d.work), breaks: ranges(d.breaks), weekends: !!d.weekends };
+  // More day types (Weekend…), which type each weekday is, and dates set apart.
+  const types = (Array.isArray(d.types) ? d.types : [])
+    .filter((t) => t && /^[\w-]{1,20}$/.test(t.id) && t.id !== 'base' && t.id !== 'off')
+    .slice(0, 6)
+    .map((t) => {
+      const ts = hm(t.start) || start;
+      const te = hm(t.end) || end;
+      return { id: t.id, name: String(t.name || 'Day').trim().slice(0, 24) || 'Day', start: ts, end: te > ts ? te : end, work: ranges(t.work), breaks: ranges(t.breaks) };
+    });
+  const refs = new Set(['base', 'off', ...types.map((t) => t.id)]);
+  const week = Array.isArray(d.week) && d.week.length === 7 ? d.week.map((r) => (refs.has(r) ? r : 'base')) : [0, 1, 2, 3, 4, 5, 6].map((i) => (i === 0 || i === 6 ? (d.weekends ? 'base' : 'off') : 'base'));
+  const old = localDate(new Date(Date.now() - 2 * 86400e3));
+  const dates = {};
+  for (const [k, r] of Object.entries(d.dates || {}).slice(0, 80)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && k >= old && refs.has(r)) dates[k] = r;
+  return { start, end: end > start ? end : '17:30', work: ranges(d.work), breaks: ranges(d.breaks), weekends: week[0] !== 'off' || week[6] !== 'off', types, week, dates };
 }
 
 // Task details from Setup: title and notes go to Google; length and repeat stay here.

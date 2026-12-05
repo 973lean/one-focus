@@ -91,7 +91,23 @@
     return r.unit === 'week' ? `${unit} · ${r.days.map((d) => DAY[d]).join(', ')}` : unit;
   }
 
-  const api = { timeOf, orderTasks, nextDate, repeatsOn, describe, normalize, dayStr };
+  // Day structure for one date. The structure itself is the "Workday" type;
+  // more types (Weekend, Studio day…) live in ds.types. Each weekday maps to
+  // a type or 'off' (ds.week, Sunday first) and a date can override that
+  // (ds.dates). Older structures: weekends off unless ds.weekends.
+  // Returns { off: true } or { off: false, id, name, start, end, work, breaks }.
+  function structureOn(ds, d) {
+    if (!ds) return null;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const wd = d.getDay();
+    const ref = (ds.dates && ds.dates[key]) || (Array.isArray(ds.week) && ds.week.length === 7 ? ds.week[wd] : wd === 0 || wd === 6 ? (ds.weekends ? 'base' : 'off') : 'base');
+    if (ref === 'off') return { off: true };
+    const t = ref !== 'base' ? (ds.types || []).find((x) => x.id === ref) : null;
+    const s = t || ds;
+    return { off: false, id: t ? t.id : 'base', name: t ? t.name : 'Workday', start: s.start, end: s.end, work: s.work || [], breaks: s.breaks || [] };
+  }
+
+  const api = { timeOf, orderTasks, nextDate, repeatsOn, describe, normalize, dayStr, structureOn };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;
