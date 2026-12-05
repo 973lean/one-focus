@@ -214,6 +214,7 @@ function backlogList(gid) {
     line.append(name);
     const pill = timePill(t);
     if (pill) line.append(pill);
+    if (pill && pill.classList.contains('is-late')) li.classList.add('is-late');
     main.append(line);
     if (r.link) {
       const go = el('button', 'bl-link');

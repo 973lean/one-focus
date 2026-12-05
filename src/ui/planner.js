@@ -1078,7 +1078,7 @@ function tasksList(opts = {}) {
     const active = done || (S.current && S.current.googleId === t.id);
     // Priority: the task's place in its list (1 = first). Finishing one moves
     // the rest up; a new task starts last. Click the number to give it another.
-    const n = el('span', 'su-tasks__n', done ? '' : String(rankOf(t)));
+    const n = el('span', 'su-tasks__n', done || t === runT ? '' : String(rankOf(t)));
     if (!done && movable.includes(t)) {
       n.title = 'Priority · click to change';
       n.classList.add('is-edit');
@@ -1092,6 +1092,7 @@ function tasksList(opts = {}) {
       line.append(name);
       const pill = timePill(t);
       if (pill) line.append(pill);
+      if (pill && pill.classList.contains('is-late')) li.classList.add('is-late');
       mainCol.append(line);
       const st = feat('items') && stepsEl(t);
       if (st) mainCol.append(st);
@@ -1113,12 +1114,12 @@ function tasksList(opts = {}) {
       });
       li.append(x);
     }
-    if (!done && movable.includes(t)) {
+    if (!done && t !== runT && movable.includes(t)) {
       // A small grip in the left margin (on hover): drag it to reorder.
       const grip = el('span', 'su-tasks__grip');
       grip.title = 'Drag to move';
       grip.innerHTML = '<svg viewBox="0 0 6 10"><circle cx="1.2" cy="1.2" r="1"/><circle cx="4.8" cy="1.2" r="1"/><circle cx="1.2" cy="5" r="1"/><circle cx="4.8" cy="5" r="1"/><circle cx="1.2" cy="8.8" r="1"/><circle cx="4.8" cy="8.8" r="1"/></svg>';
-      grip.addEventListener('pointerdown', (e) => beginRowDrag(e, li, ul, movable));
+      grip.addEventListener('pointerdown', (e) => beginRowDrag(e, li, ul, movable.filter((x) => x !== runT)));
       grip.addEventListener('click', (e) => e.stopPropagation());
       li.dataset.id = t.id;
       li.prepend(grip);
@@ -1137,6 +1138,10 @@ function tasksList(opts = {}) {
   const only = opts.only || null; // one list (View's tab)
   const inOnly = (t) => !only || (t.list || S.mainListId) === only;
   const movable = S.today.open.filter((t) => inOnly(t) && !planOf('g:' + t.id) && !goalOf('g:' + t.id));
+  // View: the task you started sits on its own at the top (Now), highlighted.
+  const runId = opts.inMain && S.current && S.current.googleId;
+  const runT = runId ? S.today.open.find((t) => t.id === runId && inOnly(t)) || null : null;
+  const notRun = (t) => t !== runT;
   const listOf = (t) => t.list || S.mainListId;
   const rankOf = (t) => S.today.open.filter((x) => listOf(x) === listOf(t)).indexOf(t) + 1;
   // Type a new priority: the task moves there (among the ones without a time).
@@ -1183,10 +1188,10 @@ function tasksList(opts = {}) {
   const recent = S.today.recent || S.today.done;
   const extra = only ? [] : (S.settings.extraLists || []).filter((x) => x && x !== S.mainListId);
   if (only) {
-    for (const t of S.today.open.filter(inOnly)) ul.append(row(t, false));
+    for (const t of S.today.open.filter(inOnly).filter(notRun)) ul.append(row(t, false));
     for (const t of recent.filter(inOnly)) ul.append(row(t, true));
   } else if (!extra.length) {
-    for (const t of S.today.open) ul.append(row(t, false));
+    for (const t of S.today.open.filter(notRun)) ul.append(row(t, false));
     for (const t of recent) ul.append(row(t, true));
   } else {
     // Several Google lists: one plain section per list, each with its own add field.
@@ -1194,7 +1199,7 @@ function tasksList(opts = {}) {
     const inList = (t, id) => (t.list || S.mainListId) === id;
     for (const id of [S.mainListId, ...extra]) {
       ul.append(el('li', 'su-tasks__sec', id === S.mainListId ? S.settings.listName || names[id] || 'Tasks' : names[id] || 'List'));
-      for (const t of S.today.open.filter((x) => inList(x, id))) ul.append(row(t, false));
+      for (const t of S.today.open.filter((x) => inList(x, id) && notRun(x))) ul.append(row(t, false));
       for (const t of recent.filter((x) => inList(x, id))) ul.append(row(t, true));
       const li = el('li', 'su-tasks__addrow');
       const inp = el('input', 'su-tasks__add');
@@ -1229,6 +1234,15 @@ function tasksList(opts = {}) {
     await api.task('add', only && only !== S.mainListId ? 'list:' + only : null, title);
     setTimeout(() => { const again = document.querySelector('.su-tasks__add'); if (again) again.focus(); }, 60);
   });
+  if (runT) {
+    const sec = el('section', 'su-nowsec');
+    const h = el('div', 'bl-head');
+    h.append(el('span', 'bl-head__name', 'Now'));
+    const nl = el('ul', 'su-tasks__list su-nowlist');
+    nl.append(row(runT, false));
+    sec.append(h, nl);
+    box.append(sec);
+  }
   box.append(ul);
   if (!extra.length) box.append(addWrap); // with sections, each list has its own field
   return box;

@@ -1512,3 +1512,19 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .cl-step--ask .cl-asks { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 30px; }
 .cl-ask { padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fg-secondary); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
 .cl-ask:hover { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-tertiary); }
+
+/* View plain list: the started task on its own at the top, like the
+   categories view's Now. */
+.su-nowsec .bl-head { padding-top: 14px; }
+.su-nowsec .bl-head__name { color: var(--now, #F5F5F4); opacity: 0.85; }
+.su-nowlist { margin-bottom: 6px; }
+.su-nowlist li { background: color-mix(in srgb, var(--now, #F5F5F4) 9%, transparent); box-shadow: inset 2px 0 0 var(--now, #F5F5F4); border-radius: 8px; border-bottom-color: transparent !important; padding-left: 10px; padding-right: 10px; }
+.su-nowlist li:hover { background: color-mix(in srgb, var(--now, #F5F5F4) 13%, transparent); }
+.su-nowlist li .t { color: var(--fg) !important; font-size: 15px; }
+.su-nowlist li.is-running .t::before { background: var(--now, #F5F5F4) !important; }
+.su-nowlist .su-tasks__n { width: 0; margin-right: -14px; }
+
+/* A timed task whose time has passed: orange. */
+.time-pill.is-late { color: #F2994A; box-shadow: inset 0 0 0 1px color-mix(in srgb, #F2994A 55%, transparent); background: color-mix(in srgb, #F2994A 10%, transparent); }
+li.is-late:not(.is-running) { box-shadow: inset 2px 0 0 #F2994A; }
+li.is-late:not(.is-running) .t { color: color-mix(in srgb, #F2994A 70%, var(--fg)); }

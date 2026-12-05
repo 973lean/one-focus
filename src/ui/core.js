@@ -225,7 +225,10 @@ function timePill(t) {
   if (d.toDateString() !== t0.toDateString()) return null;
   const pill = el('span', 'time-pill', (g ? 'by ' : '') + hm(at));
   const mins = (at - Date.now()) / 60e3;
-  if (mins <= 30) pill.classList.add('is-near');
+  // Passed and not running: orange. Coming up within 30 minutes: brighter.
+  const running = S.current && S.current.googleId === t.id;
+  if (mins < 0 && !running) pill.classList.add('is-late');
+  else if (mins <= 30) pill.classList.add('is-near');
   pill.title = (g ? 'Finish by ' : 'Planned for ') + hm(at) + (p ? ' · ' + hLen(p.mins) : '');
   return pill;
 }
