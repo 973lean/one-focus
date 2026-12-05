@@ -201,7 +201,7 @@ function dayGaps(d) {
   const win = workWindows(d) || [];
   for (let i = 1; i < win.length; i++) if (win[i][0] > win[i - 1][1]) out.push([win[i - 1][1], win[i][0]]);
   const day = dayOn(d);
-  if (day && !day.off && win.length) for (const [a, b] of day.breaks) out.push([toMin(a), toMin(b)]);
+  if (day && !day.off && win.length) for (const [a, b] of [...day.breaks, ...(day.fixed || [])]) out.push([toMin(a), toMin(b)]);
   const key = ld(d);
   for (const b of S.breaks || []) {
     const s = new Date(b.start);
@@ -681,6 +681,7 @@ function dayCard(i, now, h0, h1, { wide }) {
       col.append(span('su-off', h0 * 60, toMin(day.start)), span('su-off', toMin(day.end), h1 * 60));
       for (const [a, b] of day.work) col.append(span('su-work', toMin(a), toMin(b)));
       for (const [a, b] of day.breaks) col.append(span('su-sbreak', toMin(a), toMin(b), 'break'));
+      for (const [a, b, n] of day.fixed || []) col.append(span('su-sbreak su-sfixed', toMin(a), toMin(b), n || 'fixed'));
     }
   }
   for (let h = h0; h <= h1; h++) {
@@ -1812,20 +1813,28 @@ function renderSheet() {
     i.addEventListener('change', () => i.value && onChange(i.value));
     return i;
   };
-  const rangeRow = (pair, onChange, onRemove) => {
-    const r = el('div', 'su-range-row');
+  const rangeRow = (pair, onChange, onRemove, named) => {
+    const r = el('div', 'su-range-row' + (named ? ' is-named' : ''));
     const rm = el('button', 'act', '×');
     rm.title = 'Remove';
     rm.addEventListener('click', onRemove);
-    r.append(timeIn(pair[0], (v) => onChange([v, pair[1]])), el('span', null, '–'), timeIn(pair[1], (v) => onChange([pair[0], v])), rm);
+    const rest = pair.slice(2);
+    if (named) {
+      const nm = el('input', 'ds-fixname');
+      Object.assign(nm, { type: 'text', value: pair[2] || '', maxLength: 30, spellcheck: false, placeholder: 'Name' });
+      nm.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && nm.blur()));
+      nm.addEventListener('change', () => onChange([pair[0], pair[1], nm.value.trim()]));
+      r.append(nm);
+    }
+    r.append(timeIn(pair[0], (v) => onChange([v, pair[1], ...rest])), el('span', null, '–'), timeIn(pair[1], (v) => onChange([pair[0], v, ...rest])), rm);
     return r;
   };
-  const list = (field, label, fallback) => {
+  const list = (field, label, fallback, named) => {
     const wrapEl = el('div', 'su-list');
     wrapEl.append(el('span', 'label', label));
     const arr = editT[field] || [];
     arr.forEach((pair, i) =>
-      wrapEl.append(rangeRow(pair, (np) => saveT({ [field]: arr.map((x, j) => (j === i ? np : x)) }), () => saveT({ [field]: arr.filter((_, j) => j !== i) })))
+      wrapEl.append(rangeRow(pair, (np) => saveT({ [field]: arr.map((x, j) => (j === i ? np : x)) }), () => saveT({ [field]: arr.filter((_, j) => j !== i) }), named))
     );
     const add = el('button', 'act', '+ Add');
     add.addEventListener('click', () => saveT({ [field]: [...arr, fallback] }));
@@ -1909,7 +1918,7 @@ function renderSheet() {
     }
     const hours = el('div', 'su-range-row');
     hours.append(timeIn(editT.start, (v) => saveT({ start: v })), el('span', null, '–'), timeIn(editT.end, (v) => saveT({ end: v })));
-    parts.push(el('span', 'label', 'Hours'), hours, list('work', 'Work blocks', ['14:00', '16:00']), list('breaks', 'Breaks', ['15:00', '15:15']));
+    parts.push(el('span', 'label', 'Hours'), hours, list('work', 'Work blocks', ['14:00', '16:00']), list('breaks', 'Breaks', ['15:00', '15:15']), list('fixed', 'Fixed', ['16:00', '16:30', 'Review'], true));
   }
   parts.push(el('span', 'label', 'Days'), days, el('span', 'label', 'Dates'), dateBox);
   const acts = el('div', 'acts-row');

@@ -104,7 +104,7 @@
     if (ref === 'off') return { off: true };
     const t = ref !== 'base' ? (ds.types || []).find((x) => x.id === ref) : null;
     const s = t || ds;
-    return { off: false, id: t ? t.id : 'base', name: t ? t.name : 'Workday', start: s.start, end: s.end, work: s.work || [], breaks: s.breaks || [] };
+    return { off: false, id: t ? t.id : 'base', name: t ? t.name : 'Workday', start: s.start, end: s.end, work: s.work || [], breaks: s.breaks || [], fixed: s.fixed || [] };
   }
 
   const api = { timeOf, orderTasks, nextDate, repeatsOn, describe, normalize, dayStr, structureOn };

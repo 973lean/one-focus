@@ -52,4 +52,8 @@ test('day structure: types per weekday, dates override, old weekends flag still 
   assert.equal(structureOn(ds, mon).off, true); // a date set off
   assert.equal(structureOn(ds, new Date(2026, 11, 8)).name, 'Workday');
   assert.equal(structureOn(ds, new Date(2026, 11, 6)).off, true); // Sunday
+  // Fixed commitments come through per type; none means an empty list.
+  const fx = { ...ds, fixed: [['16:00', '16:30', 'Review']] };
+  assert.deepEqual(structureOn(fx, new Date(2026, 11, 8)).fixed, [['16:00', '16:30', 'Review']]);
+  assert.deepEqual(structureOn(fx, sat).fixed, []);
 });

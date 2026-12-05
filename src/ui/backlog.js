@@ -130,6 +130,31 @@ function openBlMenu(btn, items, at = null) {
   document.addEventListener('keydown', blMenuKey, true);
 }
 
+// Today's fixed commitments from the day structure (a review, a call): timed,
+// apart from the sequential queue. Past ones drop off.
+function fixedToday() {
+  const day = typeof dayOn === 'function' ? dayOn(new Date()) : null;
+  if (!day || day.off || !(day.fixed || []).length) return null;
+  const at = (v) => { const [h, m] = v.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const now = Date.now();
+  const rows = day.fixed.map(([a, b, n]) => ({ a: at(a), b: at(b), n: n || 'Fixed' })).filter((x) => x.b > now).sort((x, y) => x.a - y.a);
+  if (!rows.length) return null;
+  const sec = el('section', 'bl-group bl-fixed');
+  const h = el('div', 'bl-head');
+  h.append(el('span', 'bl-head__name', 'Today'));
+  sec.append(h);
+  const ul = el('ul', 'bl-fixed__list');
+  for (const x of rows) {
+    const li = el('li', 'bl-fixed__row' + (x.a <= now ? ' is-now' : x.a - now <= 30 * 60e3 ? ' is-near' : ''));
+    const pill = el('span', 'time-pill' + (x.a - now <= 30 * 60e3 ? ' is-near' : ''), hm(x.a));
+    li.title = `${hm(x.a)}–${hm(x.b)}`;
+    li.append(pill, el('span', 't', x.n), el('span', 'd', x.a <= now ? 'until ' + hm(x.b) : Math.round((x.b - x.a) / 60e3) + 'm'));
+    ul.append(li);
+  }
+  sec.append(ul);
+  return sec;
+}
+
 function backlogList(gid) {
   closeBlMenu();
   if (typeof paintNowColor === 'function') paintNowColor();
@@ -436,6 +461,10 @@ function backlogList(gid) {
     ul.dataset.lane = 'now'; // not a drop target for lanes
     sec.append(head('Now', ''), ul);
     box.append(sec);
+  }
+  if (tab === 'all' || tab === 'today') {
+    const fx = fixedToday();
+    if (fx) box.append(fx);
   }
 
   // The list's section: what's in flight, its slots, then its queue
