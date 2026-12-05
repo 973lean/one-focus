@@ -1083,7 +1083,7 @@ function tasksList(opts = {}) {
       n.title = 'Priority · click to change';
       n.classList.add('is-edit');
       n.addEventListener('click', (e) => (e.stopPropagation(), editRank(n, t)));
-    } else if (!done) n.title = 'Priority (set by its time)';
+    }
     // View: the title, then the task's next steps under it.
     let mainCol = name;
     if (opts.inMain && !done) {
@@ -1137,7 +1137,9 @@ function tasksList(opts = {}) {
   // Tasks with a time sort by that time, so only the rest can be moved.
   const only = opts.only || null; // one list (View's tab)
   const inOnly = (t) => !only || (t.list || S.mainListId) === only;
-  const movable = S.today.open.filter((t) => inOnly(t) && !planOf('g:' + t.id) && !goalOf('g:' + t.id));
+  // Every task keeps its place in the list, timed or not; a time only adds
+  // its pill. So all of them can be reordered.
+  const movable = S.today.open.filter(inOnly);
   // View: the task you started sits on its own at the top (Now), highlighted.
   const runId = opts.inMain && S.current && S.current.googleId;
   const runT = runId ? S.today.open.find((t) => t.id === runId && inOnly(t)) || null : null;

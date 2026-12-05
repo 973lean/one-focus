@@ -109,7 +109,9 @@ function renderToday() {
   if (!S.connected) return;
   const { done, syncedAt, error } = S.today;
   const allView = todayTab === 'all';
-  const open = allView ? S.today.open : S.today.open.filter(scheduled);
+  // Up next: the scheduled ones by their time; All: list order.
+  const byTime = (list) => window.Plan.orderTasks(list, Object.fromEntries(list.map((t) => ['g:' + t.id, { plan: planOf('g:' + t.id), goal: goalOf('g:' + t.id) }])));
+  const open = allView ? S.today.open : byTime(S.today.open.filter(scheduled));
   document.querySelectorAll('#today-tabs .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.list === todayTab)));
 
   const openEl = $('today-open');

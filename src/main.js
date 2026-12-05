@@ -47,7 +47,7 @@ function snapshot() {
   const cur = state.current;
   const held = state.held;
   // Only tasks scheduled for today (or overdue) queue up on Now.
-  const next = today.open.find((t) => isScheduled(t) && (!cur || t.id !== cur.googleId) && (!held || t.id !== held.googleId)) || null;
+  const next = planning.orderTasks(today.open, state.taskMeta).find((t) => isScheduled(t) && (!cur || t.id !== cur.googleId) && (!held || t.id !== held.googleId)) || null;
   return {
     settings: state.settings,
     connected: !!client,
@@ -421,9 +421,9 @@ async function doSync() {
     const itemsOf = {};
     for (const c of raw.filter((x) => x.parent && (x.title || '').trim()).sort(byPosition))
       (itemsOf[c.parent] = itemsOf[c.parent] || []).push({ id: c.id, title: c.title.trim(), done: c.status === 'completed' });
-    // List order, then anything with a planned or "by" time pulled to the
-    // front in time order, so the next task is always the earliest one.
-    const open = planning.orderTasks(all.filter((t) => t.status !== 'completed').sort(byPosition), state.taskMeta);
+    // List order as in Google Tasks; a time doesn't move a task in the list
+    // (the next task to start is still the earliest timed one, see snapshot).
+    const open = all.filter((t) => t.status !== 'completed').sort(byPosition);
     const sod = startOfDay();
     const done = all
       .filter((t) => t.status === 'completed' && t.completed && new Date(t.completed) >= sod)
