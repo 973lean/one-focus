@@ -4,6 +4,7 @@
 // ---------- boot ----------
 
 function render() {
+  paintNowColor(); // the Now highlight colour, everywhere (not only once Settings has drawn)
   if (view === 'setup') renderSetup();
   renderNow();
   if (view === 'today') renderToday();

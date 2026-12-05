@@ -1923,13 +1923,16 @@ function installUpdate() {
   quitting = true;
   tracker.pause('quit');
   store.save(state);
-  app.removeAllListeners('window-all-closed');
   for (const w of BrowserWindow.getAllWindows()) w.removeAllListeners('close');
   relaunchAfterInstall();
-  setImmediate(() => {
+  // The installer must be started by quitAndInstall (silent + run after)
+  // before anything can quit the app: an ordinary quit installs on its own
+  // without reopening, and then quitAndInstall is ignored.
+  updater.quitAndInstall(true, true);
+  setTimeout(() => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy();
-    updater.quitAndInstall(true, true);
-  });
+    app.exit(0);
+  }, 1500);
 }
 // The silent installer is asked to reopen the app, but that doesn't always
 // happen. A small detached PowerShell script waits for the installer itself
