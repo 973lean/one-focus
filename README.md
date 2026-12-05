@@ -18,7 +18,6 @@ A small, quiet window for a secondary monitor that keeps you on one thing at a t
 - **Hop off:** when everything scheduled for today is done, Now says "All done for today" with **Hop off**. It opens your review link (if set in Settings → Done for the day), then the window's side borders close in and One Focus quits.
 - **Forgot to press Start?** Starting after 5+ minutes idle offers "Count it as this task?". Idle gaps on the Map and in Log → Sessions can be turned into time on a task afterwards ("This was…").
 - **Goals from Today:** each task row has **Goal**, which opens the same day timeline; the goal shows on the row.
-- **Web view:** today and the coming days at a private link in any browser (see below).
 - **Plan** (menu → Plan): one Planner window with two tabs. **Week** is the old Setup (drag tasks onto days, breaks, day structure, repeats, duplicates, a month ahead). **Today** is one tall day with your plan and, beside it, a slim lane of what you actually did, plus how your time has split so far (focused, idle, hold, done, planned done) and what's left. Click any task for details, including **Items** (Google subtasks, as a checklist; Now shows "2/5 items"). The Planner opens on your main monitor and closes when you click anywhere outside it. Ways in: triple-bump a corner of the main monitor (Today top-left, Week top-right by default), Ctrl+Alt+T / Ctrl+Alt+W (Ctrl+Alt+S opens Settings), or let it open by itself at the start and end of your workday (or every few hours, or at set times).
 - **Reminders:** when a planned block starts ("Planned now · Write brief" → Start / Plan) and when the running task passes its planned end ("12m over" → Done / +15m / Plan), with a jolt. Over-time repeats every 15 minutes.
 - **Light mode** (Settings → Mode): just the Google Tasks wrapper, as before the Planner. No Planner, reminders, shortcuts or items.
@@ -44,14 +43,6 @@ You create your own Google sign-in key, so your tasks only go between your compu
    - When you sign in, Google will warn that the app isn't verified. Click **Advanced → Go to One Focus**. That's expected for a personal app.
 4. **Credentials → Create credentials → OAuth client ID → Desktop app**. Copy the **Client ID** and **Client secret**.
 5. In One Focus, open **Settings**, paste both, and click **Connect**. Your browser opens once to sign in.
-
-## Web view (one time)
-
-1. GitHub → this repo → **Settings → Pages** → Source: **Deploy from a branch** → `main` / `/docs` → **Save**.
-2. github.com/settings/tokens → **Fine-grained token** → Account permissions → **Gists: Read and write** → generate and copy it.
-3. One Focus → gear → **Web view** → paste the token → **Create link**. Open or copy the link from there.
-
-Your day is stored in a secret Gist and updated about every 2 minutes. The page only knows the Gist id from the part of the link after `#`; anyone with the full link can see it.
 
 ## Run it
 

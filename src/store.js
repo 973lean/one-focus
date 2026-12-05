@@ -55,7 +55,6 @@ const DEFAULTS = {
   checkFrom: null, // last "Still on this?" confirm
   eodDate: null, // day the end-of-day check last ran
   workedOn: null, // last day you started anything (idle counts from then, even before day start)
-  web: { token: null, gistId: null, publishedAt: null, error: null }, // private web view (secret Gist)
   breaks: [], // one-off breaks placed in Setup: { id, start, mins }
   autoPlanFired: { date: null, at: [] }, // Planner auto-opens already done today
   remindFired: { date: null, ids: [] }, // reminders already shown today
@@ -78,7 +77,6 @@ function load() {
     ...saved,
     settings: { ...base.settings, ...(saved.settings || {}) },
     google: { ...base.google, ...(saved.google || {}) },
-    web: { ...base.web, ...(saved.web || {}) },
   };
 }
 
@@ -122,7 +120,7 @@ function setRefreshToken(state, token) {
   else state.google.refreshToken = 'plain:' + token;
 }
 
-// Same OS encryption for the GitHub token used by the web view.
+// Same OS encryption for other tokens (the notes GitHub token).
 function getSecret(stored) {
   if (!stored) return null;
   if (stored.startsWith('enc:')) {

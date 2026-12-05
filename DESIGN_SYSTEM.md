@@ -123,7 +123,6 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - **This was…** Idle and hold stretches use the same 3 chips + search picker as categories.
 - **Tray:** task chips under the Map line; tasks not scheduled for today are at 60% opacity. While dragging, the bar gets a hairline outline and the tooltip shows the drop time.
 - **Map popover:** one hairline-bottomed row under the line for goal (Remove) or idle (This was…) actions.
-- **Web view** (`docs/index.html`): the same tokens, 640px column, 56px between sections: date + big time + task, the day line, Tasks, Coming up, a tertiary "Updated" footer.
 
 ## Setup (week planner)
 

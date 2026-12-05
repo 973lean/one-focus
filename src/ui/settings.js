@@ -78,28 +78,6 @@ $('g-connect').addEventListener('click', async () => {
 });
 
 $('app-update').addEventListener('click', () => api.installUpdate());
-$('web-on').addEventListener('click', async () => {
-  $('web-on').disabled = true;
-  $('web-status').textContent = 'Publishing…';
-  const r = await api.webSetup($('s-web-token').value);
-  $('web-on').disabled = false;
-  $('s-web-token').value = '';
-  S = await api.getState();
-  renderSettings();
-  if (r.error) $('web-status').textContent = r.error;
-});
-$('web-open').addEventListener('click', () => api.webOpen());
-$('web-copy').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(S.web.url);
-    $('web-copy').textContent = 'Copied';
-    setTimeout(() => ($('web-copy').textContent = 'Copy link'), 1500);
-  } catch {}
-});
-$('web-off').addEventListener('click', async () => {
-  S = await api.webOff();
-  renderSettings();
-});
 $('app-check').addEventListener('click', () => api.checkUpdate());
 
 $('g-disconnect').addEventListener('click', async () => {
@@ -271,16 +249,6 @@ function renderSettings() {
   };
   $('app-version').textContent = `Version ${S.app ? S.app.version : ''}${words[u.status] ? ' · ' + words[u.status] : ''}`;
   $('app-update').hidden = u.status !== 'ready';
-  const w = S.web || {};
-  $('web-setup').hidden = w.on;
-  $('web-on').hidden = w.on;
-  $('web-open').hidden = $('web-copy').hidden = $('web-off').hidden = !(w.on && w.url);
-  if (document.activeElement !== $('web-on'))
-    $('web-status').textContent = w.error
-      ? w.error
-      : w.on && w.url
-      ? `Live at ${w.url.replace('https://', '')} · updated ${w.publishedAt ? hm(w.publishedAt) : '—'}`
-      : 'Off. See today and the coming days in any browser at a private link.';
   renderGroups();
   paintNowColor();
   // Claude: on/off, then add to Claude Desktop / copy the Claude Code command.

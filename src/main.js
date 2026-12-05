@@ -4,14 +4,12 @@ const fs = require('fs');
 const store = require('./store');
 const Tracker = require('./tracker');
 const google = require('./google');
-const web = require('./web');
 const planning = require('./plan');
 const Backlog = require('./backlog');
 const Claude = require('./claude');
 const http = require('http');
 const crypto = require('crypto');
 
-const VIEW_BASE = 'https://973lean.github.io/one-focus/';
 
 const SYNC_MS = 60e3;
 const HEARTBEAT_MS = 30e3;
@@ -72,12 +70,6 @@ function snapshot() {
     shortcutTaken,
     itemMins: Object.fromEntries(Object.entries(state.taskMeta).filter(([k, m]) => k.startsWith('i:') && m.mins).map(([k, m]) => [k.slice(2), m.mins])),
     breaks: state.breaks,
-    web: {
-      on: !!state.web.token,
-      url: state.web.gistId ? VIEW_BASE + '#' + state.web.gistId : null,
-      publishedAt: state.web.publishedAt,
-      error: state.web.error,
-    },
     categories: recentCategories(),
     holdNames: recentHolds(),
     held,
@@ -123,48 +115,7 @@ function savedBounds() {
   return visible ? w : null;
 }
 
-// ---------- private web view ----------
-// Publishes at most every 2 minutes while something changes.
-let webTimer = null;
-let webBusy = false;
-let webLast = 0;
-function scheduleWeb() {
-  if (!state.web.token || webTimer) return;
-  const wait = Math.max(15e3, 120e3 - (Date.now() - webLast));
-  webTimer = setTimeout(() => {
-    webTimer = null;
-    publishWeb();
-  }, wait);
-}
-async function publishWeb() {
-  const token = store.getSecret(state.web.token);
-  if (!token || webBusy) return;
-  webBusy = true;
-  webLast = Date.now();
-  try {
-    const view = web.buildView({
-      current: state.current,
-      open: today.open,
-      done: today.done,
-      sessions: state.sessions,
-      live: state.open,
-      taskMeta: state.taskMeta,
-      backlog: state.backlog && state.backlog.on ? Backlog.lanes(state.backlog, today.open) : null,
-    });
-    state.web.gistId = await web.publish(token, state.web.gistId, view);
-    state.web.publishedAt = nowIso();
-    state.web.error = null;
-  } catch (e) {
-    state.web.error = e.message;
-  } finally {
-    webBusy = false;
-    store.save(state);
-    if (win && !win.isDestroyed()) win.webContents.send('state', snapshot());
-  }
-}
-
 function push() {
-  scheduleWeb();
   // The blur only makes sense while a real task runs.
   if (check && (!state.current || isHold(state.current))) closeCheck();
   const snap = snapshot();
@@ -1288,11 +1239,11 @@ function backlogSnap() {
 }
 // settings: { on, auto, slots }. item: { lane, index } moves it; { turn }
 // says whose turn; { ask, link, didIt } edit it. Every change re-runs the
-// auto fill and goes out to the page and the web view.
+// auto fill and goes out to the page.
 function backlogChanged() {
   runLaunches();
   store.save(state);
-  push(); // also schedules the web view
+  push();
   return snapshot();
 }
 ipcMain.handle('backlog:settings', (_e, patch = {}) => {
@@ -1722,7 +1673,7 @@ ipcMain.handle('break:set', (_e, id, plan) => {
 
 // Setup: place a task at a time on a day for a number of minutes. Its
 // Google date becomes that day and its goal the planned end, so Now, Map
-// and the web view all follow the plan. null = take it off the calendar.
+// all follow the plan. null = take it off the calendar.
 ipcMain.handle('plan:set', async (_e, rawId, plan) => {
   const id = rid(rawId);
   const key = 'g:' + id;
@@ -1917,9 +1868,9 @@ function notify(body) {
 ipcMain.handle('update:check', () => updateNow());
 
 // ---------- auto-update ----------
-// Installed builds check the `builds` branch on GitHub every 30 minutes,
-// download new versions in the background, and install them on restart,
-// or by themselves once you've been away for 10 minutes.
+// Installed builds check the `builds` branch on GitHub every 5 minutes,
+// download new versions in the background and install them by themselves
+// at the next half-minute pause in input (or on restart).
 
 function setUpdate(patch) {
   update = { ...update, ...patch };
@@ -1948,7 +1899,7 @@ function setupUpdates() {
   autoUpdater.on('error', () => update.status !== 'ready' && setUpdate({ status: 'error' }));
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
   check();
-  setInterval(check, 30 * 60e3);
+  setInterval(check, 5 * 60e3);
 }
 
 // One click: nothing may hold the quit back (the hidden Planner window only
@@ -2046,23 +1997,6 @@ ipcMain.handle('idle:claim', () => {
   push();
   return snapshot();
 });
-
-ipcMain.handle('web:setup', async (_e, raw) => {
-  const token = String(raw || '').trim();
-  if (token) state.web.token = store.makeSecret(token);
-  if (!state.web.token) return { error: 'Paste a GitHub token first.' };
-  await publishWeb();
-  return state.web.error ? { error: state.web.error } : { ok: true, url: VIEW_BASE + '#' + state.web.gistId };
-});
-
-ipcMain.handle('web:off', () => {
-  state.web = { token: null, gistId: null, publishedAt: null, error: null };
-  store.save(state);
-  push();
-  return snapshot();
-});
-
-ipcMain.handle('web:open', () => state.web.gistId && shell.openExternal(VIEW_BASE + '#' + state.web.gistId));
 
 // Hold: pause the running task for a meeting, call, break… and come back.
 ipcMain.handle('hold:start', (_e, raw) => {
@@ -2406,7 +2340,9 @@ app.whenReady().then(() => {
     else if (idle < awayAfter && tracker.away) tracker.setAway(false);
     tracker.setIdleOff(beforeWorkday());
     tracker.heartbeat();
-    if (tracker.away && update.status === 'ready' && !check) installUpdate();
+    // A new build installs by itself as soon as you pause for half a minute
+    // (never mid-typing); the manual button and shortcut still install at once.
+    if (update.status === 'ready' && !check && (idle >= 30 || tracker.away)) installUpdate();
     checkDue();
     checkReminders();
     checkAutoPlan();
