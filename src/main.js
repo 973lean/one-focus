@@ -1875,7 +1875,7 @@ ipcMain.handle('update:check', () => updateNow());
 // ---------- auto-update ----------
 // Installed builds check the `builds` branch on GitHub every 5 minutes,
 // download new versions in the background and install them by themselves
-// at the next half-minute pause in input (or on restart).
+// at the next 5-second pause in input (or on restart).
 
 function setUpdate(patch) {
   update = { ...update, ...patch };
@@ -1893,7 +1893,15 @@ function setupUpdates() {
   autoUpdater.on('update-available', (i) => setUpdate({ status: 'downloading', version: i.version }));
   autoUpdater.on('update-downloaded', (i) => {
     setUpdate({ status: 'ready', version: i.version });
-    if (installWhenReady) installUpdate();
+    if (installWhenReady) return installUpdate();
+    // Otherwise it installs by itself within seconds: as soon as there's a
+    // 5-second gap in typing and mouse (never mid-keystroke), and not while the
+    // "Still on this?" blur is up. The button and shortcut install at once.
+    clearInterval(autoInstallTimer);
+    autoInstallTimer = setInterval(() => {
+      if (update.status !== 'ready') return clearInterval(autoInstallTimer);
+      if (!check && powerMonitor.getSystemIdleTime() >= 5) installUpdate();
+    }, 2000);
   });
   autoUpdater.on('update-not-available', () => {
     installWhenReady = false;
@@ -1924,25 +1932,38 @@ function installUpdate() {
   });
 }
 // The silent installer is asked to reopen the app, but that doesn't always
-// happen. A small detached watcher waits for the installer to finish (at
-// most ~3 minutes) and starts One Focus if it isn't running by then.
+// happen. A small detached PowerShell script waits for the installer itself
+// (by its path) to start and exit, then starts One Focus if it isn't running.
+// It writes what it did to update-relaunch.log in the app's data folder.
 function relaunchAfterInstall() {
   if (process.platform !== 'win32') return;
   try {
-    const exe = process.execPath.replace(/'/g, "''");
-    const name = path.basename(process.execPath, '.exe').replace(/'/g, "''");
-    const ps = [
-      // Done = the app's exe has been rewritten and no installer is running.
-      `$m = (Get-Item -LiteralPath '${exe}').LastWriteTime`,
+    const q = (v) => "'" + String(v || '').replace(/'/g, "''") + "'";
+    const dir = app.getPath('userData');
+    const script = path.join(dir, 'relaunch.ps1');
+    const lines = [
+      `$exe = ${q(process.execPath)}`,
+      `$name = ${q(path.basename(process.execPath, '.exe'))}`,
+      `$inst = ${q(updater && updater.installerPath)}`,
+      `$log = ${q(path.join(dir, 'update-relaunch.log'))}`,
+      'function Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format s) + "  " + $m) }',
+      'Log ("start, installer: " + $inst)',
+      'function Busy { if (-not $inst) { return $false }; [bool](Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -eq $inst }) }',
+      '$seen = $false; $t = 0',
+      // Wait (up to 40s) for the installer to start, then (up to 4 min) for it to end.
+      'while ($t -lt 40 -and -not $seen) { Start-Sleep -Seconds 1; $t++; $seen = Busy }',
+      'Log ("installer seen: " + $seen)',
       '$t = 0',
-      "while ($t -lt 180) { Start-Sleep -Seconds 2; $t += 2; $new = (Get-Item -LiteralPath '" + exe + "' -ErrorAction SilentlyContinue).LastWriteTime; $setup = Get-Process | Where-Object { $_.ProcessName -match 'Setup|installer' }; if ($new -and $new -ne $m -and -not $setup) { break } }",
+      'while ($seen -and $t -lt 240 -and (Busy)) { Start-Sleep -Seconds 1; $t++ }',
       'Start-Sleep -Seconds 3',
-      `if (-not (Get-Process -Name '${name}' -ErrorAction SilentlyContinue)) { Start-Process -FilePath '${exe}' }`,
-    ].join('; ');
-    const child = require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps], { detached: true, stdio: 'ignore', windowsHide: true });
+      'if (Get-Process -Name $name -ErrorAction SilentlyContinue) { Log "already running" } else { Start-Process -FilePath $exe; Log "started" }',
+    ];
+    fs.writeFileSync(script, lines.join('\r\n'), 'utf8');
+    const child = require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script], { detached: true, stdio: 'ignore', windowsHide: true });
     child.unref();
   } catch {}
 }
+let autoInstallTimer = null;
 let installWhenReady = false; // a check asked for by hand installs as soon as it's downloaded
 
 ipcMain.handle('log:get', () => ({
@@ -2366,9 +2387,7 @@ app.whenReady().then(() => {
     else if (idle < awayAfter && tracker.away) tracker.setAway(false);
     tracker.setIdleOff(beforeWorkday());
     tracker.heartbeat();
-    // A new build installs by itself as soon as you pause for half a minute
-    // (never mid-typing); the manual button and shortcut still install at once.
-    if (update.status === 'ready' && !check && (idle >= 30 || tracker.away)) installUpdate();
+    if (update.status === 'ready' && !check && (idle >= 5 || tracker.away)) installUpdate();
     checkDue();
     checkReminders();
     checkAutoPlan();

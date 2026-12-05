@@ -244,7 +244,7 @@ function renderSettings() {
     checking: 'checking for updates…',
     current: 'up to date',
     downloading: `downloading ${u.version || 'update'}…`,
-    ready: `${u.version} ready, installs on restart`,
+    ready: `${u.version} ready`,
     error: 'couldn’t check for updates',
   };
   $('app-version').textContent = `Version ${S.app ? S.app.version : ''}${words[u.status] ? ' · ' + words[u.status] : ''}`;
