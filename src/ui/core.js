@@ -57,6 +57,7 @@ const setupMode = new URLSearchParams(location.search).get('mode') === 'setup';
 if (setupMode) document.body.classList.add('mode-setup');
 
 function setView(name) {
+  if (name === 'settings' && view !== 'settings' && typeof foldSettings === 'function') foldSettings();
   view = name;
   appEl.dataset.view = name;
   for (const id of ['now', 'log', 'today', 'view', 'setup', 'settings']) $('view-' + id).hidden = id !== name;

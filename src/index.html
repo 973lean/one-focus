@@ -70,7 +70,6 @@
       </div>
     </main>
 
-
     <section class="panel panel--setup" id="view-setup" hidden>
       <div class="setup">
         <header class="su-head">
@@ -190,13 +189,13 @@
     <section class="panel panel--settings" id="view-settings" hidden>
       <header class="st-head">
         <h1 class="st-title">Settings</h1>
-        <label class="st-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="st-search" type="text" placeholder="Search settings" spellcheck="false" autocomplete="off" /></label>
+        <label class="st-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="st-search" type="text" placeholder="Search settings" spellcheck="false" autocomplete="off" /><button class="st-search__x" id="st-search-x" aria-label="Clear" title="Clear" hidden><svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></label>
         <p class="st-none" id="st-none" hidden>Nothing matches. Try another word.</p>
         <button class="su-tool su-close" id="st-close" aria-label="Close" title="Close"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
       </header>
       <div class="st-grid">
 
-        <section class="st-card">
+        <section class="st-card" data-pinned>
           <h2 class="st-h">Google Tasks</h2>
           <p class="st-sub" id="g-status"></p>
           <div id="g-setup" class="st-stack">
@@ -216,13 +215,7 @@
         </section>
 
         <section class="st-card">
-          <h2 class="st-h">Features</h2>
-          <p class="st-sub">Everything One Focus can do. Switch off what you don’t use.</p>
-          <div id="s-features"></div>
-        </section>
-
-        <section class="st-card">
-          <h2 class="st-h">Mode</h2>
+          <h2 class="st-h">Appearance</h2>
           <div class="st-row">
             <div class="st-l"><span class="st-name">How much One Focus does</span><span class="st-desc">Light is just the Google Tasks wrapper: time, your task, Today and All, the log.</span></div>
             <div class="tabs st-seg" id="s-app-mode"><button class="tab" data-v="full">Full</button><button class="tab" data-v="light">Light</button></div>
@@ -231,10 +224,6 @@
             <div class="st-l"><span class="st-name">Settings open</span><span class="st-desc">Here, or in the Planner window on your main monitor.</span></div>
             <div class="tabs st-seg" id="s-settings-mode"><button class="tab" data-v="inline">Here</button><button class="tab" data-v="modal">Main monitor</button></div>
           </div>
-        </section>
-
-        <section class="st-card">
-          <h2 class="st-h">Now screen</h2>
           <label class="st-row"><div class="st-l"><span class="st-name">When the task started</span></div><input type="checkbox" id="s-since" /></label>
           <label class="st-row"><div class="st-l"><span class="st-name">Time on task</span></div><input type="checkbox" id="s-elapsed" /></label>
           <div class="st-row">
@@ -245,10 +234,27 @@
             <div class="st-l"><span class="st-name">Jolt</span><span class="st-desc">Time and task flash blue so your eye comes back.</span></div>
             <div class="tabs st-seg" id="s-jolt"><button class="tab" data-min="0">Off</button><button class="tab" data-min="30">30m</button><button class="tab" data-min="60">60m</button><button class="tab" data-min="90">90m</button><button class="tab" data-min="120">120m</button></div>
           </div>
+          <div class="st-row">
+            <div class="st-l"><span class="st-name">Now colour</span></div>
+            <div class="swatches" id="s-now-color">
+              <button class="swatch" data-v="white" title="White"></button>
+              <button class="swatch" data-v="blue" title="Blue"></button>
+              <button class="swatch" data-v="orange" title="Orange"></button>
+              <label class="swatch swatch--custom" title="Custom colour"><input type="color" id="s-now-hex" value="#5B8CFF" /></label>
+            </div>
+          </div>
+          <label class="st-row"><div class="st-l"><span class="st-name">Always on top</span></div><input type="checkbox" id="s-top" /></label>
+          <label class="st-row"><div class="st-l"><span class="st-name">Open when I log in</span></div><input type="checkbox" id="s-login" /></label>
+        </section>
+
+        <section class="st-card" id="grp-card">
+          <h2 class="st-h">Lists</h2>
+          <div id="grp-list" class="st-stack"></div>
+          <p class="hint" id="grp-last"></p>
         </section>
 
         <section class="st-card full-only">
-          <h2 class="st-h">Planner</h2>
+          <h2 class="st-h">Planner &amp; shortcuts</h2>
           <div class="st-row">
             <div class="st-l"><span class="st-name">Opens</span></div>
             <div class="tabs st-seg" id="s-setup-mode"><button class="tab" data-v="modal">Main monitor</button><button class="tab" data-v="inline">Here</button></div>
@@ -282,7 +288,7 @@
         </section>
 
         <section class="st-card">
-          <h2 class="st-h">Reminders &amp; checks</h2>
+          <h2 class="st-h">Reminders &amp; Done</h2>
           <label class="st-row full-only"><div class="st-l"><span class="st-name">A planned block starts</span></div><input type="checkbox" id="s-remind-blocks" /></label>
           <label class="st-row full-only"><div class="st-l"><span class="st-name">I run over a planned time</span><span class="st-desc">Again every 15 minutes.</span></div><input type="checkbox" id="s-remind-over" /></label>
           <div class="st-row full-only">
@@ -302,48 +308,28 @@
             <div class="st-l"><span class="st-name">Away after</span><span class="st-desc">No input this long counts as idle.</span></div>
             <div class="tabs st-seg" id="s-away"><button class="tab" data-min="5">5m</button><button class="tab" data-min="10">10m</button><button class="tab" data-min="20">20m</button><button class="tab" data-min="30">30m</button></div>
           </div>
-        </section>
-
-        <section class="st-card">
-          <h2 class="st-h">After Done</h2>
           <label class="st-row"><div class="st-l"><span class="st-name">Pick a category</span></div><input type="checkbox" id="s-ask-cat" /></label>
           <label class="st-row"><div class="st-l"><span class="st-name">Rate focus and vibe</span></div><input type="checkbox" id="s-ask-rating" /></label>
           <label class="field"><span>Review link for Hop off</span><input id="s-review" type="text" placeholder="https://…" spellcheck="false" /></label>
         </section>
 
         <section class="st-card">
-          <h2 class="st-h">Window</h2>
-          <label class="st-row"><div class="st-l"><span class="st-name">Always on top</span></div><input type="checkbox" id="s-top" /></label>
-          <label class="st-row"><div class="st-l"><span class="st-name">Open when I log in</span></div><input type="checkbox" id="s-login" /></label>
+          <h2 class="st-h">Features</h2>
+          <p class="st-sub">Everything One Focus can do. Switch off what you don’t use.</p>
+          <div id="s-features"></div>
         </section>
 
         <section class="st-card">
           <h2 class="st-h">Claude</h2>
           <p class="st-sub" id="cl-status"></p>
-          <div class="actions">
-            <button class="btn" id="cl-on">Turn on</button>
-            <button class="btn" id="cl-desktop" hidden>Add to Claude Desktop</button>
-            <button class="btn btn--quiet" id="cl-code" hidden>Copy for Claude Code</button>
-            <button class="btn btn--quiet" id="cl-off" hidden>Turn off</button>
-          </div>
+          <ol class="cl-steps">
+            <li class="cl-step" id="cl-step-on"><span class="cl-n">1</span><span class="st-name">Connection</span><button class="btn" id="cl-on">Turn on</button><button class="btn btn--quiet" id="cl-off" hidden>Turn off</button></li>
+            <li class="cl-step" id="cl-step-add"><span class="cl-n">2</span><span class="st-name">Add</span><button class="btn" id="cl-desktop" title="Adds One Focus to Claude Desktop. Restart Claude Desktop afterwards.">Claude Desktop</button><button class="btn btn--quiet" id="cl-code" title="Copies a command; paste it in a terminal">Claude Code</button></li>
+            <li class="cl-step cl-step--ask" id="cl-step-ask"><span class="cl-n">3</span><span class="st-name">Ask</span><div class="cl-asks" id="cl-asks"></div></li>
+          </ol>
         </section>
 
-        <section class="st-card" id="grp-card">
-          <h2 class="st-h">Lists</h2>
-          <div class="st-row">
-            <div class="st-l"><span class="st-name">Now colour</span></div>
-            <div class="swatches" id="s-now-color">
-              <button class="swatch" data-v="white" title="White"></button>
-              <button class="swatch" data-v="blue" title="Blue"></button>
-              <button class="swatch" data-v="orange" title="Orange"></button>
-              <label class="swatch swatch--custom" title="Custom colour"><input type="color" id="s-now-hex" value="#5B8CFF" /></label>
-            </div>
-          </div>
-          <div id="grp-list" class="st-stack"></div>
-          <p class="hint" id="grp-last"></p>
-        </section>
-
-        <section class="st-card">
+        <section class="st-card" data-pinned>
           <h2 class="st-h">App</h2>
           <div class="actions">
             <span class="status" id="app-version"></span>
@@ -352,7 +338,7 @@
           </div>
         </section>
 
-        <section class="st-card">
+        <section class="st-card" data-pinned>
           <h2 class="st-h">Notes</h2>
           <textarea class="st-notes" id="s-notes" rows="4" placeholder="Changes you want" spellcheck="true"></textarea>
           <div class="actions">

@@ -253,10 +253,19 @@ function renderSettings() {
   paintNowColor();
   // Claude: on/off, then add to Claude Desktop / copy the Claude Code command.
   const cl = S.claude || {};
+  const live = !!(cl.on && cl.port);
   $('cl-on').hidden = !!cl.on;
-  $('cl-desktop').hidden = $('cl-code').hidden = $('cl-off').hidden = !cl.on;
-  if (!$('cl-desktop').dataset.busy) $('cl-desktop').textContent = cl.desktop ? 'In Claude Desktop ✓' : 'Add to Claude Desktop';
-  $('cl-status').textContent = cl.error ? cl.error : cl.on ? (cl.port ? 'On' : 'Starting…') : 'Off';
+  $('cl-off').hidden = !cl.on;
+  $('cl-step-on').classList.toggle('is-done', live);
+  $('cl-step-add').classList.toggle('is-locked', !live);
+  $('cl-step-add').classList.toggle('is-done', live && !!(cl.desktop || cl.last));
+  $('cl-step-ask').classList.toggle('is-locked', !live);
+  $('cl-step-ask').classList.toggle('is-done', !!cl.last);
+  $('cl-desktop').disabled = $('cl-code').disabled = !live;
+  if (!$('cl-desktop').dataset.busy) $('cl-desktop').textContent = cl.desktop ? 'Claude Desktop ✓' : 'Claude Desktop';
+  const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+  $('cl-status').textContent = cl.error ? cl.error : !cl.on ? 'Off' : !cl.port ? 'Starting…' : cl.last ? 'Working · last used ' + ago(cl.last) : 'On · not used yet';
+  paintClaudeAsks(live);
   $('app-check').hidden = u.status === 'dev' || u.status === 'ready';
   $('app-check').classList.toggle('is-spinning', u.status === 'checking' || u.status === 'downloading');
   $('g-setup').hidden = S.connected;
@@ -351,8 +360,39 @@ function settingsFilter() {
     if (show) shown++;
   }
   $('st-none').hidden = !q || shown > 0;
+  // While searching, every matching card shows open.
+  $('view-settings').classList.toggle('is-searching', !!q);
+  $('st-search-x').hidden = !input.value;
 }
 $('st-search').addEventListener('input', settingsFilter);
+$('st-search-x').addEventListener('click', (e) => {
+  e.preventDefault();
+  $('st-search').value = '';
+  settingsFilter();
+  $('st-search').focus();
+});
+
+// Cards fold: each starts closed and opens from its title (Google Tasks, App
+// and Notes stay open). Folding is per visit to Settings.
+for (const card of document.querySelectorAll('#view-settings .st-card:not([data-pinned])')) {
+  card.classList.add('is-fold');
+  const h = card.querySelector('.st-h');
+  h.setAttribute('role', 'button');
+  h.tabIndex = 0;
+  h.setAttribute('aria-expanded', 'false');
+  const flip = () => {
+    const open = card.classList.toggle('is-open');
+    h.setAttribute('aria-expanded', String(open));
+  };
+  h.addEventListener('click', flip);
+  h.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), flip()));
+}
+function foldSettings() {
+  for (const card of document.querySelectorAll('#view-settings .st-card.is-open')) {
+    card.classList.remove('is-open');
+    card.querySelector('.st-h').setAttribute('aria-expanded', 'false');
+  }
+}
 $('st-search').addEventListener('keydown', (e) => {
   e.stopPropagation();
   if (e.key === 'Escape') {
@@ -430,8 +470,31 @@ $('cl-code').addEventListener('click', async () => {
   const b = $('cl-code');
   const r = await api.claudeCode();
   b.textContent = r.error ? r.error : 'Copied · paste in a terminal';
-  setTimeout(() => (b.textContent = 'Copy for Claude Code'), 2500);
+  setTimeout(() => (b.textContent = 'Claude Code'), 2500);
 });
+// Things to ask Claude once it's connected; a click copies one.
+const CLAUDE_ASKS = [
+  'What’s on my One Focus backlog?',
+  'Add this to my One Focus queue: ',
+  'Put what you’re working on in One Focus as running',
+  'Mark that done in One Focus',
+];
+function paintClaudeAsks(live) {
+  const box = $('cl-asks');
+  if (box.childElementCount) return;
+  for (const q of CLAUDE_ASKS) {
+    const b = el('button', 'cl-ask', q.trim());
+    b.title = 'Copy';
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(q);
+        b.textContent = 'Copied';
+        setTimeout(() => (b.textContent = q.trim()), 1200);
+      } catch {}
+    });
+    box.append(b);
+  }
+}
 
 // ---------- Lists: per Google list, categories on/off (Active / Queued), its slots and what a free slot starts ----------
 const LAUNCH_WORDS = { off: 'Nothing', code: 'Claude Code', chat: 'Claude chat' };

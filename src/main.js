@@ -64,7 +64,7 @@ function snapshot() {
     googleLists: (state.google.lists || []).map((l) => ({ id: l.id, title: l.title })),
     mainListId: state.google.listId || null,
     backlog: backlogSnap(),
-    claude: { on: !!(state.claude && state.claude.on), port: claudePort, error: claudeError, desktop: claudeDesktopOn },
+    claude: { on: !!(state.claude && state.claude.on), port: claudePort, error: claudeError, desktop: claudeDesktopOn, last: state.claude && state.claude.last },
     launches: launchLog,
     notesArchive: state.notesArchive || [],
     shortcutTaken,
@@ -1464,6 +1464,11 @@ function startClaude() {
           return send(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
         }
         const deps = claudeDeps();
+        // Settings shows when Claude last used a tool (proof it's connected).
+        if ((Array.isArray(msg) ? msg : [msg]).some((m) => m && m.method === 'tools/call')) {
+          state.claude = { ...(state.claude || {}), last: nowIso() };
+          setImmediate(push);
+        }
         const replies = (await Promise.all((Array.isArray(msg) ? msg : [msg]).map((m) => Claude.handle(m, deps)))).filter(Boolean);
         if (!replies.length) return send(202);
         send(200, Array.isArray(msg) ? replies : replies[0]);

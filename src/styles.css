@@ -1485,3 +1485,30 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .su-range-row.is-named { flex-wrap: wrap; row-gap: 0; margin-top: 6px; }
 .su-range-row.is-named .ds-fixname { flex: 0 0 100%; font-size: 13px; color: var(--fg); }
 .su-sfixed { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+
+/* Settings cards fold: closed shows just the title; search opens matches. */
+.st-card.is-fold > .st-h { display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none; margin: -4px 0; padding: 4px 0; outline: none; }
+.st-card.is-fold > .st-h::after { content: ""; width: 7px; height: 7px; margin-right: 3px; border-right: 1.4px solid var(--fg-tertiary); border-bottom: 1.4px solid var(--fg-tertiary); transform: rotate(45deg) translateY(-3px); transition: transform var(--dur) var(--ease); }
+.st-card.is-fold.is-open > .st-h::after, .is-searching .st-card.is-fold > .st-h::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.st-card.is-fold > .st-h:hover::after, .st-card.is-fold > .st-h:focus-visible::after { border-color: var(--fg); }
+#view-settings:not(.is-searching) .st-card.is-fold:not(.is-open) > :not(.st-h) { display: none !important; }
+.st-card.is-fold.is-open > .st-h, .is-searching .st-card.is-fold > .st-h { margin-bottom: 6px; }
+#view-settings:not(.is-searching) .st-card.is-fold:not(.is-open) { padding-bottom: 18px; }
+
+.st-search__x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.st-search__x[hidden] { display: none; }
+.st-search__x svg { width: 9px; height: 9px; fill: none; stroke: var(--fg-tertiary); stroke-width: 1.5; stroke-linecap: round; }
+.st-search__x:hover { background: var(--hairline); }
+.st-search__x:hover svg { stroke: var(--fg); }
+
+/* Claude: three steps, each lights up once done. */
+.cl-steps { list-style: none; margin: 6px 0 0; padding: 0; }
+.cl-step { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--hairline); flex-wrap: wrap; }
+.cl-step .st-name { flex: 1; min-width: 0; }
+.cl-n { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--hairline); font-size: 11px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.cl-step.is-done .cl-n { background: var(--fg); color: var(--bg); box-shadow: none; }
+.cl-step.is-locked { opacity: 0.4; }
+.cl-step.is-locked button { pointer-events: none; }
+.cl-step--ask .cl-asks { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 30px; }
+.cl-ask { padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fg-secondary); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.cl-ask:hover { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-tertiary); }
