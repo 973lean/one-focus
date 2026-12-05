@@ -1467,3 +1467,9 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .ds-date .act { font-size: 12px; padding: 0 4px; color: var(--fg-tertiary); }
 .ds-pick { font-size: 12px !important; width: auto !important; color: var(--fg-tertiary); color-scheme: dark; background: transparent !important; border: 0 !important; box-shadow: inset 0 0 0 1px var(--hairline) !important; border-radius: 999px; padding: 4px 10px !important; }
 .ds-name { font-size: 13px !important; }
+
+/* A task's time today, beside its title (View). */
+.su-tasks__line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.su-tasks__line > .t { flex: 0 1 auto; }
+.time-pill { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; line-height: 18px; color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--hairline); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time-pill.is-near { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-tertiary); }

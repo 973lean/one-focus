@@ -187,6 +187,8 @@ function backlogList(gid) {
     renameOnClick(name, t);
     const line = el('div', 'bl-line');
     line.append(name);
+    const pill = timePill(t);
+    if (pill) line.append(pill);
     main.append(line);
     if (r.link) {
       const go = el('button', 'bl-link');

@@ -211,3 +211,20 @@ function openSteps(host, t) {
   setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
   add.focus();
 }
+
+// A task timed for today: its time in a small pill beside the title (View).
+// Planned start, else the "by" time; brighter when it's close or here.
+function timePill(t) {
+  const p = typeof planOf === 'function' && planOf('g:' + t.id);
+  const g = !p && typeof goalOf === 'function' && goalOf('g:' + t.id);
+  const at = p ? Date.parse(p.start) : g ? Date.parse(g) : null;
+  if (!at) return null;
+  const d = new Date(at);
+  const t0 = new Date();
+  if (d.toDateString() !== t0.toDateString()) return null;
+  const pill = el('span', 'time-pill', (g ? 'by ' : '') + hm(at));
+  const mins = (at - Date.now()) / 60e3;
+  if (mins <= 30) pill.classList.add('is-near');
+  pill.title = (g ? 'Finish by ' : 'Planned for ') + hm(at) + (p ? ' · ' + hLen(p.mins) : '');
+  return pill;
+}

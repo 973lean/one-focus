@@ -1087,11 +1087,18 @@ function tasksList(opts = {}) {
     let mainCol = name;
     if (opts.inMain && !done) {
       mainCol = el('div', 'su-tasks__main');
-      mainCol.append(name);
+      const line = el('div', 'su-tasks__line');
+      line.append(name);
+      const pill = timePill(t);
+      if (pill) line.append(pill);
+      mainCol.append(line);
       const st = feat('items') && stepsEl(t);
       if (st) mainCol.append(st);
     }
-    li.append(n, check, mainCol, el('span', 'd', (m.repeat ? '↻ ' : '') + ((active && worked(t)) || when(t))));
+    // With the time in its pill, the right side keeps just the length.
+    const tp = opts.inMain && !done && planOf('g:' + t.id);
+    const today = tp && new Date(tp.start).toDateString() === new Date().toDateString();
+    li.append(n, check, mainCol, el('span', 'd', (m.repeat ? '↻ ' : '') + ((active && worked(t)) || (today ? hLen(tp.mins) : when(t)))));
     if (opts.inMain && !done) renameOnClick(name, t);
     if (!done) li.addEventListener('contextmenu', (e) => !e.target.closest('input') && dropMenu(name, t, e, opts.inMain ? mainCol : null));
     if (done) {
