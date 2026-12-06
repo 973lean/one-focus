@@ -26,7 +26,7 @@ function post(body) {
       return reject(new Error('One Focus is not set up for Claude yet (Settings → Claude).'));
     }
     const req = http.request(
-      { host: '127.0.0.1', port: api.port, path: '/mcp', method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer ' + api.token } },
+      { host: '127.0.0.1', port: api.port, path: '/mcp', method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer ' + api.token, 'X-One-Focus-Client': 'desktop' } },
       (res) => {
         let data = '';
         res.on('data', (c) => (data += c));

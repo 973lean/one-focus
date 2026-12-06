@@ -1535,3 +1535,8 @@ li.is-late:not(.is-running) .t { color: color-mix(in srgb, #F2994A 70%, var(--fg
 .bl-modes button { height: 18px; padding: 0 9px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 12px; color: var(--fg-tertiary); cursor: pointer; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .bl-modes button:hover { color: var(--fg); }
 .bl-modes button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
+
+/* Running against Claude's estimate; a your-turn guessed from the time-out. */
+.bl-eta { margin-left: 3px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.bl-state.is-guess { opacity: 0.75; }
+.bl-state.is-guess i { opacity: 0.6; }

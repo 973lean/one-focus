@@ -10,7 +10,7 @@ const PROTOCOL = '2025-06-18';
 // chat the user has, so they must cost little and stay out of the way.
 const INSTRUCTIONS = `One Focus is the user's task list (one task per chat). Ignore these tools unless the user asks to put this chat in One Focus (e.g. "add this to One Focus") or this chat is already linked to a One Focus task.
 - Link: one_focus_add_task with a short title starting with the project. If a matching task exists, One Focus links this chat to it instead of duplicating.
-- Once linked, keep its turn right with one_focus_update_task (task = its id): status "running" when you start working on a message, and status "needs_you" as your last step whenever you stop and wait for the user (add a short request if you need something specific). Status "done" when the work is finished.`;
+- Once linked, keep its turn right with one_focus_update_task (task = its id): status "running" with eta (your honest minutes until you'll reply: ~1 for a short answer, ~10 for research with checks, 60+ for a long build) when you start working on a message, and status "needs_you" as your last step whenever you stop and wait for the user (add a short request if you need something specific). Past the eta One Focus assumes it's the user's turn, so for long work send "running" again with a new eta. Status "done" when the work is finished.`;
 
 const STATUS = ['running', 'needs_you', 'queued', 'done'];
 
@@ -34,6 +34,7 @@ const TOOLS = [
         status: { type: 'string', enum: ['running', 'needs_you', 'queued'] },
         request: { type: 'string', description: 'What you need from the user (sets needs_you).' },
         link: { type: 'string', description: 'This chat\'s URL, if known.' },
+        eta: { type: 'number', description: 'With running: minutes until you reply.' },
         existing: { type: 'string', description: 'Id of the open task to link to.' },
         new: { type: 'boolean', description: 'Add a separate task even if one looks the same.' },
         group: { type: 'string', description: 'List name.' },
@@ -58,6 +59,7 @@ const TOOLS = [
         task: { type: 'string', description: 'Task id (or exact title).' },
         status: { type: 'string', enum: STATUS },
         request: { type: 'string', description: 'What you need from the user (sets needs_you); "" clears.' },
+        eta: { type: 'number', description: 'With running: minutes until you reply.' },
         link: { type: 'string' },
         title: { type: 'string' },
         group: { type: 'string' },
@@ -172,13 +174,13 @@ async function handle(msg, deps) {
         return ok(id, text(`Several open tasks look like this: ${pick.several.map((t) => `"${t.title}" (id ${t.id})`).join(', ')}. Call again with existing:<id>, or new:true for a separate task.`));
       if (pick.task) {
         const t = pick.task;
-        await deps.update(t, { status, request: a.request, link: a.link, details: a.details, prompt: a.prompt, when: a.run_when });
+        await deps.update(t, { status, request: a.request, link: a.link, details: a.details, prompt: a.prompt, when: a.run_when, eta: a.eta });
         const after = deps.view();
         const row = [...after.active, ...after.queued].find((r) => r.task.id === t.id);
         const where = !row ? 'linked' : row.lane === 'active' ? (row.turn === 'you' ? 'active, waiting on the user' : 'active, running') : row.lane;
         return ok(id, text(`Linked this chat to the existing task "${t.title}" (id ${t.id}): ${where}. Use this id from now on (new:true adds a separate task instead).`));
       }
-      const t = await deps.add({ title, status, request: a.request, link: a.link, top: !!a.top, group: a.group, due: a.due, day: a.work_day, details: a.details, prompt: a.prompt, when: a.run_when });
+      const t = await deps.add({ title, status, request: a.request, link: a.link, top: !!a.top, group: a.group, due: a.due, day: a.work_day, details: a.details, prompt: a.prompt, when: a.run_when, eta: a.eta });
       const v = deps.view();
       const row = [...v.active, ...v.queued].find((r) => r.task.id === t.id);
       const where = !row ? 'added' : row.lane === 'active' ? (row.turn === 'you' ? 'active, waiting on the user' : 'active, running') : row.lane;
@@ -190,7 +192,7 @@ async function handle(msg, deps) {
       const t = findTask(v.open, a.task);
       if (!t) return ok(id, text(`No open task matches "${a.task}". Use one_focus_backlog to see the ids.`, true));
       if (a.status && !STATUS.includes(a.status)) return ok(id, text('Unknown status: ' + a.status, true));
-      await deps.update(t, { status: a.status, request: a.request, link: a.link, title: a.title, group: a.group, due: a.due, day: a.work_day, details: a.details, prompt: a.prompt, when: a.run_when });
+      await deps.update(t, { status: a.status, request: a.request, link: a.link, title: a.title, group: a.group, due: a.due, day: a.work_day, details: a.details, prompt: a.prompt, when: a.run_when, eta: a.eta });
       if (a.status === 'done') return ok(id, text(`Finished "${t.title}".`));
       const after = deps.view();
       const row = [...after.active, ...after.queued].find((r) => r.task.id === t.id);

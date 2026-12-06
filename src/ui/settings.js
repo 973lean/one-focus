@@ -469,7 +469,7 @@ $('cl-desktop').addEventListener('click', async () => {
 $('cl-code').addEventListener('click', async () => {
   const b = $('cl-code');
   const r = await api.claudeCode();
-  b.textContent = r.error ? r.error : 'Copied · paste in a terminal';
+  b.textContent = r.error ? r.error : r.hooks ? 'Copied · hooks added' : 'Copied · paste in a terminal';
   setTimeout(() => (b.textContent = 'Claude Code'), 2500);
 });
 // Things to ask Claude once it's connected; a click copies one.

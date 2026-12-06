@@ -335,3 +335,27 @@ test('fromLists: one group per list; tasks follow their list; new lists start pl
   b = B.fromLists(b, [{ id: 'L1', name: 'Work' }, { id: 'L2', name: 'Home' }], [{ id: 'a', title: 'A', list: 'L2' }, open[1]]);
   assert.equal(B.groupOf(b, 'a'), 'L2');
 });
+
+test('turn time-out: past the estimate (or 15m) a running chat becomes your turn; Code sessions never', () => {
+  const t0 = new Date('2026-12-06T10:00:00Z');
+  let b = { ...B.blank(), on: true, slots: 3 };
+  const open = [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }, { id: 'c', title: 'C' }];
+  b = B.reconcile(b, open, t0);
+  for (const id of ['a', 'b', 'c']) b = B.move(b, id, 'active', null, t0);
+  for (const id of ['a', 'b', 'c']) b = B.setTurn(b, id, 'agent', t0);
+  b = B.patchItem(b, 'a', { eta: 2 }, t0); // short answer: 2*1.25+2 = 4.5 min
+  b = B.patchItem(b, 'c', { session: 'abc-123-session' }, t0);
+  const at = (m) => new Date(t0.getTime() + m * 60e3);
+  assert.equal(B.expireTurns(b, at(4)), b); // nothing yet: same object back
+  let x = B.expireTurns(b, at(5));
+  assert.equal(x.items.a.turn, 'you');
+  assert.equal(x.items.a.guess, true);
+  assert.equal(x.items.b.turn, 'agent'); // default 15 → 20.75 min
+  x = B.expireTurns(x, at(21));
+  assert.equal(x.items.b.turn, 'you');
+  assert.equal(x.items.c.turn, 'agent'); // hooks tell it exactly
+  // Working again (a renewed running) clears the guess and restarts the clock.
+  x = B.setTurn(x, 'a', 'agent', at(22));
+  assert.equal(x.items.a.guess, undefined);
+  assert.equal(x.items.a.eta, 2);
+});

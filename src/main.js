@@ -1330,7 +1330,7 @@ function claudeView() {
 // Put a task in the lane/turn Claude asked for. Active only if a slot is free.
 // claim(): a task from Claude never starts a session for itself, and takes a
 // slot held for a session started for its group.
-function claudeApply(id, { status, request, link, group, top, due, day, prompt, when, added = false }) {
+function claudeApply(id, { status, request, link, group, top, due, day, prompt, when, eta, session, added = false }) {
   if (status === 'evergreen') status = 'queued'; // Evergreen is gone
   let b = Backlog.normalize(state.backlog);
   if (!b.items[id]) return;
@@ -1361,8 +1361,35 @@ function claudeApply(id, { status, request, link, group, top, due, day, prompt, 
   if (typeof day === 'string') b = Backlog.patchItem(b, id, { day }, now);
   if (typeof prompt === 'string') b = Backlog.patchItem(b, id, { prompt }, now);
   if (typeof when === 'string') b = Backlog.patchItem(b, id, { when }, now);
+  if (eta != null && eta !== '') b = Backlog.patchItem(b, id, { eta }, now);
+  if (session) b = Backlog.patchItem(b, id, { session }, now);
   b = Backlog.patchItem(b, id, { noLaunch: true }, now); // Claude is already on it
   state.backlog = b;
+}
+
+// Claude Code hooks (Settings → Claude → Claude Code adds them): the prompt
+// hook says you sent a message, the stop hook that Claude finished its reply.
+// A session tied to a task sets its turn exactly; a prompt that mentions One
+// Focus marks the session so the task it adds next is tied to it.
+function codeHook(route, raw) {
+  let h;
+  try {
+    h = JSON.parse(raw || '{}');
+  } catch {
+    return false;
+  }
+  const sid = String(h.session_id || '').trim();
+  if (!/^[\w-]{6,80}$/.test(sid)) return false;
+  const b = Backlog.normalize(state.backlog);
+  const id = Object.keys(b.items).find((k) => b.items[k].session === sid && b.items[k].lane === 'active');
+  if (!id) {
+    if (route === '/hook/prompt' && /one\s*focus/i.test(String(h.prompt || ''))) pendingSession = { sid, at: Date.now() };
+    return false;
+  }
+  state.backlog = Backlog.setTurn(b, id, route === '/hook/stop' ? 'you' : 'agent');
+  store.save(state);
+  push();
+  return true;
 }
 
 const groupOfTask = (id) => listFor(id);
@@ -1375,10 +1402,21 @@ function lanesFor(b, gid) {
   return b;
 }
 
-const claudeDeps = () => ({
+// Claude Code (straight over HTTP, not the Desktop bridge): a session that
+// just asked for One Focus (seen by the prompt hook) is tied to the task it
+// adds or links, so its hooks can set the turn exactly from then on.
+const codeSession = (req) => {
+  if (!req || req.headers['x-one-focus-client'] === 'desktop' || !pendingSession) return null;
+  if (Date.now() - pendingSession.at > 5 * 60e3) return (pendingSession = null);
+  const sid = pendingSession.sid;
+  pendingSession = null;
+  return sid;
+};
+let pendingSession = null; // { sid, at }
+const claudeDeps = (req) => ({
   version: app.getVersion(),
   view: claudeView,
-  add: async ({ title, status, request, link, top, group, due, day, details, prompt, when }) => {
+  add: async ({ title, status, request, link, top, group, due, day, details, prompt, when, eta }) => {
     if (!client || !state.google.listId) throw new Error('Google Tasks is not connected in One Focus.');
     // While the insert is out, a sync may see the new task first: no session
     // starts until it's marked as Claude's (claim), so it never gets its own.
@@ -1395,7 +1433,7 @@ const claudeDeps = () => ({
       showAdded(t);
       state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
       state.backlog = Backlog.ensure(lanesFor(Backlog.normalize(state.backlog), list), { id: t.id, title: t.title, list });
-      claudeApply(t.id, { status, request, link, top, due, day, prompt, when, added: true });
+      claudeApply(t.id, { status, request, link, top, due, day, prompt, when, eta, session: codeSession(req), added: true });
     } finally {
       claudeAdding--;
     }
@@ -1405,7 +1443,7 @@ const claudeDeps = () => ({
     await resync(); // so the reply (and one_focus_backlog) shows it
     return { id: t.id, title: t.title };
   },
-  update: async (t, { status, request, link, title, group, due, day, details, prompt, when }) => {
+  update: async (t, { status, request, link, title, group, due, day, details, prompt, when, eta }) => {
     if (!client || !state.google.listId) throw new Error('Google Tasks is not connected in One Focus.');
     const body = {};
     if (typeof title === 'string' && title.trim()) body.title = title.trim().slice(0, 1024);
@@ -1417,7 +1455,7 @@ const claudeDeps = () => ({
     if (status === 'done') return void completeNow(t.id);
     state.backlog = lanesFor(Backlog.fromLists(state.backlog, shownLists(), today.open), listFor(t.id));
     if (today.syncedAt) state.backlog = Backlog.reconcile(state.backlog, today.open, new Date(), { prune: false });
-    claudeApply(t.id, { status, request, link, group, due, day, prompt, when });
+    claudeApply(t.id, { status, request, link, group, due, day, prompt, when, eta, session: codeSession(req) });
     store.save(state);
     push();
     if (title || typeof details === 'string') resync();
@@ -1444,7 +1482,8 @@ function startClaude() {
       res.end(body ? JSON.stringify(body) : undefined);
     };
     const host = String(req.headers.host || '');
-    if (req.url.split('?')[0] !== '/mcp') return send(404);
+    const route = req.url.split('?')[0];
+    if (route !== '/mcp' && route !== '/hook/prompt' && route !== '/hook/stop') return send(404);
     if (req.headers.origin || !/^(127\.0\.0\.1|localhost):\d+$/.test(host)) return send(403); // never from a web page
     const auth = Buffer.from(String(req.headers.authorization || ''));
     const want = Buffer.from('Bearer ' + c.token);
@@ -1456,6 +1495,7 @@ function startClaude() {
       if (raw.length > 1e6) req.destroy();
     });
     req.on('end', async () => {
+      if (route !== '/mcp') return codeHook(route, raw), send(204); // never any output: Claude Code would read it
       try {
         let msg;
         try {
@@ -1463,7 +1503,7 @@ function startClaude() {
         } catch {
           return send(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
         }
-        const deps = claudeDeps();
+        const deps = claudeDeps(req);
         // Settings shows when Claude last used a tool (proof it's connected).
         if ((Array.isArray(msg) ? msg : [msg]).some((m) => m && m.method === 'tools/call')) {
           state.claude = { ...(state.claude || {}), last: nowIso() };
@@ -1564,8 +1604,36 @@ ipcMain.handle('claude:code', () => {
   if (!claudePort || !c.token) return { error: 'Turn on the Claude connection first.' };
   const cmd = `claude mcp add --scope user --transport http one-focus http://127.0.0.1:${claudePort}/mcp --header "Authorization: Bearer ${c.token}"`;
   clipboard.writeText(cmd);
-  return { ok: true };
+  let hooks = true;
+  try {
+    addCodeHooks(claudePort, c.token);
+  } catch {
+    hooks = false;
+  }
+  return { ok: true, hooks };
 });
+// Two Claude Code hooks in ~/.claude/settings.json (kept with a .bak): when
+// you send a message and when Claude finishes, a quiet local call tells One
+// Focus (curl, 2s at most, no output; nothing happens if One Focus is off).
+function addCodeHooks(port, token) {
+  const file = path.join(app.getPath('home'), '.claude', 'settings.json');
+  let cfg = {};
+  if (fs.existsSync(file)) {
+    const raw = fs.readFileSync(file, 'utf8');
+    if (raw.trim()) cfg = JSON.parse(raw); // not valid JSON: throws, the file is left alone
+    fs.copyFileSync(file, file + '.bak');
+  }
+  const cmd = (ev) => `curl -s -m 2 -X POST -H "Authorization: Bearer ${token}" -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:${port}/hook/${ev}?from=one-focus" || true`;
+  const ours = (h) => String((h && h.command) || '').includes('?from=one-focus');
+  cfg.hooks = cfg.hooks || {};
+  for (const [event, ev] of [['UserPromptSubmit', 'prompt'], ['Stop', 'stop']]) {
+    const list = (cfg.hooks[event] || []).map((m) => ({ ...m, hooks: (m.hooks || []).filter((h) => !ours(h)) })).filter((m) => m.hooks.length);
+    list.push({ hooks: [{ type: 'command', command: cmd(ev), timeout: 5 }] });
+    cfg.hooks[event] = list;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(cfg, null, 2));
+}
 
 // ---------- Starting Claude sessions when a slot opens (Backlog.launches) ----------
 // Claude Code: a PowerShell window in the group's folder running
@@ -2391,6 +2459,12 @@ app.whenReady().then(() => {
     tracker.setIdleOff(beforeWorkday());
     tracker.heartbeat();
     if (update.status === 'ready' && !check && (idle >= 5 || tracker.away)) installUpdate();
+    // A chat that went quiet past Claude's estimate: probably your turn.
+    if (state.backlog) {
+      const was = state.backlog;
+      state.backlog = Backlog.expireTurns(state.backlog);
+      if (state.backlog !== was) store.save(state);
+    }
     checkDue();
     checkReminders();
     checkAutoPlan();

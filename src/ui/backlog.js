@@ -332,8 +332,11 @@ function backlogList(gid) {
     if (r.deadline) side.append(el('span', 'bl-due' + (dueSoon(r.deadline) ? ' is-soon' : ''), lane === 'active' ? dueLabel(r.deadline).replace(/^due /, '') : dueLabel(r.deadline)));
     if (lane === 'active') {
       const st = el('button', 'bl-state' + (you ? ' is-you' : ''));
-      st.title = you ? 'Hand it back: mark it running' : 'Mark it as needing you';
+      st.title = (you ? 'Hand it back: mark it running' : 'Mark it as needing you') + (r.guess ? '\nClaude went quiet past its estimate' : !you && r.session ? '\nClaude Code: updates exactly' : !you ? `\nEstimate ${r.eta || 15}m` : '');
+      if (r.guess) st.classList.add('is-guess');
       st.append(el('i'), timeNode('bl-time', you ? 'you' : 'run', r.since));
+      // Running in a chat: the time against Claude's estimate (e.g. 4m / ~10m).
+      if (!you && !r.session && r.eta) st.append(el('span', 'bl-eta', '/ ~' + (r.eta >= 60 ? Math.round(r.eta / 6) / 10 + 'h' : r.eta + 'm')));
       st.addEventListener('click', (e) => (e.stopPropagation(), blItem(t.id, { turn: you ? 'agent' : 'you' })));
       side.append(st);
     } else if (lane === 'queued') {

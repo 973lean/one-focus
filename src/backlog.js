@@ -310,8 +310,28 @@ function setTurn(bl, id, turn, now = new Date()) {
   const it = b.items[id];
   if (!it || it.lane !== 'active' || !['you', 'agent'].includes(turn)) return b;
   b.items[id] = { ...it, turn, since: now.toISOString() };
+  delete b.items[id].guess; // a real turn, not a guess from the time-out
   if (turn === 'agent') delete b.items[id].ask; // handed back: the request is answered
   return b;
+}
+
+// Chats can't tell One Focus when Claude stops typing for sure, so Claude
+// gives an estimate (eta, minutes) when it starts working. Quiet for longer
+// than that plus slack (a quarter more, and 2 minutes): probably your turn.
+// No estimate: 15 minutes. Claude Code sessions (session) are told exactly by
+// hooks, so they never time out.
+const ETA_DEFAULT = 15;
+const etaLimit = (it) => ((it.eta || ETA_DEFAULT) * 1.25 + 2) * 60e3;
+function expireTurns(bl, now = new Date()) {
+  const b = normalize(bl);
+  let changed = false;
+  for (const [id, it] of Object.entries(b.items)) {
+    if (!it || it.lane !== 'active' || it.turn !== 'agent' || it.session) continue;
+    if (now - Date.parse(it.since || 0) < etaLimit(it)) continue;
+    b.items[id] = { ...it, turn: 'you', since: now.toISOString(), guess: true };
+    changed = true;
+  }
+  return changed ? b : bl;
 }
 
 function patchItem(bl, id, patch, now = new Date()) {
@@ -348,6 +368,16 @@ function patchItem(bl, id, patch, now = new Date()) {
     const d = String(patch.deadline || '').slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(d)) next.deadline = d;
     else delete next.deadline;
+  }
+  if ('eta' in patch) {
+    const n = Math.round(Number(patch.eta));
+    if (n >= 1) next.eta = Math.min(n, 600);
+    else delete next.eta;
+  }
+  if ('session' in patch) {
+    const sid = String(patch.session || '').trim();
+    if (/^[\w-]{6,80}$/.test(sid)) next.session = sid;
+    else delete next.session;
   }
   if (patch.noLaunch) delete next.launchDue;
   b.items[id] = next;
@@ -450,4 +480,4 @@ function lanes(bl, open, now = new Date()) {
   return { active, queued: rows('queued').sort(rank), slots: b.slots, groups };
 }
 
-module.exports = { fromLists, dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, drop, fill, move, claim, release, setTurn, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };
+module.exports = { fromLists, dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, drop, fill, move, claim, release, setTurn, expireTurns, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };
