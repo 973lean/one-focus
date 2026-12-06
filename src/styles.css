@@ -1547,6 +1547,9 @@ li.is-late:not(.is-running) .t { color: color-mix(in srgb, #F2994A 70%, var(--fg
 .bl-add.has-ai .su-tasks__add { padding-right: 34px !important; }
 .bl-aiadd { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg-tertiary); cursor: pointer; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .bl-aiadd svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+/* Only with the field's own hover state (or while typing in it). */
+.bl-aiadd { opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.bl-add:hover .bl-aiadd, .bl-add:focus-within .bl-aiadd, .bl-add:has(.su-tasks__add:not(:placeholder-shown)) .bl-aiadd { opacity: 1; pointer-events: auto; }
 .bl-aiadd:hover { color: var(--fg); }
 .bl-aiadd[aria-pressed="true"] { color: #D97757; background: color-mix(in srgb, #D97757 14%, transparent); }
 

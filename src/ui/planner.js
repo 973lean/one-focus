@@ -1321,14 +1321,22 @@ function beginRowDrag(e, li, ul, movable) {
 
 // One Focus · View: the time and date over the whole list, made to be left up.
 // The corner "clear finished" button: on View and the Tasks tab, when there are any.
+// On a list with categories it clears only that list, as its Done section shows.
+function clearDoneIds() {
+  const recent = (S.today && S.today.recent) || [];
+  const id = !setupMode && view === 'view' ? curList() : null;
+  if (!id || !listLanes(id)) return 'all';
+  return recent.filter((t) => (t.list || S.mainListId) === id).map((t) => t.id);
+}
 function paintClearDone() {
   const b = $('clear-done');
   if (!b || !S || !S.today) return;
-  const onList = (!setupMode && view === 'view' && !backlogOn()) || (view === 'setup' && planTab === 'tasks');
-  b.hidden = !onList || !(S.today.recent || []).length;
+  const onList = (!setupMode && view === 'view') || (view === 'setup' && planTab === 'tasks');
+  const ids = onList ? clearDoneIds() : [];
+  b.hidden = !onList || !(ids === 'all' ? (S.today.recent || []).length : ids.length);
 }
 $('clear-done').addEventListener('click', async () => {
-  S = await api.clearDone('all');
+  S = await api.clearDone(clearDoneIds());
   render();
 });
 
