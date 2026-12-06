@@ -155,6 +155,13 @@ function fixedToday() {
   return sec;
 }
 
+// The Claude toggle on the add field (AI mode), remembered on this computer.
+let aiAdd = null;
+const aiAddOn = () => {
+  if (aiAdd === null) try { aiAdd = localStorage.getItem('of-aiadd') === '1'; } catch { aiAdd = false; }
+  return !!(aiAdd && S.backlog && S.backlog.auto);
+};
+
 function backlogList(gid) {
   closeBlMenu();
   if (typeof paintNowColor === 'function') paintNowColor();
@@ -316,6 +323,7 @@ function backlogList(gid) {
       items.push([r.day ? 'Day · ' + dayLabel(r.day) : 'Day', editDay], [r.prompt || r.when ? 'Edit prompt & trigger' : 'Prompt & trigger', editPrompt], ['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink]);
     }
     if (feat('items')) items.unshift([(t.items || []).length ? `Steps · ${t.items.filter((x) => x.done).length}/${t.items.length}` : 'Steps', () => openSteps(main, t)]);
+    if (!(r.turn === 'agent' && lane === 'active')) items.push(['Start in Claude', () => startInClaude(t)]);
     items.push(['Drop', () => dropTask(t)]);
     const more = el('button', 'bl-more', '⋯');
     more.title = 'More';
@@ -428,7 +436,7 @@ function backlogList(gid) {
         backlog: { ...S.backlog, items: { ...S.backlog.items, [tmp]: { lane: 'queued', rank: 1e9, queuedAt: new Date().toISOString(), title, group: g.id } }, groupOf: { ...(S.backlog.groupOf || {}), [tmp]: g.id } },
       };
       render();
-      const r = await api.backlogAdd(title, g.id);
+      const r = await api.backlogAdd(title, g.id, { claude: aiAddOn() });
       if (r && r.backlog) S = r;
       render();
       setTimeout(() => {
@@ -437,6 +445,24 @@ function backlogList(gid) {
       }, 60);
     });
     wrap.append(add);
+    // AI mode: the Claude toggle — on, a new task opens straight in a fresh
+    // Claude chat and Claude manages it from there.
+    if (S.backlog && S.backlog.auto) {
+      const ai = el('button', 'bl-aiadd');
+      ai.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2"/></svg>';
+      ai.title = 'Claude takes new tasks';
+      ai.setAttribute('aria-pressed', String(aiAddOn()));
+      ai.addEventListener('click', () => {
+        aiAdd = !aiAddOn();
+        try { localStorage.setItem('of-aiadd', aiAdd ? '1' : '0'); } catch {}
+        ai.setAttribute('aria-pressed', String(aiAdd));
+        add.placeholder = aiAdd ? 'Add a task for Claude' : 'Add a task';
+        add.focus();
+      });
+      if (aiAddOn()) add.placeholder = 'Add a task for Claude';
+      wrap.classList.add('has-ai');
+      wrap.append(ai);
+    }
     return wrap;
   };
 
@@ -502,8 +528,39 @@ function backlogList(gid) {
     box.append(sec);
   }
 
+  // Done: finished in the last day in this list, as in the plain list — tick
+  // again to bring one back (an accidental finish), × to clear it.
+  const doneHere = (S.today.recent || S.today.done || []).filter((t) => (t.list || S.mainListId) === gInfo.id);
+  if (doneHere.length) {
+    const sec = el('section', 'bl-group bl-donesec');
+    const ul = el('ul', 'su-tasks__list bl-donelist');
+    for (const t of doneHere) {
+      const li = el('li', 'is-done');
+      const c = el('button', 'check');
+      c.setAttribute('aria-label', 'Not done');
+      c.title = 'Not done';
+      c.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        li.classList.add('is-busy');
+        await api.task('reopen', t.id);
+      });
+      const x = el('button', 'act su-tasks__clear', '×');
+      x.title = 'Clear (stays completed in Google Tasks)';
+      x.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        li.classList.add('is-busy');
+        S = await api.clearDone(t.id);
+        render();
+      });
+      li.append(check0(), c, el('span', 't', t.title), el('span', 'd', t.completed ? hm(t.completed) : ''), x);
+      ul.append(li);
+    }
+    sec.append(head('Done', String(doneHere.length)), ul);
+    box.append(sec);
+  }
   return box;
 }
+const check0 = () => el('span', 'su-tasks__n', '');
 let rowEdit = false; // a deadline picker or the prompt editor is open
 
 function whenLabel(w, L) {

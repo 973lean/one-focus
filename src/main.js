@@ -1291,7 +1291,7 @@ function showAdded(t) {
   push();
 }
 // View: a task added inside a group's section belongs to that group (no picker).
-ipcMain.handle('backlog:add', async (_e, title, group) => {
+ipcMain.handle('backlog:add', async (_e, title, group, opts = {}) => {
   const t0 = String(title || '').trim().slice(0, 1024);
   if (!t0 || !client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
   try {
@@ -1302,10 +1302,59 @@ ipcMain.handle('backlog:add', async (_e, title, group) => {
     b = Backlog.move(b, t.id, 'queued', null, new Date(), typeof group === 'string' ? group : null);
     state.backlog = b;
     backlogChanged();
+    // AI on: Claude takes it straight away (a fresh chat with it written in).
+    if (opts && opts.claude) {
+      const r = startInClaude(t.id);
+      if (r && r.error) return { ...snapshot(), error: r.error };
+    }
     return snapshot();
   } catch (e) {
     return { error: e.message };
   }
+});
+// Start in Claude: a fresh chat (or a Claude Code session, if the task's list
+// starts Code) with the task already written in: title, details, the steps
+// left, and a line that links the chat to this task, so from its first
+// reply Claude manages it here. The task goes active, running.
+function startInClaude(id) {
+  const t = today.open.find((x) => x.id === id);
+  if (!t) return { error: 'That task isn’t open.' };
+  const steps = (t.items || []).filter((x) => !x.done).map((x, i) => `${i + 1}. ${x.title}`);
+  const linkLine = mcpOn()
+    ? `This chat is One Focus task ${t.id}: link it with one_focus_add_task (existing: "${t.id}", status "running"), then keep its turn.`
+    : '';
+  const msg = [t.title, (t.notes || '').trim(), steps.length ? 'Steps:\n' + steps.join('\n') : '', linkLine].filter(Boolean).join('\n\n');
+  const gid = listFor(id);
+  const g = (Backlog.normalize(state.backlog).groups || []).find((x) => x.id === gid) || {};
+  try {
+    if (g.launch === 'code') startClaudeCode(g.dir, msg, t.title, () => {});
+    else openClaudeChat(msg);
+  } catch (e) {
+    return { error: e.message };
+  }
+  state.backlog = lanesFor(Backlog.fromLists(Backlog.normalize(state.backlog), shownLists(), today.open), gid);
+  state.backlog = Backlog.ensure(state.backlog, { id: t.id, title: t.title, list: gid });
+  claudeApply(id, { status: 'running' });
+  store.save(state);
+  push();
+  return snapshot();
+}
+// A new Claude chat with the message filled in: the desktop app when it's set
+// up (claude:// links are documented there), else claude.ai in the browser.
+function openClaudeChat(msg) {
+  const q = encodeURIComponent(msg.slice(0, 12000));
+  if (process.platform === 'win32' && claudeDesktopOn) return shell.openExternal('claude://claude.ai/new?q=' + q);
+  return shell.openExternal('https://claude.ai/new?q=' + q);
+}
+ipcMain.handle('claude:start', (_e, id) => startInClaude(rid(String(id || ''))));
+// Notes → a Claude Code session on the web, in the One Focus repo, with the
+// notes as the prompt (claude.ai/code takes prompt + repositories).
+ipcMain.handle('notes:claude', () => {
+  const text = String(state.notes || '').trim();
+  if (!text) return { error: 'Nothing to send.' };
+  const u = 'https://claude.ai/code?' + new URLSearchParams({ prompt: text.slice(0, 6000), repositories: '973lean/one-focus' }).toString();
+  shell.openExternal(u);
+  return { ok: true };
 });
 ipcMain.handle('link:open', (_e, u) => {
   if (typeof u === 'string' && /^https?:\/\/\S+$/i.test(u)) shell.openExternal(u);

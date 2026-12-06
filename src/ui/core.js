@@ -114,8 +114,15 @@ function dropMenu(anchor, t, e, host) {
   e.preventDefault();
   const items = [];
   if (host && feat('items')) items.push([(t.items || []).length ? `Steps · ${(t.items || []).filter((x) => x.done).length}/${t.items.length}` : 'Steps', () => openSteps(host, t)]);
+  items.push(['Start in Claude', () => startInClaude(t)]);
   items.push(['Drop', () => dropTask(t)]);
   openBlMenu(anchor, items, { x: e.clientX, y: e.clientY });
+}
+// A fresh Claude chat with the task written in; the task goes running.
+async function startInClaude(t) {
+  const r = await api.claudeStart(t.id);
+  if (r && r.today) S = r;
+  render();
 }
 
 // ---------- Steps: a task's numbered sub-tasks (Google subtasks) ----------
@@ -130,12 +137,20 @@ function tickStep(t, it) {
   it.done = !it.done;
   api.item(t.id, 'toggle', it.id).then((s) => s && (S = s));
 }
+// Clicking +n shows every step of that task until you click anywhere else.
+let stepsOpen = null;
+document.addEventListener('pointerdown', (e) => {
+  if (stepsOpen && !e.target.closest('.steps.is-all')) {
+    stepsOpen = null;
+    setTimeout(render, 0);
+  }
+}, true);
 function stepsEl(t) {
   const items = t.items || [];
   const left = items.filter((x) => !x.done);
-  const cap = stepsCap();
+  const cap = stepsOpen === t.id ? Infinity : stepsCap();
   if (!left.length || cap <= 0) return null;
-  const ul = el('ul', 'steps');
+  const ul = el('ul', 'steps' + (stepsOpen === t.id ? ' is-all' : ''));
   for (const it of left.slice(0, cap)) {
     const li = el('li', 'steps__row');
     const c = el('button', 'steps__check');
@@ -153,7 +168,13 @@ function stepsEl(t) {
   // The rest as +n at the end of the last shown step's line.
   if (left.length > cap) {
     const more = el('span', 'steps__more', `+${left.length - cap}`);
-    more.title = left.slice(cap).map((x) => x.title).join('\n');
+    more.title = 'Show all';
+    more.addEventListener('pointerdown', (e) => e.stopPropagation());
+    more.addEventListener('click', (e) => {
+      e.stopPropagation();
+      stepsOpen = t.id;
+      render();
+    });
     ul.lastElementChild.append(more);
   }
   return ul;

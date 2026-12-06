@@ -1431,7 +1431,8 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .steps__row.is-done .steps__check, .steps-card__row.is-done .steps__check { background: var(--fg-tertiary); border-color: transparent; }
 .steps__n { flex: none; min-width: 12px; font-size: 11px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
 .steps__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.steps__more { flex: none; font-size: 11px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.steps__more { flex: none; font-size: 11px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; cursor: pointer; padding: 0 4px; border-radius: 4px; }
+.steps__more:hover { color: var(--fg); background: var(--hairline); }
 .steps-card { margin-top: 4px; padding: 8px 10px 6px; border-radius: 8px; background: #161617; box-shadow: inset 0 0 0 1px var(--hairline); display: flex; flex-direction: column; gap: 4px; cursor: default; animation: bl-menu-in 120ms var(--ease); }
 .steps-card__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .steps-card__row { padding: 3px 0; }
@@ -1540,3 +1541,28 @@ li.is-late:not(.is-running) .t { color: color-mix(in srgb, #F2994A 70%, var(--fg
 .bl-eta { margin-left: 3px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
 .bl-state.is-guess { opacity: 0.75; }
 .bl-state.is-guess i { opacity: 0.6; }
+
+/* AI mode: Claude toggle at the right of the add field. */
+.bl-add.has-ai { position: relative; }
+.bl-add.has-ai .su-tasks__add { padding-right: 34px !important; }
+.bl-aiadd { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg-tertiary); cursor: pointer; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.bl-aiadd svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.bl-aiadd:hover { color: var(--fg); }
+.bl-aiadd[aria-pressed="true"] { color: #D97757; background: color-mix(in srgb, #D97757 14%, transparent); }
+
+/* Your turn: an orange, larger, breathing dot, and the card itself lit up. */
+.bl-state.is-you { color: #F2994A; font-weight: 500; }
+.bl-state.is-you i { width: 9px; height: 9px; background: #F2994A; box-shadow: 0 0 0 0 rgba(242, 153, 74, 0.5); animation: bl-yourturn 2.2s ease-in-out infinite; }
+@keyframes bl-yourturn {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(242, 153, 74, 0.45); }
+  50% { transform: scale(1.15); box-shadow: 0 0 0 5px rgba(242, 153, 74, 0); }
+}
+.bl-list li.bl-row.is-you { background: color-mix(in srgb, #F2994A 8%, transparent); box-shadow: inset 2px 0 0 #F2994A; border-radius: 8px; border-bottom-color: transparent; }
+.bl-list li.bl-row.is-you:hover { background: color-mix(in srgb, #F2994A 12%, transparent); }
+.bl-list li.bl-row.is-you .t { color: var(--fg); }
+.bl-state.is-you.is-guess { opacity: 0.8; }
+.bl-state.is-you.is-guess i { animation: none; opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .bl-state.is-you i { animation: none; } }
+.bl-list[data-lane="active"] li.bl-row.is-you, .bl-list[data-lane="active"] li.bl-row.is-you.is-focus { background: color-mix(in srgb, #F2994A 9%, transparent); box-shadow: inset 2px 0 0 #F2994A; }
+/* The Now card keeps the Now colour even when it's your turn on it. */
+.bl-nowlist li.bl-row.is-you, .bl-nowlist li.bl-row.is-you:hover { background: color-mix(in srgb, var(--now, #F5F5F4) 9%, transparent); box-shadow: inset 2px 0 0 var(--now, #F5F5F4); }

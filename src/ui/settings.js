@@ -617,36 +617,23 @@ function renderGroups(force) {
   $('grp-card').hidden = !S.connected || !groups.length;
 }
 
-// Send: post the notes to GitHub for the nightly Claude batch. Without a
-// token yet, Send opens the token field first.
+// Start in Claude: a Claude Code session on the web in the One Focus repo,
+// with the notes as its prompt; the notes then go to the archive (as Copy &
+// clear does), so they aren't sent twice.
 const notesMsg = (t) => {
   $('s-notes-msg').textContent = t;
   setTimeout(() => $('s-notes-msg').textContent === t && ($('s-notes-msg').textContent = ''), 4000);
 };
-$('s-notes-send').addEventListener('click', async () => {
+$('s-notes-claude').addEventListener('click', async () => {
   clearTimeout(notesTimer);
   await api.setNotes(notesEl.value);
-  if (!S.notesTokenSet) {
-    $('s-notes-tokenrow').hidden = false;
-    return $('s-notes-token').focus();
-  }
   if (!notesEl.value.trim()) return;
-  $('s-notes-send').disabled = true;
-  const r = await api.sendNotes();
-  $('s-notes-send').disabled = false;
+  const r = await api.notesClaude();
   if (r && r.error) return notesMsg(r.error);
+  S = await api.cutNotes();
   notesEl.value = '';
-  S = await api.getState();
-  notesMsg('Sent.');
+  notesMsg('Opened in Claude.');
   renderNotes();
-});
-$('s-notes-token').addEventListener('keydown', async (e) => {
-  e.stopPropagation();
-  if (e.key !== 'Enter' || !e.target.value.trim()) return;
-  S = await api.setNotesToken(e.target.value.trim());
-  e.target.value = '';
-  $('s-notes-tokenrow').hidden = true;
-  $('s-notes-send').click();
 });
 
 // Google Tasks → Lists: pick which of your Google lists One Focus shows (each
