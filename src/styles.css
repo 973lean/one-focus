@@ -1426,6 +1426,9 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .steps__row, .steps-card__row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--fg-secondary); transition: opacity 240ms var(--ease); }
 .steps__row.is-done { opacity: 0.3; }
+.steps__row.is-struck .steps__check { background: var(--fg-tertiary); border-color: transparent; }
+.steps__row.is-struck .steps__t, .steps__row.is-struck .steps__n { color: var(--fg-tertiary); }
+.steps__row.is-struck .steps__t { text-decoration: line-through; text-decoration-color: var(--fg-tertiary); }
 .steps__check { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--fg-tertiary); background: transparent; padding: 0; cursor: pointer; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .steps__check:hover { border-color: var(--fg); }
 .steps__row.is-done .steps__check, .steps-card__row.is-done .steps__check { background: var(--fg-tertiary); border-color: transparent; }

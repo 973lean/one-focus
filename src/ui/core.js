@@ -133,6 +133,9 @@ const stepsCap = () => {
   const v = S && S.settings ? S.settings.stepsShow : 1;
   return v === 'all' ? Infinity : Number.isInteger(v) ? v : 1;
 };
+// Done steps either drop out (the rest renumber 1, 2, …) or stay, crossed out,
+// at their own number.
+const stepsStrike = () => !!(S && S.settings && S.settings.stepsDone === 'strike');
 function tickStep(t, it) {
   it.done = !it.done;
   api.item(t.id, 'toggle', it.id).then((s) => s && (S = s));
@@ -149,20 +152,26 @@ function stepsEl(t) {
   const items = t.items || [];
   const left = items.filter((x) => !x.done);
   const cap = stepsOpen === t.id ? Infinity : stepsCap();
-  if (!left.length || cap <= 0) return null;
+  const strike = stepsStrike();
+  if (cap <= 0 || !(strike ? items.length : left.length)) return null;
   const ul = el('ul', 'steps' + (stepsOpen === t.id ? ' is-all' : ''));
-  for (const it of left.slice(0, cap)) {
-    const li = el('li', 'steps__row');
+  // Cross out: done steps keep their place up to the last open one shown.
+  const open = left.slice(0, cap);
+  const lastAt = open.length ? items.indexOf(open[open.length - 1]) : items.length - 1;
+  const shown = strike ? items.slice(0, lastAt + 1) : open;
+  for (const it of shown) {
+    const li = el('li', 'steps__row' + (it.done ? ' is-struck' : ''));
     const c = el('button', 'steps__check');
-    c.setAttribute('aria-label', 'Step done');
-    c.title = 'Step done';
+    c.setAttribute('aria-label', it.done ? 'Not done' : 'Step done');
+    c.title = it.done ? 'Not done' : 'Step done';
     c.addEventListener('click', (e) => {
       e.stopPropagation();
-      li.classList.add('is-done');
+      if (!it.done && !strike) li.classList.add('is-done');
       tickStep(t, it);
-      setTimeout(render, 260);
+      setTimeout(render, strike ? 0 : 260);
     });
-    li.append(c, el('span', 'steps__n', String(items.indexOf(it) + 1)), el('span', 'steps__t', it.title));
+    const n = strike ? items.indexOf(it) + 1 : left.indexOf(it) + 1;
+    li.append(c, el('span', 'steps__n', String(n)), el('span', 'steps__t', it.title));
     ul.append(li);
   }
   // The rest as +n at the end of the last shown step's line.
@@ -187,7 +196,11 @@ function openSteps(host, t) {
   const list = el('ul', 'steps-card__list');
   const draw = () => {
     list.replaceChildren();
+    const strike = stepsStrike();
+    let k = 0;
     (t.items || []).forEach((it, i) => {
+      // Hide: only open steps carry a number, counted 1, 2, … like View.
+      const num = strike ? String(i + 1) : it.done ? '' : String(++k);
       const li = el('li', 'steps-card__row' + (it.done ? ' is-done' : ''));
       const c = el('button', 'steps__check');
       c.setAttribute('aria-label', it.done ? 'Not done' : 'Step done');
@@ -200,7 +213,7 @@ function openSteps(host, t) {
         api.item(t.id, 'delete', it.id).then((s) => s && (S = s));
         draw();
       });
-      li.append(c, el('span', 'steps__n', String(i + 1)), el('span', 'steps__t', it.title), x);
+      li.append(c, el('span', 'steps__n', num), el('span', 'steps__t', it.title), x);
       list.append(li);
     });
   };

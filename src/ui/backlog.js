@@ -812,7 +812,11 @@ function paintMini(force) {
     if (n >= 0) (S = await api.updateSettings({ stepsShow: n })), render();
   });
   stepsBox.append(cap);
-  if (feat('items')) mini.append(row('Steps', stepsBox));
+  if (feat('items'))
+    mini.append(
+      row('Steps', stepsBox),
+      row('Done steps', seg([['hide', 'Hide'], ['strike', 'Cross out']], S.settings.stepsDone === 'strike' ? 'strike' : 'hide', (v) => api.updateSettings({ stepsDone: v })))
+    );
   if (backlogOn())
     mini.append(
       row('Cards', seg([['titles', 'Titles'], ['details', 'Details']], b.show === 'details' ? 'details' : 'titles', (v) => api.backlog({ show: v })))
