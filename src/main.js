@@ -282,17 +282,22 @@ const pendingAdd = new Map(); // tmp id -> task
 const realIds = new Map(); // tmp id -> Google id
 const rid = (id) => realIds.get(id) || id;
 let tmpN = 0;
-function addLocally(fields, { after = null, top = false } = {}) {
+function addLocally(fields, { top = false } = {}) {
   const id = 'tmp-' + Date.now().toString(36) + '-' + tmpN++;
   const due = fields.due ? String(fields.due).slice(0, 10) : null;
   const list = fields.list || state.google.listId;
+  // Google's "previous" must be a task in the same list: the last one there.
+  const prev = top ? null : today.open.filter((x) => (x.list || state.google.listId) === list).pop();
   const t = { id, title: fields.title, notes: fields.notes || '', completed: null, due, items: [], list };
   pendingAdd.set(id, t);
   today = { ...today, open: top ? [t, ...today.open] : [...today.open, t] };
   if (state.backlog && state.backlog.on) state.backlog = Backlog.ensure(state.backlog, t);
   toGoogle(async (c, l) => {
     try {
-      const made = await c.insert(list, { title: fields.title, notes: fields.notes || undefined, due: due ? due + 'T00:00:00.000Z' : undefined }, top ? undefined : after ? rid(after) : undefined);
+      const body = { title: fields.title, notes: fields.notes || undefined, due: due ? due + 'T00:00:00.000Z' : undefined };
+      const after = prev && !String(rid(prev.id)).startsWith('tmp-') ? rid(prev.id) : undefined;
+      // A bad "previous" (moved, deleted) shouldn't lose the task: add it without one.
+      const made = await c.insert(list, body, after).catch((e) => (after && !e.auth ? c.insert(list, body) : Promise.reject(e)));
       swapId(id, made.id);
     } catch (e) {
       // Google refused: take it back out (the error shows) rather than keep a task only here.
@@ -1296,8 +1301,7 @@ ipcMain.handle('backlog:add', async (_e, title, group, opts = {}) => {
   if (!t0 || !client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
   try {
     const list = isShownList(group) ? group : state.google.listId;
-    const last = today.open.filter((x) => (x.list || state.google.listId) === list).pop();
-    const t = addLocally({ title: t0, list }, { after: last && last.id });
+    const t = addLocally({ title: t0, list });
     let b = Backlog.ensure(Backlog.normalize(state.backlog), { id: t.id, title: t.title, list });
     b = Backlog.move(b, t.id, 'queued', null, new Date(), typeof group === 'string' ? group : null);
     state.backlog = b;
@@ -1825,8 +1829,7 @@ ipcMain.handle('plan:add', async (_e, rawTitle, plan) => {
   if (!title || !plan || Number.isNaN(Date.parse(plan.start)) || !client || !state.google.listId) return snapshot();
   const start = new Date(plan.start);
   const mins = Math.min(Math.max(Math.round(+plan.mins / 5) * 5 || 30, 10), 12 * 60);
-  const last = today.open[today.open.length - 1];
-  const t = addLocally({ title, due: localDate(start) }, { after: last && last.id });
+  const t = addLocally({ title, due: localDate(start) });
   state.taskMeta['g:' + t.id] = { plan: { start: start.toISOString(), mins }, goal: new Date(start.getTime() + mins * 60e3).toISOString() };
   store.save(state);
   push();
@@ -2270,10 +2273,7 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
       return { ok: true };
     } else if (action === 'add' && title) {
       // Added from the Today tab: scheduled for today. From All: no date. Instant.
-      const last = today.open[today.open.length - 1];
-      const inList = addList ? today.open.filter((x) => (x.list || state.google.listId) === addList) : today.open;
-      const prevInList = inList[inList.length - 1];
-      addLocally({ title, due: id === 'today' ? todayDue() : null, list: addList || undefined }, { after: (addList ? prevInList : last) && (addList ? prevInList : last).id });
+      addLocally({ title, due: id === 'today' ? todayDue() : null, list: addList || undefined });
       store.save(state);
       push();
       return { ok: true };

@@ -49,6 +49,7 @@ function tick() {
   clockEl.dateTime = now.toISOString();
   $('date').textContent = dateFmt.format(now);
   renderMeta();
+  if (view === 'view' && S && S.check) paintViewCheck();
   if (feat('jolt')) maybeJolt();
   maybeGoalJolt();
 }

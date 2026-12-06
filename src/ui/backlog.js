@@ -728,7 +728,7 @@ function beginLaneDrag(e, li, box) {
 function paintBacklogCorner() {
   const c = $('bl-corner');
   if (!c || !S) return;
-  c.hidden = setupMode || view !== 'view';
+  c.hidden = setupMode || view !== 'view' || !!(S.check && S.current); // the blur's answer stands alone
   if (c.hidden) return closeMini();
   const on = backlogOn();
   $('bl-toggle').setAttribute('aria-pressed', String(on));

@@ -1340,7 +1340,27 @@ $('clear-done').addEventListener('click', async () => {
   render();
 });
 
+// The blur is up: View keeps only the time, the date and the answer.
+function paintViewCheck() {
+  const on = !!(S && S.check && S.current);
+  $('view-view').classList.toggle('is-check', on);
+  $('vw-check').hidden = !on;
+  if (!on) return false;
+  const cur = S.current;
+  $('vw-check-task').textContent = cur.title;
+  $('vw-check-meta').textContent = metaText.textContent;
+  $('vw-confirm').hidden = S.check !== 'still';
+  $('vw-eod-done').hidden = !(S.check === 'eod' && cur.googleId);
+  $('vw-eod-tomorrow').hidden = S.check !== 'eod';
+  plannerClock(new Date(), 'vw-time', 'vw-date');
+  return true;
+}
+$('vw-confirm').addEventListener('click', () => confirmEl.click());
+$('vw-eod-done').addEventListener('click', () => eodDoneEl.click());
+$('vw-eod-tomorrow').addEventListener('click', () => eodTomorrowEl.click());
+
 function renderViewTab() {
+  if (paintViewCheck()) return;
   const box = $('vw-list');
   const a = document.activeElement;
   if (!box || rowDrag || (typeof blMenu !== 'undefined' && blMenu) || (typeof rowEdit !== 'undefined' && rowEdit)) return; // not while dragging or in a menu
