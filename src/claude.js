@@ -10,7 +10,7 @@ const PROTOCOL = '2025-06-18';
 // chat the user has, so they must cost little and stay out of the way.
 const INSTRUCTIONS = `One Focus is the user's task list (one task per chat). Ignore these tools unless the user asks to put this chat in One Focus (e.g. "add this to One Focus") or this chat is already linked to a One Focus task.
 - Link: one_focus_add_task with a short title starting with the project. If a matching task exists, One Focus links this chat to it instead of duplicating.
-- Once linked, keep its turn right with one_focus_update_task (task = its id): status "running" with eta (your honest minutes until you'll reply: ~1 for a short answer, ~10 for research with checks, 60+ for a long build) when you start working on a message, and status "needs_you" as your last step whenever you stop and wait for the user (add a short request if you need something specific). Past the eta One Focus assumes it's the user's turn, so for long work send "running" again with a new eta. Status "done" when the work is finished.`;
+- Once linked, keep its turn right with one_focus_update_task (task = its id): status "running" with eta (your own estimate, in minutes, of how long this specific piece of work will take before you reply; judge it from what you are about to do, any number) when you start working on a message, and status "needs_you" as your last step whenever you stop and wait for the user (add a short request if you need something specific). Past the eta One Focus assumes it's the user's turn, so for long work send "running" again with a new eta. Status "done" when the work is finished.`;
 
 const STATUS = ['running', 'needs_you', 'queued', 'done'];
 
