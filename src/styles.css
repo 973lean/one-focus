@@ -1082,7 +1082,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 
 #view-settings .is-miss { display: none !important; }
 
-/* Clear finished: a round icon beside the gear, shown when the pointer is near. */
+/* Organise (clear finished + sort by time): an icon beside the gear, shown when the pointer is near. */
 .gear.clear-done { right: calc(max(10px, env(safe-area-inset-right, 0px)) + 34px); }
 .app[data-view="settings"] .gear.clear-done { opacity: 0; pointer-events: none; }
 .near-gear .gear.clear-done { opacity: 1; pointer-events: auto; }

@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   reminderAct: (action) => ipcRenderer.invoke('reminder:act', action),
   extend: (mins) => ipcRenderer.invoke('current:extend', mins),
   clearDone: (ids) => ipcRenderer.invoke('done:clear', ids),
+  organise: (ids, listId) => ipcRenderer.invoke('tasks:organise', ids, listId),
   setNotes: (text) => ipcRenderer.invoke('notes:set', text),
   cutNotes: () => ipcRenderer.invoke('notes:cut'),
   addNote: (text) => ipcRenderer.invoke('notes:add', text),

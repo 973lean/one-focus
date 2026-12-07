@@ -1880,6 +1880,39 @@ ipcMain.handle('done:clear', (_e, ids) => {
   return snapshot();
 });
 
+// Organise (the corner button): clear the finished ones, then a one-time sort
+// of the open ones by time: timed first, earliest first; the rest keep their
+// order. One list (listId) or all of them. Google is told in the background.
+ipcMain.handle('tasks:organise', (_e, ids, listId) => {
+  const cleared = (state.clearedDone = state.clearedDone || {});
+  const drop = ids === 'all' ? (today.recent || []).map((t) => t.id) : [].concat(ids || []);
+  for (const id of drop) {
+    const t = (today.recent || []).find((x) => x.id === id);
+    cleared[id] = (t && t.completed) || new Date().toISOString();
+  }
+  const main = state.google.listId;
+  const lists = [...new Set((today.open || []).map((t) => t.list || main))].filter((l) => !listId || l === listId);
+  let open = (today.open || []).slice();
+  const moves = [];
+  for (const l of lists) {
+    const slots = open.map((t, i) => ((t.list || main) === l ? i : -1)).filter((i) => i >= 0);
+    const before = slots.map((i) => open[i]);
+    const after = planning.orderTasks(before, state.taskMeta);
+    slots.forEach((i, k) => (open[i] = after[k]));
+    const first = after.findIndex((t, k) => t !== before[k]);
+    if (first < 0) continue;
+    for (let k = first; k < after.length; k++) moves.push([l, after[k].id, k ? after[k - 1].id : null]);
+  }
+  today = { ...today, open, recent: (today.recent || []).filter((t) => !cleared[t.id]) };
+  store.save(state);
+  push();
+  if (moves.length)
+    toGoogle(async (c) => {
+      for (const [l, id, prev] of moves) await c.move(l, rid(id), prev ? rid(prev) : undefined);
+    });
+  return snapshot();
+});
+
 // Notes (Settings): ideas for changes. Copy & clear puts them on the
 // clipboard and keeps a dated copy in a light archive (last 30).
 ipcMain.handle('notes:set', (_e, text) => {

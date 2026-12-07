@@ -1320,7 +1320,8 @@ function beginRowDrag(e, li, ul, movable) {
 }
 
 // One Focus · View: the time and date over the whole list, made to be left up.
-// The corner "clear finished" button: on View and the Tasks tab, when there are any.
+// The corner "organise" button: on View and the Tasks tab. Clears the finished
+// tasks and sorts the open ones by time, once (timed first, earliest first).
 // On a list with categories it clears only that list, as its Done section shows.
 function clearDoneIds() {
   const recent = (S.today && S.today.recent) || [];
@@ -1328,15 +1329,30 @@ function clearDoneIds() {
   if (!id || !listLanes(id)) return 'all';
   return recent.filter((t) => (t.list || S.mainListId) === id).map((t) => t.id);
 }
+// The list it sorts: View's tab when there are several, else every list.
+function organiseList() {
+  return !setupMode && view === 'view' && shownLists().length > 1 ? curList() : null;
+}
+function needsSort() {
+  const only = organiseList();
+  const meta = {};
+  for (const t of S.today.open) meta['g:' + t.id] = { plan: planOf('g:' + t.id), goal: (S.goals || {})['g:' + t.id] };
+  const lists = [...new Set(S.today.open.map((t) => t.list || S.mainListId))].filter((l) => !only || l === only);
+  return lists.some((l) => {
+    const xs = S.today.open.filter((t) => (t.list || S.mainListId) === l);
+    return window.Plan.orderTasks(xs, meta).some((t, i) => t !== xs[i]);
+  });
+}
 function paintClearDone() {
   const b = $('clear-done');
   if (!b || !S || !S.today) return;
   const onList = (!setupMode && view === 'view') || (view === 'setup' && planTab === 'tasks');
   const ids = onList ? clearDoneIds() : [];
-  b.hidden = !onList || !(ids === 'all' ? (S.today.recent || []).length : ids.length);
+  const done = ids === 'all' ? (S.today.recent || []).length : ids.length;
+  b.hidden = !onList || !(done || needsSort());
 }
 $('clear-done').addEventListener('click', async () => {
-  S = await api.clearDone(clearDoneIds());
+  S = await api.organise(clearDoneIds(), organiseList());
   render();
 });
 
