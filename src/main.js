@@ -282,15 +282,18 @@ const pendingAdd = new Map(); // tmp id -> task
 const realIds = new Map(); // tmp id -> Google id
 const rid = (id) => realIds.get(id) || id;
 let tmpN = 0;
-function addLocally(fields, { top = false } = {}) {
+function addLocally(fields, { top = false, after = null } = {}) {
   const id = 'tmp-' + Date.now().toString(36) + '-' + tmpN++;
   const due = fields.due ? String(fields.due).slice(0, 10) : null;
   const list = fields.list || state.google.listId;
-  // Google's "previous" must be a task in the same list: the last one there.
-  const prev = top ? null : today.open.filter((x) => (x.list || state.google.listId) === list).pop();
+  // Google's "previous" must be a task in the same list: the one asked for, else the last one there.
+  const inList = today.open.filter((x) => (x.list || state.google.listId) === list);
+  const prev = top ? null : (after && inList.find((x) => x.id === after)) || inList.pop();
   const t = { id, title: fields.title, notes: fields.notes || '', completed: null, due, items: [], list };
   pendingAdd.set(id, t);
-  today = { ...today, open: top ? [t, ...today.open] : [...today.open, t] };
+  const at = after ? today.open.findIndex((x) => x.id === after) : -1;
+  const open = top ? [t, ...today.open] : at >= 0 ? [...today.open.slice(0, at + 1), t, ...today.open.slice(at + 1)] : [...today.open, t];
+  today = { ...today, open };
   if (state.backlog && state.backlog.on) state.backlog = Backlog.ensure(state.backlog, t);
   toGoogle(async (c, l) => {
     try {
@@ -1227,7 +1230,7 @@ ipcMain.handle('task:duplicate', async (_e, id, raw) => {
 // Split a planned task around a gap (a break, or between work blocks): it
 // keeps the part before `cut`, and a same-name copy (so it counts 1/2, 2/2)
 // takes the rest from `resume`. Both can then be edited on their own.
-ipcMain.handle('task:split', async (_e, id, cutIso, resumeIso) => {
+ipcMain.handle('task:split', (_e, id, cutIso, resumeIso) => {
   const t = today.open.find((x) => x.id === id);
   const m = state.taskMeta['g:' + id];
   if (!t || !m || !m.plan || !client || !state.google.listId) return { error: 'Task not found.' };
@@ -1237,21 +1240,17 @@ ipcMain.handle('task:split', async (_e, id, cutIso, resumeIso) => {
   const first = Math.round((cut - start) / 60e3);
   const rest = m.plan.mins - first;
   if (Number.isNaN(cut) || Number.isNaN(resume) || resume < cut || first < 5 || rest < 5) return { error: 'Nothing to split.' };
-  try {
-    const day = localDate(new Date(resume));
-    const c = await client.insert(listFor(id), { title: t.title, notes: t.notes || undefined, due: day + 'T00:00:00.000Z' }, id);
-    const copy = { plan: { start: new Date(resume).toISOString(), mins: rest }, goal: new Date(resume + rest * 60e3).toISOString(), mins: rest };
-    if (m.category) copy.category = m.category;
-    state.taskMeta['g:' + c.id] = copy;
-    m.plan = { ...m.plan, mins: first };
-    m.goal = new Date(cut).toISOString();
-    if (m.mins) m.mins = first;
-    store.save(state);
-    await resync();
-    return { ok: true };
-  } catch (e) {
-    return { error: e.message };
-  }
+  // Instant: the second part shows under a temporary id; Google catches up in the queue.
+  const c = addLocally({ title: t.title, notes: t.notes || '', due: localDate(new Date(resume)), list: listFor(id) }, { after: id });
+  const copy = { plan: { start: new Date(resume).toISOString(), mins: rest }, goal: new Date(resume + rest * 60e3).toISOString(), mins: rest };
+  if (m.category) copy.category = m.category;
+  state.taskMeta['g:' + c.id] = copy;
+  m.plan = { ...m.plan, mins: first };
+  m.goal = new Date(cut).toISOString();
+  if (m.mins) m.mins = first;
+  store.save(state);
+  push();
+  return { ok: true };
 });
 
 // ---------- Backlog mode (View): active / queued ----------
