@@ -374,6 +374,26 @@ function listFor(id) {
   return (t && t.list) || state.google.listId;
 }
 
+// View's work day is the task's date: one date for Today, Planner and View.
+// No day clears it; a planned time on another day comes off the calendar.
+function setDue(id, day) {
+  followDue(id);
+  const m = state.taskMeta['g:' + rid(id)];
+  if (m && m.plan && (!day || localDate(new Date(m.plan.start)) !== day)) delete m.plan, delete m.goal;
+  editLocally(id, { due: day });
+  const lst = listFor(id);
+  toGoogle((c) => (day ? c.patch(lst, rid(id), { due: day + 'T00:00:00.000Z' }) : c.clearDue(lst, rid(id))), confirmEdit(id));
+}
+
+// The date changed outside View (Planner, Today, Later): View's work day follows it.
+function followDue(id) {
+  const it = state.backlog && state.backlog.items && state.backlog.items[rid(id)];
+  if (it && it.day) {
+    const { day, ...rest } = it;
+    state.backlog.items[rid(id)] = rest;
+  }
+}
+
 function editLocally(id, fields) {
   const upd = (list) => (list || []).map((t) => (t.id === id ? { ...t, ...fields } : t));
   today = { ...today, open: upd(today.open), done: upd(today.done), recent: upd(today.recent) };
@@ -822,6 +842,7 @@ ipcMain.handle('plan:many', async (_e, list) => {
   store.save(state);
   for (const m of moved) {
     editLocally(m.id, { due: m.day });
+    followDue(m.id);
     const lst = listFor(m.id);
     toGoogle((c) => c.patch(lst, rid(m.id), { due: m.day + 'T00:00:00.000Z' }), confirmEdit(m.id));
   }
@@ -1286,6 +1307,7 @@ ipcMain.handle('backlog:item', (_e, id, patch = {}) => {
   if ('ask' in patch || 'link' in patch || 'deadline' in patch || 'day' in patch || 'prompt' in patch || 'when' in patch || patch.didIt) b = Backlog.patchItem(b, id, patch);
   if (b.auto) b = Backlog.fill(b); // a trigger may already hold
   state.backlog = b;
+  if ('day' in patch) setDue(id, (b.items[id] || {}).day || null);
   return backlogChanged();
 });
 // A new task shows right away; the full sync with Google follows on its own.
@@ -1812,6 +1834,7 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
     store.save(state);
     const due = localDate(start);
     editLocally(id, { due });
+    followDue(id);
     const lst = listFor(id);
     toGoogle((c) => c.patch(lst, rid(id), { due: due + 'T00:00:00.000Z' }), confirmEdit(id));
   } else {
@@ -2310,9 +2333,12 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
       store.save(state);
       push();
       return { ok: true };
-    } else if (action === 'schedule') await client.patch(listId, id, { due: todayDue() });
-    else if (action === 'unschedule') {
+    } else if (action === 'schedule') {
+      followDue(id);
+      await client.patch(listId, id, { due: todayDue() });
+    } else if (action === 'unschedule') {
       // Later: off today. Clears its date and any planned time.
+      followDue(id);
       await client.clearDue(listId, id);
       const m = state.taskMeta['g:' + id];
       if (m) delete m.plan, delete m.goal;

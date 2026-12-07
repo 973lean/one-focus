@@ -22,6 +22,8 @@ function curList() {
 const listLanes = (id) => !!(S && S.backlog && (S.backlog.groups || []).some((g) => g.id === id && g.lanes));
 const backlogOn = () => !!(S && S.backlog && listLanes(curList()));
 
+// A task's work day: set here, else its date (the Planner's), overdue = today.
+const workDay = (it, t) => it.day || (t && t.due ? (t.due < S.todayDate ? S.todayDate : t.due) : undefined);
 // Lanes as the main process orders them (see Backlog.lanes).
 function backlogLanes() {
   const b = S.backlog;
@@ -29,7 +31,7 @@ function backlogLanes() {
   const rows = (lane) =>
     Object.entries(b.items)
       .filter(([id, it]) => it.lane === lane && byId.has(id))
-      .map(([id, it]) => ({ ...it, task: byId.get(id), group: (b.groupOf || {})[id] || (b.groups && b.groups[0] ? b.groups[0].id : 'main') }));
+      .map(([id, it]) => ({ ...it, day: workDay(it, byId.get(id)), task: byId.get(id), group: (b.groupOf || {})[id] || (b.groups && b.groups[0] ? b.groups[0].id : 'main') }));
   const rank = (x, y) => (x.rank || 0) - (y.rank || 0);
   const active = rows('active').sort((x, y) => (x.turn === y.turn ? Date.parse(x.since) - Date.parse(y.since) : x.turn === 'you' ? -1 : 1));
   const groups = b.groupInfo || [{ id: 'main', name: 'Active', slots: b.slots, active: active.length, pending: [] }];
