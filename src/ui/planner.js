@@ -1136,6 +1136,9 @@ function tasksList(opts = {}) {
   };
   // Tasks with a time sort by that time, so only the rest can be moved.
   const only = opts.only || null; // one list (View's tab)
+  // View's day filter (corner pill): open tasks by day; done ones hide on Tomorrow.
+  const tab = opts.inMain ? dayTab() : 'all';
+  const inTab = (t) => tab === 'all' || (tab === 'today' ? taskDay(t) === S.todayDate : taskDay(t) === tomorrowKey());
   const inOnly = (t) => !only || (t.list || S.mainListId) === only;
   // Every task keeps its place in the list, timed or not; a time only adds
   // its pill. So all of them can be reordered.
@@ -1187,13 +1190,13 @@ function tasksList(opts = {}) {
   if (!S.connected) ul.append(el('li', 'empty', 'Connect Google Tasks in Settings to see your list here.'));
   // Finished in the last 24 hours follow straight on (they clear by themselves
   // a day later; the corner button clears them all now).
-  const recent = S.today.recent || S.today.done;
+  const recent = tab === 'tomorrow' ? [] : S.today.recent || S.today.done;
   const extra = only ? [] : (S.settings.extraLists || []).filter((x) => x && x !== S.mainListId);
   if (only) {
-    for (const t of S.today.open.filter(inOnly).filter(notRun)) ul.append(row(t, false));
+    for (const t of S.today.open.filter(inOnly).filter(notRun).filter(inTab)) ul.append(row(t, false));
     for (const t of recent.filter(inOnly)) ul.append(row(t, true));
   } else if (!extra.length) {
-    for (const t of S.today.open.filter(notRun)) ul.append(row(t, false));
+    for (const t of S.today.open.filter(notRun).filter(inTab)) ul.append(row(t, false));
     for (const t of recent) ul.append(row(t, true));
   } else {
     // Several Google lists: one plain section per list, each with its own add field.
@@ -1201,7 +1204,7 @@ function tasksList(opts = {}) {
     const inList = (t, id) => (t.list || S.mainListId) === id;
     for (const id of [S.mainListId, ...extra]) {
       ul.append(el('li', 'su-tasks__sec', id === S.mainListId ? S.settings.listName || names[id] || 'Tasks' : names[id] || 'List'));
-      for (const t of S.today.open.filter((x) => inList(x, id) && notRun(x))) ul.append(row(t, false));
+      for (const t of S.today.open.filter((x) => inList(x, id) && notRun(x) && inTab(x))) ul.append(row(t, false));
       for (const t of recent.filter((x) => inList(x, id))) ul.append(row(t, true));
       const li = el('li', 'su-tasks__addrow');
       const inp = el('input', 'su-tasks__add');

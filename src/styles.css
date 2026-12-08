@@ -1581,3 +1581,7 @@ li.is-late:not(.is-running) .t { color: color-mix(in srgb, #F2994A 70%, var(--fg
 .bl-list[data-lane="active"] li.bl-row.is-you, .bl-list[data-lane="active"] li.bl-row.is-you.is-focus { background: color-mix(in srgb, #F2994A 9%, transparent); box-shadow: inset 2px 0 0 #F2994A; }
 /* The Now card keeps the Now colour even when it's your turn on it. */
 .bl-nowlist li.bl-row.is-you, .bl-nowlist li.bl-row.is-you:hover { background: color-mix(in srgb, var(--now, #F5F5F4) 9%, transparent); box-shadow: inset 2px 0 0 var(--now, #F5F5F4); }
+/* View's day filter: while it's set (Today / Tomorrow) the pill stays in view on its own. */
+.bl-corner.is-day { opacity: 1; }
+body:not(.near-corner) .bl-corner.is-day:not(:has(:focus-visible)) > :not(#vw-day) { opacity: 0; pointer-events: none; }
+.bl-corner.is-day > #vw-day { pointer-events: auto; }

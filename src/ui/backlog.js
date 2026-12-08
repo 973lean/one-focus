@@ -98,6 +98,17 @@ function dayLabel(d) {
 }
 const inDayTab = (r, tab) =>
   tab === 'today' ? !!r.day && r.day <= todayKey() : tab === 'tomorrow' ? r.day === tomorrowKey() : tab === 'later' ? !r.day || r.day > tomorrowKey() : true;
+// View's day filter (the corner pill): All → Today → Tomorrow.
+const DAY_TABS = ['all', 'today', 'tomorrow'];
+const DAY_LABEL = { all: 'All', today: 'Today', tomorrow: 'Tomorrow' };
+const dayTab = () => (S && S.backlog && DAY_TABS.includes(S.backlog.dayTab) ? S.backlog.dayTab : 'all');
+// A plain task's day: View's own day, else its planned day, else its date; past = today.
+function taskDay(t) {
+  const it = (S.backlog && S.backlog.items && S.backlog.items[t.id]) || {};
+  const p = typeof planOf === 'function' && planOf('g:' + t.id);
+  const d = it.day || (p ? localDay(new Date(p.start)) : t.due);
+  return d ? (d < S.todayDate ? S.todayDate : d) : undefined;
+}
 const dueSoon = (d) => d && new Date(d + 'T23:59:59') - Date.now() < 86400e3;
 
 // One small ⋯ menu per row instead of a row of actions (only one open).
@@ -468,24 +479,8 @@ function backlogList(gid) {
     return wrap;
   };
 
-  // Day tabs (quiet, on hover; they stay while one is picked): which part of
-  // the queue to show. On Today, → Tomorrow moves today's to tomorrow.
+  const tab = dayTab();
   const cur = gInfo.id;
-  const tab = S.backlog.dayTab || 'all';
-  const tabs = el('div', 'bl-days' + (tab !== 'all' ? ' is-set' : ''));
-  for (const [k, label] of [['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['later', 'Later']]) {
-    const b = el('button', 'bl-days__tab', label);
-    b.setAttribute('aria-selected', String(tab === k));
-    b.addEventListener('click', async () => ((S = await api.backlog({ dayTab: k })), render()));
-    tabs.append(b);
-  }
-  if (tab === 'today' && L.queued.some((r) => inDayTab(r, 'today'))) {
-    const push = el('button', 'bl-days__push', '→ Tomorrow');
-    push.title = 'Move everything planned for today to tomorrow';
-    push.addEventListener('click', async () => ((S = await api.backlog({ pushTo: tomorrowKey(), group: cur })), render()));
-    tabs.append(push);
-  }
-  box.append(tabs);
   if (nowRow) {
     const sec = el('section', 'bl-group bl-nowsec');
     const ul = list(nowRow.lane, [nowRow], nowRow.group);
@@ -532,7 +527,7 @@ function backlogList(gid) {
 
   // Done: finished in the last day in this list, as in the plain list — tick
   // again to bring one back (an accidental finish), × to clear it.
-  const doneHere = (S.today.recent || S.today.done || []).filter((t) => (t.list || S.mainListId) === gInfo.id);
+  const doneHere = tab === 'tomorrow' ? [] : (S.today.recent || S.today.done || []).filter((t) => (t.list || S.mainListId) === gInfo.id);
   if (doneHere.length) {
     const sec = el('section', 'bl-group bl-donesec');
     const ul = el('ul', 'su-tasks__list bl-donelist');
@@ -739,6 +734,11 @@ function paintBacklogCorner() {
   const auto = !!(S.backlog && S.backlog.auto);
   for (const b of $('bl-mode').children) b.setAttribute('aria-pressed', String((b.dataset.v === 'auto') === auto));
   $('bl-opts').setAttribute('aria-pressed', String(!!mini));
+  const tab = dayTab();
+  $('vw-day').textContent = DAY_LABEL[tab];
+  $('vw-day').setAttribute('aria-pressed', String(tab !== 'all'));
+  c.classList.toggle('is-day', tab !== 'all'); // a filter stays visible
+  $('bl-push').hidden = !(on && tab === 'today' && backlogLanes().queued.some((r) => r.group === curList() && inDayTab(r, 'today')));
   c.classList.toggle('is-on', on);
   c.classList.toggle('is-open', !!mini);
   if (mini) paintMini();
@@ -749,6 +749,15 @@ for (const b of $('bl-mode').children)
     S = await api.backlog({ auto: b.dataset.v === 'auto' });
     render();
   });
+$('vw-day').addEventListener('click', async () => {
+  const next = DAY_TABS[(DAY_TABS.indexOf(dayTab()) + 1) % DAY_TABS.length];
+  S = await api.backlog({ dayTab: next });
+  render();
+});
+$('bl-push').addEventListener('click', async () => {
+  S = await api.backlog({ pushTo: tomorrowKey(), group: curList() });
+  render();
+});
 $('bl-toggle').addEventListener('click', async () => {
   S = await api.backlog({ lanes: !backlogOn(), group: curList() });
   if (!backlogOn()) closeMini();

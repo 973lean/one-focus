@@ -1276,7 +1276,7 @@ ipcMain.handle('backlog:settings', (_e, patch = {}) => {
   if ('on' in patch) b.on = !!patch.on;
   if ('auto' in patch) b.auto = !!patch.auto;
   if ('show' in patch) b.show = patch.show === 'details' ? 'details' : 'titles';
-  if ('dayTab' in patch) b.dayTab = ['today', 'tomorrow', 'later'].includes(patch.dayTab) ? patch.dayTab : 'all';
+  if ('dayTab' in patch) b.dayTab = ['today', 'tomorrow'].includes(patch.dayTab) ? patch.dayTab : 'all';
   if (typeof patch.listTab === 'string') b.listTab = patch.listTab.slice(0, 200);
   // One list's categories (Active / Queued) on or off.
   if ('lanes' in patch) {
