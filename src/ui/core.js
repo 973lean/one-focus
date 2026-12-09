@@ -114,9 +114,26 @@ function dropMenu(anchor, t, e, host) {
   e.preventDefault();
   const items = [];
   if (host && feat('items')) items.push([(t.items || []).length ? `Steps · ${(t.items || []).filter((x) => x.done).length}/${t.items.length}` : 'Steps', () => openSteps(host, t)]);
+  // Its day (the date View's Today / Tomorrow go by); ticked when it's set.
+  const d = typeof taskDay === 'function' ? taskDay(t) : t.due;
+  items.push([(d === todayKey() ? '✓ ' : '') + 'Today', () => setDay(t, d === todayKey() ? '' : todayKey())]);
+  items.push([(d === tomorrowKey() ? '✓ ' : '') + 'Tomorrow', () => setDay(t, d === tomorrowKey() ? '' : tomorrowKey())]);
   items.push(['Start in Claude', () => startInClaude(t)]);
   items.push(['Drop', () => dropTask(t)]);
   openBlMenu(anchor, items, { x: e.clientX, y: e.clientY });
+}
+// Set a task's day: shown at once, Google catches up.
+async function setDay(t, day) {
+  t.due = day || null;
+  if (S.backlog && S.backlog.items && S.backlog.items[t.id]) delete S.backlog.items[t.id].day;
+  render();
+  await api.task('setDay', t.id, day || '');
+}
+// Not done after all (a block or row that was ticked by mistake).
+function reopenMenu(anchor, t, e) {
+  e.preventDefault();
+  e.stopPropagation();
+  openBlMenu(anchor, [['Not done', () => api.task('reopen', t.id)]], { x: e.clientX, y: e.clientY });
 }
 // A fresh Claude chat with the task written in; the task goes running.
 async function startInClaude(t) {

@@ -444,6 +444,7 @@ async function doSync() {
     const all = raw
       .filter((t) => !t.parent && (t.title || '').trim() && !pendingGone.has(t.id))
       .map((t) => (pendingDone.has(t.id) && t.status !== 'completed' ? { ...t, status: 'completed', completed: pendingDone.get(t.id) } : t))
+      .map((t) => (pendingOpen.has(t.id) && t.status === 'completed' ? { ...t, status: 'needsAction', completed: null } : t))
       .map((t) => (pendingEdit.has(t.id) ? { ...t, ...pendingEdit.get(t.id) } : t));
     // Subtasks are a task's "items" (a checklist), in list order.
     const itemsOf = {};
@@ -1328,7 +1329,8 @@ ipcMain.handle('backlog:add', async (_e, title, group, opts = {}) => {
   if (!t0 || !client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
   try {
     const list = isShownList(group) ? group : state.google.listId;
-    const t = addLocally({ title: t0, list });
+    const day = opts && typeof opts.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(opts.day) ? opts.day : null;
+    const t = addLocally({ title: t0, list, due: day });
     let b = Backlog.ensure(Backlog.normalize(state.backlog), { id: t.id, title: t.title, list });
     b = Backlog.move(b, t.id, 'queued', null, new Date(), typeof group === 'string' ? group : null);
     state.backlog = b;
@@ -2315,18 +2317,50 @@ function completeNow(id) {
   return true;
 }
 
+// Not done after all: instant too. It goes back to the open list here at once
+// (and its logged completion is removed); Google catches up in the background.
+const pendingOpen = new Set(); // task ids reopened here, not confirmed by Google yet
+function reopenNow(id) {
+  if (!client || !state.google.listId || !id) return false;
+  const t = [...(today.done || []), ...(today.recent || [])].find((x) => x.id === id);
+  pendingDone.delete(id);
+  pendingDone.delete(rid(id));
+  pendingOpen.add(rid(id));
+  if (t) {
+    const drop = (list) => (list || []).filter((x) => x.id !== id);
+    const o = { ...t, completed: null };
+    today = { ...today, open: today.open.some((x) => x.id === id) ? today.open : [...today.open, o], done: drop(today.done), recent: drop(today.recent) };
+    if (state.backlog && state.backlog.on) state.backlog = Backlog.ensure(state.backlog, { id, title: t.title, list: t.list || state.google.listId });
+  }
+  tracker.removeCompletion('g:' + id);
+  store.save(state);
+  push();
+  const lst = listFor(id);
+  toGoogle((c) => c.patch(lst, rid(id), { status: 'needsAction', completed: null }), () => pendingOpen.delete(rid(id)));
+  return true;
+}
+
 ipcMain.handle('task:action', async (_e, action, rawId, value) => {
   const id = typeof rawId === 'string' ? rid(rawId) : rawId;
   if (!client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
   const listId = listFor(id);
   const title = typeof value === 'string' ? value.trim().slice(0, 1024) : '';
-  const addList = typeof id === 'string' && id.startsWith('list:') ? id.slice(5) : null;
+  // Add targets: "today", "day:YYYY-MM-DD", "list:<id>", or "list:<id>|YYYY-MM-DD".
+  const addM = typeof id === 'string' ? /^(?:list:([^|]+))?(?:\|?(?:day:)?(\d{4}-\d{2}-\d{2}))?$/.exec(id) : null;
+  const addList = addM && addM[1] ? addM[1] : null;
+  const addDay = id === 'today' ? todayDue() : addM && addM[2] ? addM[2] : null;
   if (action === 'complete') return completeNow(id) ? { ok: true } : { error: 'Couldn’t finish it.' };
+  if (action === 'reopen') return reopenNow(id) ? { ok: true } : { error: 'Couldn’t reopen it.' };
+  if (action === 'setDay') {
+    // View's day for a task (Today, Tomorrow, a date, or none): its date.
+    const d = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? (value < localDate() ? localDate() : value) : null;
+    setDue(id, d);
+    store.save(state);
+    push();
+    return { ok: true };
+  }
   try {
-    if (action === 'reopen') {
-      await client.patch(listId, id, { status: 'needsAction', completed: null });
-      tracker.removeCompletion('g:' + id);
-    } else if (action === 'rename' && title) {
+    if (action === 'rename' && title) {
       editLocally(id, { title });
       if (state.current && state.current.googleId === id) tracker.setCurrent({ ...state.current, title });
       push();
@@ -2335,7 +2369,7 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
       return { ok: true };
     } else if (action === 'add' && title) {
       // Added from the Today tab: scheduled for today. From All: no date. Instant.
-      addLocally({ title, due: id === 'today' ? todayDue() : null, list: addList || undefined });
+      addLocally({ title, due: addDay, list: addList || undefined });
       store.save(state);
       push();
       return { ok: true };

@@ -645,6 +645,18 @@ function renderSetup() {
   renderSheet();
 }
 
+// A finished task's block: click or right-click → Not done (a mistaken tick).
+function undoOn(blk, t) {
+  if (!t) return;
+  blk.classList.add('is-undoable');
+  const open = (e) => reopenMenu(blk, t, e);
+  blk.addEventListener('pointerdown', (e) => e.stopPropagation());
+  blk.addEventListener('click', open);
+  blk.addEventListener('contextmenu', open);
+}
+// A task finished recently enough to still be in the lists (so it can be reopened).
+const doneTask = (key) => [...(S.today.recent || []), ...(S.today.done || [])].find((x) => 'g:' + x.id === key) || null;
+
 // Tasks finished on a past day (from the time log, so Google isn't needed).
 function pastDone(d) {
   if (!logData || !logData.completions) return [];
@@ -675,6 +687,7 @@ function pastItems(d, key, px) {
       blk.style.height = '18px';
       blk.append(el('span', 't', c.title), el('span', 'w', `✓ ${hm(c.at)}`));
       blk.title = `${c.title}\nDone ${hm(c.at)}`;
+      undoOn(blk, doneTask(c.key));
       items.push({ a, b: a + 23, nodes: [blk] });
       continue;
     }
@@ -689,6 +702,7 @@ function pastItems(d, key, px) {
       const span = `${hm(g.start)}–${hm(g.end)}`;
       blk.append(el('span', 't', c.title), el('span', 'w', last ? (short ? `✓ ${hLen(worked / 60e3)}` : `${span} · ✓ ${hLen(worked / 60e3)}`) : `${span} · ${hLen(len / 60e3)}`));
       blk.title = `${c.title}\nWorked ${segs.map((x) => `${hm(x.start)}–${hm(x.end)}`).join(', ')} · ${hLen(worked / 60e3)}\nDone ${hm(c.at)}`;
+      undoOn(blk, doneTask(c.key));
       items.push({ a: ga, b: Math.max(at(g.end), ga + 1), nodes: [blk] });
     });
   }
@@ -876,6 +890,7 @@ function dayCard(i, now, h0, h1, { wide }) {
         sp.style.top = Math.max(2, Math.min((gap[0] - pa) * (HOUR / 60) + 5, (pb - pa) * (HOUR / 60) - 20)) + 'px';
         blk.append(sp);
       }
+      if (t.done) undoOn(blk, t);
       if (!t.done) {
         blk.append(el('span', 'h'));
         blk.addEventListener('pointerdown', (e) => {
@@ -923,6 +938,7 @@ function dayCard(i, now, h0, h1, { wide }) {
       const span = `${hm(g.start)}–${g.live ? 'now' : hm(g.end)}`;
       blk.append(titleWithSeries(el('span', 't', t.title), t), el('span', 'w', last ? (short ? tail : `${span} · ${tail}`) : `${span} · ${hLen(len / 60e3)}`));
       blk.title = `${t.title}\nPlanned ${hm(s)}–${hm(pEnd)} · ${hLen(p.mins)}\nWorked ${segs.map((x) => `${hm(x.start)}–${x.live ? 'now' : hm(x.end)}`).join(', ')} · ${hLen(worked / 60e3)}`;
+      if (t.done) undoOn(blk, t);
       if (!t.done) {
         // Not done: click for details (Length is there), drag to move the plan.
         blk.style.cursor = 'grab';
@@ -1314,7 +1330,8 @@ function tasksList(opts = {}) {
         if (e.key !== 'Enter' || !inp.value.trim()) return;
         const title = inp.value.trim();
         inp.value = '';
-        await api.task('add', 'list:' + id, title);
+        const day = tab === 'today' ? todayKey() : tab === 'tomorrow' ? tomorrowKey() : null;
+        await api.task('add', 'list:' + id + (day ? '|' + day : ''), title);
       });
       li.append(inp);
       ul.append(li);
@@ -1333,7 +1350,10 @@ function tasksList(opts = {}) {
     if (e.key !== 'Enter' || !add.value.trim()) return;
     const title = add.value.trim();
     add.value = '';
-    await api.task('add', only && only !== S.mainListId ? 'list:' + only : null, title);
+    // On View's Today / Tomorrow, a new task takes that day, so it stays in view.
+    const day = tab === 'today' ? todayKey() : tab === 'tomorrow' ? tomorrowKey() : null;
+    const lst = only && only !== S.mainListId ? 'list:' + only : '';
+    await api.task('add', lst || day ? lst + (lst && day ? '|' : '') + (day || '') : null, title);
     setTimeout(() => { const again = document.querySelector('.su-tasks__add'); if (again) again.focus(); }, 60);
   });
   if (runT) {

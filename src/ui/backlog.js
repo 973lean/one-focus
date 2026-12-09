@@ -330,7 +330,7 @@ function backlogList(gid) {
     };
     const items = [];
     if (lane === 'active') {
-      items.push(['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink], ['Back to queue', () => blItem(t.id, { lane: 'queued', index: 0 })]);
+      items.push([r.day ? 'Day · ' + dayLabel(r.day) : 'Day', editDay], ['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink], ['Back to queue', () => blItem(t.id, { lane: 'queued', index: 0 })]);
     } else if (lane === 'queued') {
       if (freeIn(r.group) > 0) items.push(['Move to Active', () => blItem(t.id, { lane: 'active' })]);
       items.push([r.day ? 'Day · ' + dayLabel(r.day) : 'Day', editDay], [r.prompt || r.when ? 'Edit prompt & trigger' : 'Prompt & trigger', editPrompt], ['Details', editNotes], [r.deadline ? 'Deadline · ' + r.deadline : 'Deadline', editDue], [r.link ? 'Change link' : 'Link', editLink]);
@@ -443,13 +443,16 @@ function backlogList(gid) {
       add.value = '';
       // Shown at once; Google catches up in its own time.
       const tmp = 'tmp-' + Date.now().toString(36);
+      // On Today / Tomorrow, it takes that day, so it stays in view.
+      const tb = dayTab();
+      const day = tb === 'today' ? todayKey() : tb === 'tomorrow' ? tomorrowKey() : null;
       S = {
         ...S,
-        today: { ...S.today, open: [...S.today.open, { id: tmp, title, notes: '', items: [] }] },
+        today: { ...S.today, open: [...S.today.open, { id: tmp, title, notes: '', items: [], due: day }] },
         backlog: { ...S.backlog, items: { ...S.backlog.items, [tmp]: { lane: 'queued', rank: 1e9, queuedAt: new Date().toISOString(), title, group: g.id } }, groupOf: { ...(S.backlog.groupOf || {}), [tmp]: g.id } },
       };
       render();
-      const r = await api.backlogAdd(title, g.id, { claude: aiAddOn() });
+      const r = await api.backlogAdd(title, g.id, { claude: aiAddOn(), day });
       if (r && r.backlog) S = r;
       render();
       setTimeout(() => {

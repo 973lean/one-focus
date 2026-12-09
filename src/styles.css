@@ -648,6 +648,7 @@ input::placeholder { color: var(--fg-tertiary); }
 /* Finished blocks, and the optional over/under colouring */
 .su-block.is-done { opacity: 0.55; cursor: default; }
 .su-block.is-done .t { text-decoration: line-through; text-decoration-color: var(--fg-tertiary); }
+.su-block.is-done.is-undoable { cursor: pointer; }
 .su-block.is-under { background: rgba(110, 196, 140, 0.26); box-shadow: inset 0 0 0 1px rgba(110, 196, 140, 0.4); opacity: 0.9; }
 .su-block.is-over { background: rgba(228, 104, 96, 0.26); box-shadow: inset 0 0 0 1px rgba(228, 104, 96, 0.45); }
 
