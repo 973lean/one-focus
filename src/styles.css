@@ -758,8 +758,13 @@ label.st-row { cursor: pointer; }
 .su-arrow { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
 .su-arrow svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 /* Days already gone: view-only */
-.su-day.is-past { opacity: 0.45; }
-.su-day.is-past .su-col { pointer-events: none; }
+.su-day.is-past .su-day__name { color: var(--fg-tertiary); }
+.su-day.is-past .su-col { cursor: default; }
+.su-day.is-past .su-off, .su-day.is-past .su-work, .su-day.is-past .su-sbreak { opacity: 0.5; }
+.su-block.is-pastplan { cursor: default; z-index: 1; opacity: 0.7; }
+.su-pastplan { font: inherit; font-size: 11px; line-height: 16px; height: 18px; margin: -2px 0; color: var(--fg-tertiary); background: none; border: 1px solid var(--hairline); border-radius: 999px; padding: 0 8px; cursor: pointer; }
+.su-pastplan:hover { color: var(--fg-secondary); }
+.su-pastplan[aria-pressed='true'] { color: var(--fg); border-color: var(--fg-tertiary); background: var(--fill); }
 
 /* Custom repeat, Google-style: Every [−] n [+] day/week/month, weekday circles */
 .su-custom { display: flex; flex-direction: column; gap: 12px; margin-top: -6px; }

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { orderTasks, nextDate, repeatsOn, structureOn } = require('../src/plan');
+const Plan = require('../src/plan');
+const { orderTasks, nextDate, repeatsOn, structureOn } = Plan;
 
 test('timed tasks first, earliest first; untimed keep list order', () => {
   const open = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
@@ -56,4 +57,18 @@ test('day structure: types per weekday, dates override, old weekends flag still 
   const fx = { ...ds, fixed: [['16:00', '16:30', 'Review']] };
   assert.deepEqual(structureOn(fx, new Date(2026, 11, 8)).fixed, [['16:00', '16:30', 'Review']]);
   assert.deepEqual(structureOn(fx, sat).fixed, []);
+});
+
+test('logPlans keeps today, drops moved tasks, freezes past days, trims old', () => {
+  const at = (d, h) => new Date(2026, 11, d, h).toISOString();
+  const old = { '2026-12-08': { 'g:x': { title: 'X', start: at(8, 9), mins: 30 } }, '2026-09-01': { 'g:y': { title: 'Y', start: '', mins: 15 } } };
+  const meta = { 'g:a': { plan: { start: at(9, 10), mins: 60 } }, 'g:b': { plan: { start: at(10, 9), mins: 30 } }, 'g:x': { plan: { start: at(11, 9), mins: 30 } } };
+  let log = Plan.logPlans(old, [{ id: 'a', title: ' A ' }, { id: 'b', title: 'B' }, { id: 'x', title: 'X' }], meta, '2026-12-09');
+  assert.deepEqual(Object.keys(log).sort(), ['2026-12-08', '2026-12-09']);
+  assert.deepEqual(log['2026-12-09'], { 'g:a': { title: 'A', start: at(9, 10), mins: 60 } });
+  assert.ok(log['2026-12-08']['g:x']); // past day frozen though x moved
+  // a finished task that's no longer listed stays; one moved away drops out
+  meta['g:a'].plan.start = at(10, 10);
+  log = Plan.logPlans({ ...log, '2026-12-09': { ...log['2026-12-09'], 'g:gone': { title: 'G', start: at(9, 8), mins: 15 } } }, [{ id: 'a', title: 'A' }], meta, '2026-12-09');
+  assert.deepEqual(Object.keys(log['2026-12-09']), ['g:gone']);
 });

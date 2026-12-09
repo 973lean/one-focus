@@ -19,6 +19,10 @@ const rangeFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeri
 // Repeat rules come from plan.js (shared with the main process).
 const repeatLabel = (rule, fromKey) => window.Plan.describe(rule, fromKey);
 const SETUP_AHEAD = 30; // days you can plan ahead
+const SETUP_BACK = 30; // past days you can look back on
+// Past days: also show what was planned (dashed outlines). Remembered.
+let pastPlans = false;
+try { pastPlans = localStorage.getItem('pastPlans') === '1'; } catch {}
 const toMin = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
@@ -632,14 +636,86 @@ function renderSetup() {
   } else if (planTab === 'today') {
     days.append(dayCard(0, now, h0, h1, { wide: true }), todaySummary());
   } else {
-    // From Monday of this week (earlier days are view-only) to a month ahead.
-    const back = (now.getDay() + 6) % 7;
-    for (let i = -back; i <= SETUP_AHEAD; i++) days.append(dayCard(i, now, h0, h1, {}));
+    // Past days (view-only: what you did, and what you'd planned) to a month ahead.
+    for (let i = -SETUP_BACK; i <= SETUP_AHEAD; i++) days.append(dayCard(i, now, h0, h1, {}));
   }
   days.scrollLeft = keep[0];
   days.scrollTop = keep[1];
   updateSetupRange();
   renderSheet();
+}
+
+// Tasks finished on a past day (from the time log, so Google isn't needed).
+function pastDone(d) {
+  if (!logData || !logData.completions) return [];
+  const a0 = d.getTime();
+  const a1 = a0 + 86400e3;
+  const seen = new Map();
+  for (const c of logData.completions) {
+    const t = Date.parse(c.at);
+    if (t >= a0 && t < a1) seen.set(c.key, c); // the last tick wins
+  }
+  return [...seen.values()];
+}
+
+// A past day: what you finished (the real stretches you worked on it, or a
+// tick at the time it was done), plus, with "Planned" on, the plan outlines.
+function pastItems(d, key, px) {
+  const items = [];
+  const at = (ms) => Math.round((ms - d.getTime()) / 60e3);
+  const done = pastDone(d);
+  const doneKeys = new Set(done.map((c) => c.key));
+  for (const c of done) {
+    const segs = actualSessions(c.key, d);
+    const worked = segs.reduce((x, g) => x + (g.end - g.start), 0);
+    if (!segs.length) {
+      const a = Math.max(at(Date.parse(c.at)) - 15, 0);
+      const blk = el('div', 'su-block is-real is-done is-short is-tick');
+      blk.style.top = px(a) + 'px';
+      blk.style.height = '18px';
+      blk.append(el('span', 't', c.title), el('span', 'w', `✓ ${hm(c.at)}`));
+      blk.title = `${c.title}\nDone ${hm(c.at)}`;
+      items.push({ a, b: a + 23, nodes: [blk] });
+      continue;
+    }
+    segs.forEach((g, gi) => {
+      const len = g.end - g.start;
+      const ga = at(g.start);
+      const last = gi === segs.length - 1;
+      const short = len <= 35 * 60e3;
+      const blk = el('div', 'su-block is-real is-done' + (short ? ' is-short' : ''));
+      blk.style.top = px(ga) + 'px';
+      blk.style.height = Math.max((len / 60e3) * (HOUR / 60) - 2, 14) + 'px';
+      const span = `${hm(g.start)}–${hm(g.end)}`;
+      blk.append(el('span', 't', c.title), el('span', 'w', last ? (short ? `✓ ${hLen(worked / 60e3)}` : `${span} · ✓ ${hLen(worked / 60e3)}`) : `${span} · ${hLen(len / 60e3)}`));
+      blk.title = `${c.title}\nWorked ${segs.map((x) => `${hm(x.start)}–${hm(x.end)}`).join(', ')} · ${hLen(worked / 60e3)}\nDone ${hm(c.at)}`;
+      items.push({ a: ga, b: Math.max(at(g.end), ga + 1), nodes: [blk] });
+    });
+  }
+  if (pastPlans) {
+    const plans = (logData && logData.planLog && logData.planLog[key]) || {};
+    for (const [k, p] of Object.entries(plans)) {
+      const s = Date.parse(p.start);
+      const pa = at(s);
+      const hit = doneKeys.has(k);
+      // Done: just the plan's outline behind what really happened.
+      if (hit) {
+        const g = el('div', 'su-planghost');
+        g.style.top = px(pa) + 'px';
+        g.style.height = Math.max(p.mins * (HOUR / 60) - 2, 6) + 'px';
+        g.title = `${p.title}\nPlanned ${hm(s)}–${hm(s + p.mins * 60e3)} · ${hLen(p.mins)}`;
+        items.push({ a: pa, b: pa, nodes: [g], placed: true, ghost: g });
+        continue;
+      }
+      const blk = el('div', 'su-block is-plan is-pastplan' + (p.mins <= 30 ? ' is-short' : ''));
+      blk.style.top = px(pa) + 'px';
+      blk.style.height = Math.max(p.mins * (HOUR / 60) - 2, 16) + 'px';
+      blk.append(el('span', 't', p.title), el('span', 'w', `${p.mins <= 20 ? hm(s) : `${hm(s)}–${hm(s + p.mins * 60e3)}`} · ${hLen(p.mins)}`));
+      blk.title = `${p.title}\nPlanned ${hm(s)}–${hm(s + p.mins * 60e3)} · ${hLen(p.mins)}\nNot done this day`;
+      items.push({ a: pa, b: pa + p.mins, nodes: [blk] });
+    }
+  }
+  return items;
 }
 
 // One day column: structure bands, hours, now line, repeat previews, breaks,
@@ -665,7 +741,7 @@ function dayCard(i, now, h0, h1, { wide }) {
   // Click an empty spot: type a task right there (like a calendar).
   col.addEventListener('click', (e) => {
     if (suDraft || suDrag || Date.now() - suDragEnded < 500 || !feat('clickCreate') || e.target.closest('.su-block, .su-break, .su-actual, .su-draft, button')) return;
-    if (S.settings.appMode === 'light' || !S.connected) return;
+    if (S.settings.appMode === 'light' || !S.connected || i < 0) return;
     const y = e.clientY - col.getBoundingClientRect().top;
     const raw = h0 * 60 + (y / HOUR) * 60;
     const edge = snapEdge(col, raw, 0);
@@ -717,7 +793,7 @@ function dayCard(i, now, h0, h1, { wide }) {
 
   let total = 0;
   let dayEnd = 0; // when the day's plan (or work running past it) ends
-  for (const t of S.today.open) {
+  for (const t of i < 0 ? [] : S.today.open) {
     const m = metaOf('g:' + t.id);
     if (!m.repeat || !m.plan) continue;
     const s = new Date(m.plan.start);
@@ -740,7 +816,12 @@ function dayCard(i, now, h0, h1, { wide }) {
   const gaps = dayGaps(d);
   const items = []; // { a, b (minutes), nodes }
   const at = (ms) => { const x = new Date(ms); return Math.round((x.getTime() - d.getTime()) / 60e3); };
-  for (const t of [...S.today.open, ...S.today.done.map((x) => ({ ...x, done: true }))]) {
+  if (i < 0)
+    for (const it of pastItems(d, key, px)) {
+      if (it.ghost) col.append(it.ghost); // full width, outside the lanes
+      else items.push(it);
+    }
+  for (const t of i < 0 ? [] : [...S.today.open, ...S.today.done.map((x) => ({ ...x, done: true }))]) {
     const p = planOf('g:' + t.id);
     if (!p || ld(new Date(p.start)) !== key) continue;
     total += p.mins;
@@ -917,6 +998,22 @@ function dayCard(i, now, h0, h1, { wide }) {
   const nameEl = el('span', 'su-day__name', name);
   if (total) nameEl.title = `${hLen(total)} planned · ends ${hm(dayEnd)}`;
   head.append(nameEl);
+  if (i < 0) {
+    const planned = Object.keys((logData && logData.planLog && logData.planLog[key]) || {}).length;
+    const done = pastDone(d).length;
+    if (done) nameEl.title = `${done} done`;
+    if (planned) {
+      const b = el('button', 'su-pastplan', 'Planned');
+      b.setAttribute('aria-pressed', String(pastPlans));
+      b.title = `${planned} planned`;
+      b.addEventListener('click', () => {
+        pastPlans = !pastPlans;
+        try { localStorage.setItem('pastPlans', pastPlans ? '1' : '0'); } catch {}
+        renderSetup();
+      });
+      head.append(b);
+    }
+  }
   card.append(head, col);
   return card;
 }
@@ -1517,7 +1614,8 @@ function beginDrag(e, d) {
 
 function targetAt(x, y) {
   const hit = document.elementFromPoint(x, y);
-  return { col: hit && hit.closest('.su-col'), head: hit && hit.closest('.su-head') };
+  const col = hit && hit.closest('.su-col');
+  return { col: col && !col.closest('.su-day.is-past') ? col : null, head: hit && hit.closest('.su-head') };
 }
 
 function onDragMove(e) {

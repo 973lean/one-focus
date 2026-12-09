@@ -107,7 +107,32 @@
     return { off: false, id: t ? t.id : 'base', name: t ? t.name : 'Workday', start: s.start, end: s.end, work: s.work || [], breaks: s.breaks || [], fixed: s.fixed || [] };
   }
 
-  const api = { timeOf, orderTasks, nextDate, repeatsOn, describe, normalize, dayStr, structureOn };
+  // Plan history: what was planned on each day, kept after the day passes so
+  // the Planner can show it. log = { 'YYYY-MM-DD': { key: { title, start, mins } } }.
+  // Today's entries follow the live plans; a task moved to another day drops
+  // out of today; finished or deleted tasks stay. Past days are frozen.
+  function logPlans(log, tasks, meta, today, keepDays = 60) {
+    const out = { ...(log || {}) };
+    const day = { ...(out[today] || {}) };
+    for (const t of tasks) {
+      const key = 'g:' + t.id;
+      const p = meta[key] && meta[key].plan;
+      if (!p) continue;
+      const s = new Date(p.start);
+      const k = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`;
+      if (k === today) day[key] = { title: (t.title || '').trim(), start: p.start, mins: p.mins };
+      else delete day[key];
+    }
+    if (Object.keys(day).length) out[today] = day;
+    else delete out[today];
+    const [y, m, d] = today.split('-').map(Number);
+    const cut = new Date(y, m - 1, d - keepDays);
+    const cutKey = `${cut.getFullYear()}-${String(cut.getMonth() + 1).padStart(2, '0')}-${String(cut.getDate()).padStart(2, '0')}`;
+    for (const k of Object.keys(out)) if (k < cutKey) delete out[k];
+    return out;
+  }
+
+  const api = { timeOf, orderTasks, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

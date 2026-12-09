@@ -514,6 +514,12 @@ async function doSync() {
     // Added here, not created in Google yet: keep showing them.
     const waiting = [...pendingAdd.values()].filter((t) => !open.some((x) => x.id === t.id));
     today = { open: [...open.map(withItems), ...waiting], done: done.map(withItems), recent: recent.map(withItems), syncedAt: new Date().toISOString(), error: null };
+    // Remember what was planned today, so past days in the Planner keep it.
+    const planLog = planning.logPlans(state.planLog, [...today.open, ...today.done], state.taskMeta, localDate());
+    if (JSON.stringify(planLog) !== JSON.stringify(state.planLog || {})) {
+      state.planLog = planLog;
+      store.save(state);
+    }
     // Each list shown is one backlog group; new tasks join their list's queue,
     // finished ones leave, auto fills slots (lists with categories on).
     state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
@@ -2149,6 +2155,7 @@ ipcMain.handle('log:get', () => ({
   sessions: state.sessions,
   open: state.open,
   completions: state.completions,
+  planLog: state.planLog || {},
 }));
 
 ipcMain.handle('manual:set', (_e, text) => {

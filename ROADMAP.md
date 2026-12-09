@@ -278,6 +278,10 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Planner cards snap to each other's edges (within 8 min) when dragged or stretched; plan lengths round to 5 minutes.
 - [x] The typing bar keeps what you typed when it closes (goes to Notes).
 
+## v0.54 — Past days remember
+- [x] Planner Week reaches 30 days back. Past days show what you finished: the stretches you really worked on each task, or a tick at the time it was done (from the local time log, so it works offline).
+- [x] **Planned** on a past day's header shows what you'd planned too: dashed outlines behind finished work, and full cards for plans you didn't get to. Remembered between opens. One Focus now keeps each day's plan (60 days).
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 
