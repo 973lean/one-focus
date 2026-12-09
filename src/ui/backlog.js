@@ -337,7 +337,7 @@ function backlogList(gid) {
     }
     if (feat('items')) items.unshift([(t.items || []).length ? `Steps · ${t.items.filter((x) => x.done).length}/${t.items.length}` : 'Steps', () => openSteps(main, t)]);
     if (!(r.turn === 'agent' && lane === 'active')) items.push(['Start in Claude', () => startInClaude(t)]);
-    items.push(['Drop', () => dropTask(t)]);
+    items.push(['Delete', () => deleteTask(t)]);
     const more = el('button', 'bl-more', '⋯');
     more.title = 'More';
     more.setAttribute('aria-label', 'More');
@@ -756,6 +756,9 @@ $('vw-day').addEventListener('click', async () => {
   const next = DAY_TABS[(DAY_TABS.indexOf(dayTab()) + 1) % DAY_TABS.length];
   S = await api.backlog({ dayTab: next });
   render();
+});
+$('vw-sort').addEventListener('click', async () => {
+  await api.task('sort', curList());
 });
 $('bl-push').addEventListener('click', async () => {
   S = await api.backlog({ pushTo: tomorrowKey(), group: curList() });

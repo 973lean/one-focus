@@ -72,3 +72,31 @@ test('logPlans keeps today, drops moved tasks, freezes past days, trims old', ()
   log = Plan.logPlans({ ...log, '2026-12-09': { ...log['2026-12-09'], 'g:gone': { title: 'G', start: at(9, 8), mins: 15 } } }, [{ id: 'a', title: 'A' }], meta, '2026-12-09');
   assert.deepEqual(Object.keys(log['2026-12-09']), ['g:gone']);
 });
+
+test('sortByDate: dated first by day, then planned time; undated keep order at the end', () => {
+  const open = [{ id: 'a' }, { id: 'b', due: '2026-12-10' }, { id: 'c', due: '2026-12-09' }, { id: 'd' }, { id: 'e', due: '2026-12-10' }, { id: 'f', due: '2026-12-10' }];
+  const meta = { 'g:f': { plan: { start: '2026-12-10T09:00:00.000Z', mins: 30 } } };
+  assert.deepEqual(Plan.sortByDate(open, meta).map((t) => t.id), ['c', 'f', 'b', 'e', 'a', 'd']);
+});
+
+test('movesFor: fewest moves, and applying them gives the target order', () => {
+  const apply = (list, moves) => {
+    const l = list.slice();
+    for (const { id, previous } of moves) {
+      l.splice(l.indexOf(id), 1);
+      l.splice(previous ? l.indexOf(previous) + 1 : 0, 0, id);
+    }
+    return l;
+  };
+  const cases = [
+    [['a', 'b', 'c'], ['a', 'b', 'c'], 0],
+    [['c', 'a', 'b'], ['a', 'b', 'c'], 1],
+    [['d', 'c', 'b', 'a'], ['a', 'b', 'c', 'd'], 3],
+    [['b', 'e', 'a', 'd', 'c'], ['a', 'b', 'c', 'd', 'e'], 3],
+  ];
+  for (const [from, to, n] of cases) {
+    const m = Plan.movesFor(from, to);
+    assert.equal(m.length, n);
+    assert.deepEqual(apply(from, m), to);
+  }
+});

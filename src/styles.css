@@ -1406,7 +1406,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .su-time li.is-bad { color: #c96a63; }
 .su-sheet .acts-row .act.is-on { color: var(--fg); }
 
-/* Right-click Drop menu on plain task rows (same menu as the backlog's). */
+/* Right-click Delete menu on plain task rows (same menu as the backlog's). */
 .su-tasks__list li { position: relative; }
 .task .bl-menu { text-align: left; }
 

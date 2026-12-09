@@ -103,11 +103,14 @@ document.querySelectorAll('.controls__btn').forEach((btn) =>
   btn.addEventListener('click', () => api.windowAction(btn.dataset.action))
 );
 
-// Drop: a task that isn't needed any more (or was dealt with elsewhere). It's
-// deleted in Google Tasks with no completion logged. Offered in the existing
-// right-click / ⋯ menus only.
-async function dropTask(t) {
+// Delete: a task that isn't needed any more (or was dealt with elsewhere).
+// Gone here at once; deleted in Google Tasks in the background, no completion
+// logged. Offered in the existing right-click / ⋯ menus only.
+async function deleteTask(t) {
   if (!t || !t.id) return;
+  const keep = (x) => x.id !== t.id;
+  S.today = { ...S.today, open: S.today.open.filter(keep), done: (S.today.done || []).filter(keep), recent: (S.today.recent || []).filter(keep) };
+  render();
   await api.task('delete', t.id);
 }
 function dropMenu(anchor, t, e, host) {
@@ -119,7 +122,7 @@ function dropMenu(anchor, t, e, host) {
   items.push([(d === todayKey() ? '✓ ' : '') + 'Today', () => setDay(t, d === todayKey() ? '' : todayKey())]);
   items.push([(d === tomorrowKey() ? '✓ ' : '') + 'Tomorrow', () => setDay(t, d === tomorrowKey() ? '' : tomorrowKey())]);
   items.push(['Start in Claude', () => startInClaude(t)]);
-  items.push(['Drop', () => dropTask(t)]);
+  items.push(['Delete', () => deleteTask(t)]);
   openBlMenu(anchor, items, { x: e.clientX, y: e.clientY });
 }
 // Set a task's day: shown at once, Google catches up.

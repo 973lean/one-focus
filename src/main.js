@@ -258,7 +258,19 @@ function sync() {
 // Edits are instant in the app; Google Tasks catches up in the background,
 // one call after another, then one quiet resync. Until Google confirms,
 // syncs keep showing the local version (deleted stays gone, renamed stays renamed).
-const pendingGone = new Set(); // task ids deleted here
+// Deleted here: id -> until when syncs keep hiding it (Infinity until Google
+// confirms, then a minute more, so a sync that read the list before the
+// delete, or Google still listing it for a moment, can't bring it back).
+const pendingGone = new Map();
+const isGone = (id) => {
+  const until = pendingGone.get(id);
+  if (until === undefined) return false;
+  if (until > Date.now()) return true;
+  pendingGone.delete(id);
+  return false;
+};
+// Sorted here, Google still catching up: list id -> ids in their new order.
+const pendingOrder = new Map();
 const pendingEdit = new Map(); // task id -> { title?, notes?, due? } sent, not yet confirmed
 let gQueue = Promise.resolve();
 let resyncTimer = null;
@@ -339,6 +351,8 @@ function swapId(tmp, real) {
   }
   if (pendingDone.has(tmp)) pendingDone.set(real, pendingDone.get(tmp)), pendingDone.delete(tmp);
   if (pendingEdit.has(tmp)) pendingEdit.set(real, pendingEdit.get(tmp)), pendingEdit.delete(tmp);
+  if (pendingGone.has(tmp)) pendingGone.set(real, pendingGone.get(tmp));
+  for (const [l, ids] of pendingOrder) pendingOrder.set(l, ids.map((x) => (x === tmp ? real : x)));
   store.save(state);
   push();
 }
@@ -375,6 +389,49 @@ function listFor(id) {
   const r = rid(id);
   const t = [...(today.open || []), ...(today.done || []), ...(today.recent || [])].find((x) => x.id === r || x.id === id) || pendingAdd.get(id);
   return (t && t.list) || state.google.listId;
+}
+
+// Put one list's tasks (within today.open) in the order of `ids`; the
+// others keep their places.
+function inOrder(open, listId, ids) {
+  const of = (t) => (t.list || state.google.listId) === listId;
+  const at = new Map(ids.map((x, i) => [rid(x), i]));
+  const mine = open.filter(of).sort((a, b) => (at.has(a.id) ? at.get(a.id) : 1e9) - (at.has(b.id) ? at.get(b.id) : 1e9));
+  let k = 0;
+  return open.map((t) => (of(t) ? mine[k++] : t));
+}
+
+// View's sort: by date (View's day, else the task's date), earliest first;
+// undated after. Shown at once; Google gets the fewest moves in the background.
+// Backlog queues follow the same order. Nothing stops reordering afterwards.
+function sortList(listId) {
+  if (!listId) return;
+  const items = (state.backlog && state.backlog.items) || {};
+  const dayOf = (t) => (items[t.id] && items[t.id].day) || (t.due ? String(t.due).slice(0, 10) : null);
+  const mine = today.open.filter((t) => (t.list || state.google.listId) === listId);
+  const sorted = planning.sortByDate(mine, state.taskMeta, dayOf).map((t) => t.id);
+  const ranks = sorted.filter((x) => items[x] && items[x].lane === 'queued').map((x) => items[x].rank || 0);
+  const queued = sorted.filter((x) => items[x] && items[x].lane === 'queued');
+  ranks.sort((a, b) => a - b);
+  queued.forEach((x, i) => (items[x] = { ...items[x], rank: ranks[i] }));
+  const moves = planning.movesFor(mine.map((t) => t.id), sorted);
+  if (!moves.length) return;
+  today = { ...today, open: inOrder(today.open, listId, sorted) };
+  pendingOrder.set(listId, sorted);
+  moves.forEach(({ id, previous }, i) =>
+    toGoogle(
+      (c) => c.move(listId, rid(id), previous ? rid(previous) : undefined),
+      i === moves.length - 1 ? () => pendingOrder.get(listId) === sorted && pendingOrder.delete(listId) : null
+    )
+  );
+}
+// Once a day, after midnight (or the first sync of the day), every list is sorted.
+function sortDaily() {
+  if (!client || !today.syncedAt || state.sortedDay === localDate()) return;
+  const first = !state.sortedDay;
+  state.sortedDay = localDate();
+  if (!first) for (const l of shownLists()) sortList(l.id);
+  store.save(state);
 }
 
 // View's work day is the task's date: one date for Today, Planner and View.
@@ -442,7 +499,7 @@ async function doSync() {
     }
     // Finished here but not confirmed by Google yet: already done.
     const all = raw
-      .filter((t) => !t.parent && (t.title || '').trim() && !pendingGone.has(t.id))
+      .filter((t) => !t.parent && (t.title || '').trim() && !isGone(t.id))
       .map((t) => (pendingDone.has(t.id) && t.status !== 'completed' ? { ...t, status: 'completed', completed: pendingDone.get(t.id) } : t))
       .map((t) => (pendingOpen.has(t.id) && t.status === 'completed' ? { ...t, status: 'needsAction', completed: null } : t))
       .map((t) => (pendingEdit.has(t.id) ? { ...t, ...pendingEdit.get(t.id) } : t));
@@ -452,7 +509,9 @@ async function doSync() {
       (itemsOf[c.parent] = itemsOf[c.parent] || []).push({ id: c.id, title: c.title.trim(), done: c.status === 'completed' });
     // List order as in Google Tasks; a time doesn't move a task in the list
     // (the next task to start is still the earliest timed one, see snapshot).
-    const open = all.filter((t) => t.status !== 'completed').sort(byPosition);
+    let open = all.filter((t) => t.status !== 'completed').sort(byPosition);
+    // A sort Google hasn't caught up with yet keeps its order here.
+    for (const [l, ids] of pendingOrder) open = inOrder(open, l, ids);
     const sod = startOfDay();
     const done = all
       .filter((t) => t.status === 'completed' && t.completed && new Date(t.completed) >= sod)
@@ -2351,6 +2410,12 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
   const addDay = id === 'today' ? todayDue() : addM && addM[2] ? addM[2] : null;
   if (action === 'complete') return completeNow(id) ? { ok: true } : { error: 'Couldn’t finish it.' };
   if (action === 'reopen') return reopenNow(id) ? { ok: true } : { error: 'Couldn’t reopen it.' };
+  if (action === 'sort') {
+    sortList(isShownList(rawId) ? rawId : state.google.listId);
+    store.save(state);
+    push();
+    return { ok: true };
+  }
   if (action === 'setDay') {
     // View's day for a task (Today, Tomorrow, a date, or none): its date.
     const d = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? (value < localDate() ? localDate() : value) : null;
@@ -2386,18 +2451,26 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
     } else if (action === 'delete') {
       // Gone at once here; Google is told in the background.
       const lst = listFor(id); // before it leaves the lists
-      pendingGone.add(id);
-      const drop = (list) => (list || []).filter((t) => t.id !== id);
+      pendingGone.set(id, Infinity);
+      pendingGone.set(rid(id), Infinity);
+      const drop = (list) => (list || []).filter((t) => t.id !== id && t.id !== rid(id));
       today = { ...today, open: drop(today.open), done: drop(today.done), recent: drop(today.recent) };
+      pendingAdd.delete(rawId);
       if (state.current && state.current.googleId === id) tracker.setCurrent(null);
       delete state.taskMeta['g:' + id]; // its plan and repeat go with it
       store.save(state);
       push();
-      toGoogle((c) => c.remove(lst, rid(id)), () => pendingGone.delete(id));
+      const linger = () => {
+        const until = Date.now() + 60e3;
+        pendingGone.set(id, until);
+        pendingGone.set(rid(id), until);
+      };
+      // Already gone in Google counts as done.
+      toGoogle((c) => c.remove(lst, rid(id)).catch((e) => (/not found|404|deleted/i.test(e.message) ? null : Promise.reject(e))), linger);
       return { ok: true };
     }
     else if (action === 'focus') await client.move(listId, id);
-    else if (action === 'move') await client.move(listId, id, value && listFor(value) === listId ? value : undefined);
+    else if (action === 'move' && (pendingOrder.delete(listId) || true)) await client.move(listId, id, value && listFor(value) === listId ? value : undefined);
     else if (action === 'addStart' && title) {
       // Switch to something unplanned: add it to the top and start it now. Instant.
       const t = addLocally({ title, due: todayDue() }, { top: true });
@@ -2614,6 +2687,7 @@ app.whenReady().then(() => {
       state.backlog = Backlog.expireTurns(state.backlog);
       if (state.backlog !== was) store.save(state);
     }
+    sortDaily();
     checkDue();
     checkReminders();
     checkAutoPlan();

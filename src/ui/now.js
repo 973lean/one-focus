@@ -524,7 +524,7 @@ function jolt() {
   }, 300);
 }
 
-// Right-click the task on Now: Drop it (not needed any more), no completion.
+// Right-click the task on Now: Delete it (not needed any more), no completion.
 taskEl.addEventListener('contextmenu', (e) => {
   if (!S) return;
   const cur = S.current && S.current.googleId ? S.today.open.find((x) => x.id === S.current.googleId) : null;

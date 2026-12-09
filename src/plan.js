@@ -132,7 +132,48 @@
     return out;
   }
 
-  const api = { timeOf, orderTasks, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  // View's sort: dated tasks first, earliest day first (a planned time breaks
+  // ties); undated ones after, in their list order. `dayOf(t)` gives the day.
+  function sortByDate(open, meta, dayOf = (t) => (t.due ? String(t.due).slice(0, 10) : null)) {
+    const key = open.map((t, i) => ({ t, i, d: dayOf(t) || null, at: timeOf(meta, t.id) }));
+    key.sort((a, b) => {
+      if (!a.d !== !b.d) return a.d ? -1 : 1;
+      if (a.d && a.d !== b.d) return a.d < b.d ? -1 : 1;
+      if ((a.at != null) !== (b.at != null)) return a.at != null ? -1 : 1;
+      if (a.at != null && a.at !== b.at) return a.at - b.at;
+      return a.i - b.i;
+    });
+    return key.map((x) => x.t);
+  }
+
+  // The fewest "move after X" steps that turn `from` (ids) into `to`: the
+  // longest run already in order stays put, the rest move, in final order.
+  // previous null = to the top.
+  function movesFor(from, to) {
+    const pos = new Map(to.map((id, i) => [id, i]));
+    const seq = from.filter((id) => pos.has(id)).map((id) => pos.get(id));
+    // Longest increasing subsequence of target positions.
+    const tails = [];
+    const tailIdx = [];
+    const prev = new Array(seq.length).fill(-1);
+    seq.forEach((v, i) => {
+      let lo = 0;
+      let hi = tails.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (tails[mid] < v) lo = mid + 1;
+        else hi = mid;
+      }
+      tails[lo] = v;
+      tailIdx[lo] = i;
+      prev[i] = lo > 0 ? tailIdx[lo - 1] : -1;
+    });
+    const keep = new Set();
+    for (let i = tailIdx[tails.length - 1] ?? -1; i >= 0; i = prev[i]) keep.add(to[seq[i]]);
+    return to.flatMap((id, i) => (keep.has(id) ? [] : [{ id, previous: i ? to[i - 1] : null }]));
+  }
+
+  const api = { timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;
