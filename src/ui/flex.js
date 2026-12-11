@@ -274,10 +274,14 @@ function fxBreakWatch() {
   if ((p === 'due' || p === 'over') && fxBreakPhase && fxBreakPhase !== p) jolt();
   fxBreakPhase = p;
 }
+let fxWasMulti = null;
 function renderFlex() {
   if (setupMode || !S) return;
   fxBreakWatch();
   fxLayout();
+  // Light mode or the Planner switched off can change single/multi without a save.
+  if (fxWasMulti !== null && fxWasMulti !== fxMulti()) fxWindow();
+  fxWasMulti = fxMulti();
   paintDock();
   if (view !== 'now' || fxDrag) return;
   fxPaint(false);
@@ -424,12 +428,23 @@ function fxBreakLine() {
     snooze.addEventListener('click', async () => ((S = await api.breakAct('snooze')), render()));
     row.append(snooze);
   } else if (b.phase === 'break') {
-    row.append(el('span', null, 'Break · ' + dur(Math.max(0, b.leftMs - since) + 59e3) + ' left'), pill('Back', false, () => backEl.click()));
+    row.append(el('span', null, 'Break · ' + dur(Math.max(0, b.leftMs - since) + 59e3) + ' left'), fxBack(pill));
   } else if (b.phase === 'over') {
     row.classList.add('is-due');
-    row.append(el('span', null, 'Break over'), pill('Back', true, () => backEl.click()));
+    row.append(el('span', null, 'Break over'), fxBack(pill, true));
   }
   return row;
+}
+
+// Back from a break: resumes the held task while the Break hold runs; if
+// something else was started meanwhile, it only ends the break.
+function fxBack(pill, loud) {
+  const onBreak = S.current && S.current.key === 'hold:Break';
+  return pill('Back', loud, async () => {
+    if (onBreak) return backEl.click();
+    S = await api.breakAct('back');
+    render();
+  });
 }
 
 // Live bits once a second: the break countdown.

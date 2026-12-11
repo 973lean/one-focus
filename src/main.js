@@ -6,6 +6,7 @@ const Tracker = require('./tracker');
 const google = require('./google');
 const planning = require('./plan');
 const Breaks = require('./breaks');
+const Flex = require('./flex');
 const Backlog = require('./backlog');
 const Claude = require('./claude');
 const http = require('http');
@@ -24,6 +25,7 @@ let tracker;
 let client = null;
 let today = { open: [], done: [], syncedAt: null, error: null };
 let restoreBounds = null;
+let flexOn = false; // the main window shows Flex with containers (its size is kept apart)
 let updater = null;
 let update = { status: 'idle', version: null }; // idle | checking | current | downloading | ready | error | dev
 let check = null; // null | 'still' | 'eod': the blur is up and waiting for you
@@ -639,8 +641,11 @@ function createWindow() {
   const remember = () => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      if (win.isDestroyed() || restoreBounds || win.isMaximized() || win.isMinimized()) return;
-      state.window = win.getBounds();
+      if (win.isDestroyed() || win.isMaximized() || win.isMinimized()) return;
+      // Flex with containers keeps its own size and place; panels' sizes aren't kept.
+      if (flexOn) state.windowFlex = win.getBounds();
+      else if (restoreBounds) return;
+      else state.window = win.getBounds();
       store.save(state);
     }, 400);
   };
@@ -701,6 +706,16 @@ function setView(name) {
   // Flex with containers beside the time can't shrink past where they still fit.
   if (name === 'flex') win.setMinimumSize(480, 360);
   else win.setMinimumSize(280, 220);
+  flexOn = name === 'flex';
+  if (flexOn && state.windowFlex) {
+    if (!restoreBounds) restoreBounds = win.getBounds();
+    const f = state.windowFlex;
+    const wa = screen.getDisplayMatching(f).workArea;
+    const width = Math.min(Math.max(f.width, 480), wa.width);
+    const height = Math.min(Math.max(f.height, 360), wa.height);
+    win.setBounds({ width, height, x: Math.max(wa.x, Math.min(f.x, wa.x + wa.width - width)), y: Math.max(wa.y, Math.min(f.y, wa.y + wa.height - height)) }, true);
+    return;
+  }
   if (name === 'now') {
     if (restoreBounds) win.setBounds(restoreBounds, true);
     restoreBounds = null;
@@ -1082,14 +1097,13 @@ function cleanFlex(f) {
     const fr = [];
     n.k.forEach((x, i) => {
       const y = node(x, depth + 1);
-      if (y) k.push(y), fr.push(Math.max(0.05, Number((n.f || [])[i]) || 1));
+      const v = Number((n.f || [])[i]);
+      if (y) k.push(y), fr.push(v > 0 ? v : 1 / n.k.length);
     });
     if (!k.length) return null;
-    if (k.length === 1) return k[0];
-    const sum = fr.reduce((a, b) => a + b, 0);
-    return { s: n.s, k, f: fr.map((x) => x / sum) };
+    return { s: n.s, k, f: fr };
   };
-  let tree = node(f.tree, 0);
+  let tree = Flex.norm(node(f.tree, 0)); // the renderer's own tidy-up, so both agree
   if (!seen.has('time')) tree = tree ? { s: 'col', k: [{ c: 'time' }, tree], f: [0.5, 0.5] } : { c: 'time' };
   return { tree };
 }
@@ -1112,6 +1126,7 @@ function takeBreak() {
 ipcMain.handle('break:act', (_e, action) => {
   if (action === 'take') takeBreak();
   else if (action === 'snooze') state.breakTimer = Breaks.snooze(state.breakTimer, Date.now());
+  else if (action === 'back') state.breakTimer = Breaks.back(state.breakTimer, Date.now());
   store.save(state);
   push();
   return snapshot();
@@ -1120,9 +1135,11 @@ ipcMain.handle('break:act', (_e, action) => {
 function checkBreak() {
   const b = breakNow();
   if (!b || b.phase !== 'due' || reminder || check || tracker.away) return;
-  const flexOn = JSON.stringify((state.settings.flex && state.settings.flex.tree) || {}).includes('"insights"');
-  if (flexOn) return;
-  const id = `break:${state.breakTimer.day}:${state.breakTimer.anchor || ''}:${state.breakTimer.snoozeUntil || ''}`;
+  if (tracker.pauses.size) return;
+  // Insights shows it, when it's on screen; otherwise the popup asks (again every 15 minutes).
+  const insights = JSON.stringify((state.settings.flex && state.settings.flex.tree) || {}).includes('"insights"');
+  if (insights && flexOn && win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()) return;
+  const id = `break:${state.breakTimer.day}:${state.breakTimer.anchor || ''}:${state.breakTimer.snoozeUntil || ''}:${Math.floor(Date.now() / (15 * 60e3))}`;
   if (remindFired(id)) return;
   setReminder({ id, kind: 'break', title: 'Take a break' });
 }
@@ -2346,6 +2363,8 @@ ipcMain.handle('current:start', async (_e, rawId) => {
   const t = id ? today.open.find((x) => x.id === id) : snapshot().next;
   if (!t) return { error: 'Nothing in the list to start.' };
   pullPlanToNow(t.id);
+  // Starting something else ends a break.
+  if (state.breakTimer && state.breakTimer.breakStart) state.breakTimer = Breaks.back(state.breakTimer, Date.now());
   const was = idleBefore();
   tracker.setCurrent({ key: 'g:' + t.id, title: t.title, googleId: t.id });
   offerClaim(was);

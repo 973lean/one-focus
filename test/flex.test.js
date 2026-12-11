@@ -80,3 +80,9 @@ test('same-direction splits merge', () => {
   assert.deepEqual(shape(t), { row: ['time', 'map', 'tasks'] });
   assert.deepEqual(t.f, [0.5, 0.25, 0.25]);
 });
+
+test('moving Time moves it (never two of them)', () => {
+  const t = F.move(F.add(T, 'insights'), 'time', 'insights', 'right');
+  assert.deepEqual(shape(t), { row: ['insights', 'time'] });
+  assert.equal(F.list(t).filter((x) => x === 'time').length, 1);
+});

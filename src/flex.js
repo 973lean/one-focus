@@ -48,8 +48,8 @@
     return { s: n.s, k, f: f.map((x) => x / sum) };
   }
 
-  function remove(tree, c) {
-    if (c === 'time') return clone(tree);
+  // Take a container out (Time too: only for moving it, see insert).
+  function cut(tree, c) {
     const drop = (n) => {
       if (isLeaf(n)) return n.c === c ? null : n;
       const k = [];
@@ -60,14 +60,19 @@
       });
       return { s: n.s, k, f };
     };
-    return norm(drop(clone(tree))) || leaf('time');
+    return norm(drop(clone(tree)));
+  }
+  function remove(tree, c) {
+    if (c === 'time') return clone(tree); // Time is always on
+    return cut(tree, c) || leaf('time');
   }
 
   // Put container c beside the target container: left / right / above / below,
   // taking `share` of the target's space (½ by default).
   function insert(tree, c, target, side, share = 0.5) {
-    tree = remove(tree, c);
-    if (!has(tree, target)) target = 'time';
+    tree = cut(tree, c);
+    if (!tree) return leaf(c);
+    if (!has(tree, target)) target = c === 'time' ? list(tree)[0] : 'time';
     const dir = side === 'left' || side === 'right' ? 'row' : 'col';
     const first = side === 'left' || side === 'above';
     const put = (n) => {
