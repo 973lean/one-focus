@@ -1,4 +1,4 @@
-# Flex — spec (draft, not built)
+# Flex — spec (built in v0.57)
 
 Flex replaces **Now**. The default is the same time screen, plus containers you can add, move and resize. Everything in a container already exists in the app except the **Subtasks** container and the **break timer**.
 
@@ -83,7 +83,19 @@ Each container has a 24px header strip that is hidden at rest. On hover it fades
 7. The break timer: `breaks.js` plus tests, then Settings, Insights and the popup fallback.
 8. DESIGN_SYSTEM.md and ROADMAP.md entries, then version bump to 0.55.
 
-## Open questions
+## Decisions (the open questions, as built)
+
+These went with the proposed answer; each is a small change if you want the other one.
+
+1. **Opening Plan by click:** the Map container's name in its header opens the Planner pop-up. Shortcuts, corners and auto-open still work.
+2. **Map** is fully interactive, like the Planner's Today tab (drag, resize, click to create). Clicking a block for details opens the Planner pop-up.
+3. **Window growth:** with more than Time on, the window grows to at least 640 × 480; back to Time only returns it to its size.
+4. **Break countdown:** counts time on tasks and holds (the tracker's non-idle sessions), so it pauses while you're idle, away or locked. The Break hold itself never counts.
+5. **Layout memory:** one saved layout, `settings.flex.tree` (no separate `on` list: a container is on when it's in the tree).
+
+Version: 0.56 was already out, so this shipped as **0.57**.
+
+## Open questions (original)
 
 1. **A way to open Plan by click** once it's gone from the menu: the Map container's header (proposed), a "Plan" toggle in the dock, or only shortcuts and corners?
 2. **Map:** fully interactive like the Planner Today tab (drag, resize, click to create), as proposed, or view-only?

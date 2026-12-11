@@ -1,0 +1,442 @@
+// Flex: the time screen, plus containers you add, move and resize.
+// Layout logic is in src/flex.js (pure, tested); this draws it.
+// Time is the old Now stage, moved in as is. Map, Tasks and Insights reuse
+// the Planner's and View's renderers; Subtasks and the break line are new.
+
+const FX_LABEL = { time: 'Time', map: 'Map', tasks: 'Tasks', subtasks: 'Subtasks', insights: 'Insights' };
+const FX_MIN = { time: [240, 180], other: [160, 120] };
+const fxHost = $('view-now');
+const fxRoot = $('fx-root');
+const fxBoxes = { time: $('fx-time') };
+let fxDrag = null; // moving a container by its grip
+let fxSize = null; // dragging a gutter
+let fxSig = ''; // the tree last drawn
+let fxMapScrolled = false;
+
+// The tree in use: Time alone in Light mode; Map needs the Planner.
+function fxTree() {
+  const saved = S && S.settings.flex && S.settings.flex.tree;
+  let t = saved || { c: 'time' };
+  if (!S || S.settings.appMode === 'light') return { c: 'time' };
+  if (!feat('planner')) t = Flex.remove(t, 'map');
+  return t;
+}
+const fxMulti = () => !Flex.isLeaf(fxTree());
+
+// ---------- containers ----------
+
+function fxBox(c) {
+  if (fxBoxes[c]) return fxBoxes[c];
+  const box = el('section', 'fx-box');
+  box.dataset.c = c;
+  box.id = 'fx-' + c;
+  box.append(fxHead(c), el('div', 'fx-body'));
+  if (c === 'map') box.querySelector('.fx-body').classList.add('fx-scroll');
+  if (c === 'tasks') box.querySelector('.fx-body').classList.add('fx-scroll', 'vw-list');
+  fxBoxes[c] = box;
+  return box;
+}
+function fxHead(c) {
+  const h = el('header', 'fx-head');
+  const grip = el('span', 'fx-grip');
+  grip.title = 'Drag to move';
+  grip.innerHTML = '<svg viewBox="0 0 6 10"><circle cx="1.2" cy="1.2" r="1"/><circle cx="4.8" cy="1.2" r="1"/><circle cx="1.2" cy="5" r="1"/><circle cx="4.8" cy="5" r="1"/><circle cx="1.2" cy="8.8" r="1"/><circle cx="4.8" cy="8.8" r="1"/></svg>';
+  grip.addEventListener('pointerdown', (e) => fxBeginMove(e, c));
+  const label = el(c === 'map' ? 'button' : 'span', 'fx-label', FX_LABEL[c]);
+  if (c === 'map') {
+    label.title = 'Open the Planner';
+    label.addEventListener('click', () => api.openSetup('today'));
+  }
+  h.append(grip, label);
+  if (c !== 'time') {
+    const x = el('button', 'fx-x');
+    x.setAttribute('aria-label', 'Remove');
+    x.title = 'Remove';
+    x.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
+    x.addEventListener('click', () => fxToggle(c));
+    h.append(x);
+  }
+  return h;
+}
+// The Time box keeps the stage it was given in index.html; add its header.
+fxBoxes.time.prepend(fxHead('time'));
+
+// ---------- layout ----------
+
+// Draw the split tree: splits and gutters are rebuilt, the boxes are moved in.
+function fxLayout() {
+  const tree = fxTree();
+  const sig = JSON.stringify(tree);
+  fxHost.classList.toggle('is-multi', fxMulti());
+  if (sig === fxSig) return false;
+  fxSig = sig;
+  const node = (n, path) => {
+    if (Flex.isLeaf(n)) return fxBox(n.c);
+    const wrap = el('div', 'fx-split fx-' + n.s);
+    n.k.forEach((k, i) => {
+      if (i) wrap.append(fxGutter(n, path, i - 1));
+      const child = node(k, [...path, i]);
+      child.style.flex = `${n.f[i]} 1 0px`;
+      wrap.append(child);
+    });
+    return wrap;
+  };
+  // Moving a box out of the DOM and back resets its scroll: keep it.
+  const scrolls = [...fxRoot.querySelectorAll('.fx-scroll')].map((x) => [x, x.scrollTop]);
+  const top = node(tree, []);
+  top.style.flex = '1 1 0px';
+  fxRoot.replaceChildren(top);
+  for (const [x, y] of scrolls) x.scrollTop = y;
+  for (const [c, b] of Object.entries(fxBoxes)) if (!Flex.has(tree, c)) b.remove();
+  return true;
+}
+
+function fxGutter(n, path, i) {
+  const g = el('div', 'fx-gut');
+  g.title = 'Drag to resize · double-click to even out';
+  g.addEventListener('dblclick', () => fxSave(Flex.even(fxTree(), path), true));
+  g.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const a = g.previousElementSibling;
+    const b = g.nextElementSibling;
+    const ra = a.getBoundingClientRect();
+    const rb = b.getBoundingClientRect();
+    const row = n.s === 'row';
+    const total = row ? ra.width + rb.width : ra.height + rb.height;
+    const minOf = (box, axis) => {
+      const kinds = box.classList.contains('fx-box') ? [box.dataset.c] : [...box.querySelectorAll('.fx-box')].map((x) => x.dataset.c);
+      const one = (k) => (k === 'time' ? FX_MIN.time : FX_MIN.other)[axis];
+      // A nested split needs room for its biggest minimum along this axis (rough, but safe).
+      return Math.max(...kinds.map(one));
+    };
+    const ax = row ? 0 : 1;
+    const lo = minOf(a, ax);
+    const hi = total - minOf(b, ax);
+    const start = row ? ra.left : ra.top;
+    fxSize = { path, i, tree: fxTree() };
+    g.classList.add('is-on');
+    g.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const px = Math.min(Math.max((row ? ev.clientX : ev.clientY) - start, lo), Math.max(lo, hi));
+      const fa = px / total;
+      const pair = n.f[i] + n.f[i + 1];
+      a.style.flex = `${pair * fa} 1 0px`;
+      b.style.flex = `${pair * (1 - fa)} 1 0px`;
+      fxSize.a = fa;
+    };
+    const up = () => {
+      g.classList.remove('is-on');
+      g.removeEventListener('pointermove', move);
+      g.removeEventListener('pointerup', up);
+      g.removeEventListener('pointercancel', up);
+      const s = fxSize;
+      fxSize = null;
+      if (s && s.a !== undefined) fxSave(Flex.resize(s.tree, s.path, s.i, s.a), false);
+    };
+    g.addEventListener('pointermove', move);
+    g.addEventListener('pointerup', up);
+    g.addEventListener('pointercancel', up);
+  });
+  return g;
+}
+
+// Save a new tree. animate: the other boxes glide to their new places (FLIP).
+async function fxSave(tree, animate, fresh) {
+  const before = animate ? fxRects() : null;
+  S.settings.flex = { ...(S.settings.flex || {}), tree };
+  fxLayout();
+  fxPaint(true);
+  if (before) fxFlip(before, fresh);
+  fxWindow();
+  const s = await api.updateSettings({ flex: { tree } });
+  if (s) (S = s), render();
+}
+function fxRects() {
+  const r = {};
+  for (const [c, b] of Object.entries(fxBoxes)) if (b.isConnected) r[c] = b.getBoundingClientRect();
+  return r;
+}
+const FX_EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+function fxFlip(before, fresh) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const [c, b] of Object.entries(fxBoxes)) {
+    if (!b.isConnected) continue;
+    if (c === fresh || !before[c]) {
+      b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: FX_EASE });
+      continue;
+    }
+    const a = before[c];
+    const z = b.getBoundingClientRect();
+    if (!z.width || !z.height) continue;
+    const dx = a.left - z.left;
+    const dy = a.top - z.top;
+    const sx = a.width / z.width;
+    const sy = a.height / z.height;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) continue;
+    b.animate([{ transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 240, easing: FX_EASE });
+  }
+}
+// More than the time on: the window grows like a panel; back to Time only returns it.
+function fxWindow() {
+  if (!setupMode && view === 'now') api.setView(fxMulti() ? 'flex' : 'now');
+}
+
+// Add (at its default spot) or remove a container.
+function fxToggle(c) {
+  const tree = fxTree();
+  if (Flex.has(tree, c)) {
+    const b = fxBoxes[c];
+    const go = () => fxSave(Flex.remove(tree, c), true);
+    if (b && b.isConnected && !matchMedia('(prefers-reduced-motion: reduce)').matches) b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: FX_EASE, fill: 'forwards' }).onfinish = () => (b.getAnimations().forEach((x) => x.cancel()), go());
+    else go();
+  } else {
+    if (c === 'map') fxMapScrolled = false;
+    fxSave(Flex.add(tree, c), true, c);
+  }
+}
+
+// ---------- move: drag a box by its grip onto another box's edge ----------
+
+function fxBeginMove(e, c) {
+  if (e.button !== 0 || !fxMulti()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const src = fxBoxes[c];
+  const hint = el('div', 'fx-drop');
+  fxDrag = { c, x0: e.clientX, y0: e.clientY, moved: false, hint, target: null, side: null };
+  const move = (ev) => {
+    if (!fxDrag.moved && Math.hypot(ev.clientX - fxDrag.x0, ev.clientY - fxDrag.y0) < 4) return;
+    if (!fxDrag.moved) {
+      fxDrag.moved = true;
+      src.classList.add('is-moving');
+      fxHost.append(hint);
+    }
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    const box = hit && hit.closest('.fx-box');
+    if (!box || box === src || !fxHost.contains(box)) {
+      fxDrag.target = null;
+      hint.hidden = true;
+      return;
+    }
+    const r = box.getBoundingClientRect();
+    const side = Flex.sideAt((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height);
+    fxDrag.target = box.dataset.c;
+    fxDrag.side = side;
+    const h = fxHost.getBoundingClientRect();
+    const half = { left: [0, 0, 0.5, 1], right: [0.5, 0, 0.5, 1], above: [0, 0, 1, 0.5], below: [0, 0.5, 1, 0.5] }[side];
+    Object.assign(hint.style, { left: r.left - h.left + half[0] * r.width + 'px', top: r.top - h.top + half[1] * r.height + 'px', width: half[2] * r.width + 'px', height: half[3] * r.height + 'px' });
+    hint.dataset.side = side;
+    hint.hidden = false;
+  };
+  const end = (ok) => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('keydown', esc, true);
+    src.classList.remove('is-moving');
+    hint.remove();
+    const d = fxDrag;
+    fxDrag = null;
+    if (ok && d && d.moved && d.target) fxSave(Flex.move(fxTree(), d.c, d.target, d.side), true);
+  };
+  const up = () => end(true);
+  const esc = (ev) => ev.key === 'Escape' && (ev.stopPropagation(), end(false));
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('keydown', esc, true);
+}
+
+// ---------- the dock: Map · Tasks · Subtasks · Insights ----------
+
+const fxDock = $('fx-dock');
+for (const c of ['map', 'tasks', 'subtasks', 'insights']) {
+  const b = el('button', 'fx-dock__t', FX_LABEL[c]);
+  b.dataset.c = c;
+  b.addEventListener('click', () => fxToggle(c));
+  fxDock.append(b);
+}
+function paintDock() {
+  const show = !setupMode && view === 'now' && S && S.settings.appMode !== 'light' && !(S.check && S.current);
+  fxDock.hidden = !show;
+  if (!show) return;
+  const tree = fxTree();
+  for (const b of fxDock.children) {
+    b.hidden = b.dataset.c === 'map' && !feat('planner');
+    b.setAttribute('aria-pressed', String(Flex.has(tree, b.dataset.c)));
+  }
+}
+
+// ---------- painting the containers ----------
+
+// One jolt of the time when a break is due, and when a break is over.
+function fxBreakWatch() {
+  const p = S.breakTimer ? S.breakTimer.phase : null;
+  if ((p === 'due' || p === 'over') && fxBreakPhase && fxBreakPhase !== p) jolt();
+  fxBreakPhase = p;
+}
+function renderFlex() {
+  if (setupMode || !S) return;
+  fxBreakWatch();
+  fxLayout();
+  paintDock();
+  if (view !== 'now' || fxDrag) return;
+  fxPaint(false);
+}
+function fxPaint(force) {
+  const tree = fxTree();
+  if (Flex.has(tree, 'map')) fxPaintMap(force);
+  if (Flex.has(tree, 'tasks')) fxPaintTasks(force);
+  if (Flex.has(tree, 'subtasks')) fxPaintSubtasks();
+  if (Flex.has(tree, 'insights')) fxPaintInsights();
+  fxNeedLog();
+}
+// Map and Insights read the time log; fetch it like the Planner does.
+let fxLogAt = 0;
+let fxLogSig = '';
+function fxNeedLog() {
+  const t = fxTree();
+  if (!Flex.has(t, 'map') && !Flex.has(t, 'insights') && !Flex.has(t, 'tasks')) return;
+  const sig = (S.current ? S.current.key + S.current.since : '') + '|' + S.today.done.length;
+  if (Date.now() - fxLogAt < 30e3 && sig === fxLogSig) return;
+  fxLogAt = Date.now();
+  fxLogSig = sig;
+  api.getLog().then((d) => ((logData = d), view === 'now' && fxPaint(false)));
+}
+
+// Map: the Planner's Today card, scrolled to now the first time.
+function fxPaintMap(force) {
+  const body = fxBox('map').querySelector('.fx-body');
+  if (!force && (suDrag || suDraft || (body.contains(document.activeElement) && document.activeElement.matches('input')))) return;
+  const [h0, h1] = suHours();
+  const keep = body.scrollTop;
+  body.replaceChildren(dayCard(0, new Date(), h0, h1, { wide: true }));
+  if (!fxMapScrolled && body.clientHeight) {
+    fxMapScrolled = true;
+    body.scrollTop = Math.max(0, (new Date().getHours() - h0 - 1) * HOUR);
+  } else body.scrollTop = keep;
+}
+
+// Tasks: View's plain list (no lanes, tabs or corner switches).
+function fxPaintTasks(force) {
+  const body = fxBox('tasks').querySelector('.fx-body');
+  const a = document.activeElement;
+  if (!force && (rowDrag || (typeof blMenu !== 'undefined' && blMenu) || (typeof rowEdit !== 'undefined' && rowEdit))) return;
+  const typing = a && a.matches('input, textarea') && body.contains(a);
+  if (typing && !(a.matches('.su-tasks__add') && !a.value)) return;
+  const keep = body.scrollTop;
+  body.replaceChildren(tasksList({ inMain: true, flex: true }));
+  if (typing) {
+    const f = body.querySelector('.su-tasks__add');
+    if (f) f.focus();
+  }
+  body.scrollTop = keep;
+}
+
+// Subtasks: the running task's steps, ticked here like in View.
+function fxPaintSubtasks() {
+  const body = fxBox('subtasks').querySelector('.fx-body');
+  const cur = S.current && S.current.googleId ? S.today.open.find((t) => t.id === S.current.googleId) : null;
+  const items = (cur && cur.items) || [];
+  body.replaceChildren();
+  if (!cur || !items.length) return; // the box stays, empty
+  const ul = el('ul', 'fx-steps');
+  const mins = S.itemMins || {};
+  for (const it of items) {
+    const li = el('li', 'fx-step' + (it.done ? ' is-done' : ''));
+    const c = el('button', 'steps__check');
+    c.setAttribute('aria-label', it.done ? 'Not done' : 'Step done');
+    c.title = it.done ? 'Not done' : 'Step done';
+    // Looked up again on click: S may have been replaced since this was drawn.
+    c.addEventListener('click', () => {
+      const t = S.today.open.find((x) => x.id === cur.id);
+      const x = t && (t.items || []).find((y) => y.id === it.id);
+      if (!x) return;
+      x.done = !x.done;
+      fxPaintSubtasks();
+      renderMeta();
+      api.item(t.id, 'toggle', x.id).then((s) => s && ((S = s), render()));
+    });
+    li.append(c, el('span', 'fx-step__t', it.title));
+    if (mins[it.id]) li.append(el('span', 'fx-step__d', lenLabel(mins[it.id])));
+    ul.append(li);
+  }
+  const done = items.filter((x) => x.done).length;
+  const left = items.filter((x) => !x.done).reduce((a, x) => a + (mins[x.id] || 0), 0);
+  body.append(ul, el('div', 'fx-steps__sum', `${done}/${items.length}` + (left ? ` · ${lenLabel(left)} left` : '')));
+}
+
+// Insights: today's split, the day line, the break line.
+let fxBreakPhase = null;
+let fxBreakAt = 0;
+let fxBreakSrc = null;
+function fxPaintInsights() {
+  const body = fxBox('insights').querySelector('.fx-body');
+  const t = todayTotals();
+  body.replaceChildren();
+  const big = el('div', 'fx-big');
+  big.append(el('span', 'v', dur(t.focused)), el('span', 'k', 'focused'));
+  const stats = el('div', 'fx-stats');
+  for (const [k, v] of [['Idle', t.idle], ['Hold', t.hold]]) {
+    const s = el('div', 'su-stat');
+    s.append(el('span', 'v', dur(v)), el('span', 'k', k));
+    stats.append(s);
+  }
+  const bar = el('div', 'su-split');
+  const total = t.focused + t.hold + t.idle || 1;
+  for (const [cls, ms] of [['f', t.focused], ['h', t.hold], ['i', t.idle]]) {
+    const seg = el('span', cls);
+    seg.style.width = (ms / total) * 100 + '%';
+    bar.append(seg);
+  }
+  body.append(big, stats, bar);
+  // The day: Day structure hours and what's left of them, or since the first session.
+  const day = typeof dayOn === 'function' ? dayOn(new Date()) : null;
+  let line = '';
+  if (day && !day.off) {
+    const n = new Date();
+    const end = dateAt(S.todayDate, toMin(day.end)).getTime();
+    const range = `${hm(dateAt(S.todayDate, toMin(day.start)))} – ${hm(end)}`;
+    line = end > n.getTime() ? `${range} · ${hLen((end - n.getTime()) / 60e3)} left` : range;
+  } else if (t.first) line = 'Since ' + hm(t.first);
+  if (line) body.append(el('div', 'fx-line', line));
+  const br = fxBreakLine();
+  if (br) body.append(br);
+}
+
+// The break timer's line (and its one jolt when it's time, or the break is over).
+function fxBreakLine() {
+  const b = S.breakTimer;
+  if (b !== fxBreakSrc) (fxBreakSrc = b), (fxBreakAt = Date.now());
+  if (!b || b.phase === 'off') return null;
+  const since = Date.now() - fxBreakAt;
+  const row = el('div', 'fx-line fx-break');
+  const pill = (text, loud, fn) => {
+    const p = el('button', 'pill' + (loud ? ' is-loud' : ''), text);
+    p.addEventListener('click', fn);
+    return p;
+  };
+  if (b.phase === 'idle') return null;
+  if (b.phase === 'work') row.append(el('span', null, 'Break in ' + dur(Math.max(0, b.leftMs - since) + 59e3)));
+  else if (b.phase === 'due') {
+    row.classList.add('is-due');
+    row.append(pill('Take a break', true, async () => ((S = await api.breakAct('take')), render())));
+    const snooze = el('button', 'act', '+15m');
+    snooze.addEventListener('click', async () => ((S = await api.breakAct('snooze')), render()));
+    row.append(snooze);
+  } else if (b.phase === 'break') {
+    row.append(el('span', null, 'Break · ' + dur(Math.max(0, b.leftMs - since) + 59e3) + ' left'), pill('Back', false, () => backEl.click()));
+  } else if (b.phase === 'over') {
+    row.classList.add('is-due');
+    row.append(el('span', null, 'Break over'), pill('Back', true, () => backEl.click()));
+  }
+  return row;
+}
+
+// Live bits once a second: the break countdown.
+setInterval(() => {
+  if (!S || setupMode || view !== 'now' || !Flex.has(fxTree(), 'insights')) return;
+  const body = fxBoxes.insights && fxBoxes.insights.querySelector('.fx-body');
+  const old = body && body.querySelector('.fx-break');
+  const fresh = fxBreakLine();
+  if (old && fresh && old.textContent !== fresh.textContent) old.replaceWith(fresh);
+}, 1000);

@@ -62,7 +62,7 @@ function setView(name) {
   appEl.dataset.view = name;
   for (const id of ['now', 'log', 'today', 'view', 'setup', 'settings']) $('view-' + id).hidden = id !== name;
   document.querySelectorAll('.menu__item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.view === name)));
-  if (!setupMode) api.setView(name);
+  if (!setupMode) api.setView(name === 'now' && typeof fxMulti === 'function' && fxMulti() ? 'flex' : name);
   if (name === 'log') loadLog();
   render();
   if (typeof paintClearDone === 'function') paintClearDone();
@@ -71,11 +71,8 @@ function setView(name) {
 
 document.querySelectorAll('button[data-view]').forEach((b) =>
   b.addEventListener('click', () => {
-    // Plan from this menu opens right here; shortcuts, corners and auto-open
-    // follow Settings → Planner → Opens.
     if (b.dataset.view === 'settings' && S && !setupMode && S.settings.settingsMode === 'modal') return api.openSetup('settings');
     if (b.dataset.view === 'settings' && setupMode) return setView(view === 'settings' ? 'setup' : 'settings');
-    if (b.dataset.view === 'setup') planTab = 'week';
     setView(view === b.dataset.view && b.dataset.view !== 'now' ? 'now' : b.dataset.view);
   })
 );
@@ -98,6 +95,7 @@ api.onZone((zone) => {
   document.body.classList.toggle('near-controls', zone === 'controls');
   document.body.classList.toggle('near-gear', zone === 'gear');
   document.body.classList.toggle('near-corner', zone === 'corner');
+  document.body.classList.toggle('near-bottom', zone === 'bottom' || zone === 'corner' || zone === 'gear');
 });
 document.querySelectorAll('.controls__btn').forEach((btn) =>
   btn.addEventListener('click', () => api.windowAction(btn.dataset.action))

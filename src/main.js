@@ -5,6 +5,7 @@ const store = require('./store');
 const Tracker = require('./tracker');
 const google = require('./google');
 const planning = require('./plan');
+const Breaks = require('./breaks');
 const Backlog = require('./backlog');
 const Claude = require('./claude');
 const http = require('http');
@@ -15,6 +16,7 @@ const SYNC_MS = 60e3;
 const HEARTBEAT_MS = 30e3;
 const PANEL_MIN = { width: 440, height: 480 };
 const SETUP_MIN = { width: 980, height: 660 }; // the week planner needs room
+const FLEX_MIN = { width: 640, height: 480 }; // Flex with more than the time on
 
 let win = null;
 let state;
@@ -70,6 +72,7 @@ function snapshot() {
     shortcutTaken,
     itemMins: Object.fromEntries(Object.entries(state.taskMeta).filter(([k, m]) => k.startsWith('i:') && m.mins).map(([k, m]) => [k.slice(2), m.mins])),
     breaks: state.breaks,
+    breakTimer: breakNow(),
     categories: recentCategories(),
     holdNames: recentHolds(),
     held,
@@ -671,6 +674,8 @@ function createWindow() {
       ? 'gear'
       : b.height - ry < 72 && rx < 260
       ? 'corner'
+      : b.height - ry < 56
+      ? 'bottom'
       : null;
     if (z !== zone) {
       zone = z;
@@ -698,7 +703,7 @@ function setView(name) {
     restoreBounds = null;
     return;
   }
-  const min = name === 'setup' ? SETUP_MIN : PANEL_MIN;
+  const min = name === 'setup' ? SETUP_MIN : name === 'flex' ? FLEX_MIN : PANEL_MIN;
   const b = win.getBounds();
   if (b.width >= min.width && b.height >= min.height) return;
   if (!restoreBounds) restoreBounds = b; // remember the clock-sized window, once
@@ -836,7 +841,8 @@ function showPlanner() {
 
 function openSetupWindow(tab = 'week') {
   if ((light() || !feat('planner')) && tab !== 'settings') return;
-  const inline = tab === 'settings' ? state.settings.settingsMode !== 'modal' : state.settings.setupMode === 'inline';
+  // The Planner only opens as its own window; Settings can still open here.
+  const inline = tab === 'settings' && state.settings.settingsMode !== 'modal';
   if (inline) {
     bringToFront(win);
     win.webContents.send('planner:tab', tab);
@@ -1054,6 +1060,70 @@ function checkAutoPlan() {
   }
 }
 
+// ---------- Flex layout (renderer-owned; only checked here) ----------
+
+const FLEX_KINDS = ['time', 'map', 'tasks', 'subtasks', 'insights'];
+// { tree, on }: tree is a container { c } or a split { s: 'row' | 'col', k: [nodes], f: [fractions] }.
+function cleanFlex(f) {
+  f = f && typeof f === 'object' ? f : {};
+  const seen = new Set();
+  const node = (n, depth) => {
+    if (!n || typeof n !== 'object' || depth > 12) return null;
+    if (typeof n.c === 'string') {
+      if (!FLEX_KINDS.includes(n.c) || seen.has(n.c)) return null;
+      seen.add(n.c);
+      return { c: n.c };
+    }
+    if (n.s !== 'row' && n.s !== 'col' || !Array.isArray(n.k)) return null;
+    const k = [];
+    const fr = [];
+    n.k.forEach((x, i) => {
+      const y = node(x, depth + 1);
+      if (y) k.push(y), fr.push(Math.max(0.05, Number((n.f || [])[i]) || 1));
+    });
+    if (!k.length) return null;
+    if (k.length === 1) return k[0];
+    const sum = fr.reduce((a, b) => a + b, 0);
+    return { s: n.s, k, f: fr.map((x) => x / sum) };
+  };
+  let tree = node(f.tree, 0);
+  if (!seen.has('time')) tree = tree ? { s: 'col', k: [{ c: 'time' }, tree], f: [0.5, 0.5] } : { c: 'time' };
+  return { tree };
+}
+
+// ---------- breaks: after so long working, a break ----------
+
+function breakNow() {
+  const set = state.settings.breaks;
+  if (!set || !set.on || light()) return null;
+  state.breakTimer = Breaks.settle(state.breakTimer, set, Date.now());
+  return { ...state.breakTimer, ...Breaks.status({ settings: set, st: state.breakTimer, sessions: state.sessions, open: state.open, now: Date.now() }) };
+}
+// Take a break: the running task goes on Hold as "Break" (log, Back and the blur already handle a Hold).
+function takeBreak() {
+  state.breakTimer = Breaks.take(state.breakTimer, Date.now());
+  if (!isHold(state.current)) state.held = state.current;
+  tracker.setCurrent({ key: Breaks.BREAK_KEY, title: 'Break', googleId: null });
+  store.save(state);
+}
+ipcMain.handle('break:act', (_e, action) => {
+  if (action === 'take') takeBreak();
+  else if (action === 'snooze') state.breakTimer = Breaks.snooze(state.breakTimer, Date.now());
+  store.save(state);
+  push();
+  return snapshot();
+});
+// At zero: if the Insights container isn't on to show it, the reminder popup asks instead.
+function checkBreak() {
+  const b = breakNow();
+  if (!b || b.phase !== 'due' || reminder || check || tracker.away) return;
+  const flexOn = JSON.stringify((state.settings.flex && state.settings.flex.tree) || {}).includes('"insights"');
+  if (flexOn) return;
+  const id = `break:${state.breakTimer.day}:${state.breakTimer.anchor || ''}:${state.breakTimer.snoozeUntil || ''}`;
+  if (remindFired(id)) return;
+  setReminder({ id, kind: 'break', title: 'Take a break' });
+}
+
 // ---------- reminders: a planned block starts / the running task runs over ----------
 
 let reminder = null; // { id, kind: 'block' | 'over', taskId, title, goal, overMs }
@@ -1142,6 +1212,13 @@ async function answerReminder(action) {
   remindFired(r.id);
   state.remindFired.ids.push(r.id);
   store.save(state);
+  if (r.kind === 'break') {
+    if (action === 'start') takeBreak();
+    else if (action === 'extend') state.breakTimer = Breaks.snooze(state.breakTimer, Date.now());
+    store.save(state);
+    push();
+    return snapshot();
+  }
   if (action === 'plan') openSetupWindow('today');
   else if ((action === 'start' || action === 'doneStart') && client) {
     // Done & start: the task you were on is finished, then the planned one begins.
@@ -2306,6 +2383,7 @@ ipcMain.handle('hold:start', (_e, raw) => {
 });
 
 ipcMain.handle('hold:end', () => {
+  if (state.breakTimer && state.breakTimer.breakStart) state.breakTimer = Breaks.back(state.breakTimer, Date.now());
   const held = state.held;
   state.held = null;
   let back = null;
@@ -2574,10 +2652,11 @@ ipcMain.handle('settings:update', async (_e, patch) => {
     state.settings.shortcutKeys = k;
   }
   if ('appMode' in patch || 'shortcuts' in patch || 'shortcutMod' in patch || 'shortcutKeys' in patch || 'shortcutFKeys' in patch) applyShortcuts();
-  if ('setupMode' in patch) state.settings.setupMode = patch.setupMode === 'inline' ? 'inline' : 'modal';
   if ('dayStructure' in patch) state.settings.dayStructure = cleanStructure(patch.dayStructure);
   if ('logView' in patch) state.settings.logView = patch.logView === 'sessions' ? 'sessions' : 'summary';
   if ('mapGoals' in patch) state.settings.mapGoals = !!patch.mapGoals;
+  if ('flex' in patch) state.settings.flex = cleanFlex(patch.flex);
+  if ('breaks' in patch) state.settings.breaks = Breaks.clean({ ...(state.settings.breaks || {}), ...(patch.breaks || {}) });
   if ('reviewUrl' in patch) {
     const u = String(patch.reviewUrl || '').trim();
     state.settings.reviewUrl = /^https?:\/\/\S+$/i.test(u) ? u : '';
@@ -2689,6 +2768,7 @@ app.whenReady().then(() => {
     }
     sortDaily();
     checkDue();
+    checkBreak();
     checkReminders();
     checkAutoPlan();
     push();

@@ -282,6 +282,12 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Planner Week reaches 30 days back. Past days show what you finished: the stretches you really worked on each task, or a tick at the time it was done (from the local time log, so it works offline).
 - [x] **Planned** on a past day's header shows what you'd planned too: dashed outlines behind finished work, and full cards for plans you didn't get to. Remembered between opens. One Focus now keeps each day's plan (60 days).
 
+## v0.57 — Flex
+- [x] **Flex** replaces Now (menu: Flex · View · Log). With nothing added it is the same time screen. A hidden dock at the bottom adds **Map** (the Planner's Today card), **Tasks** (View's plain list), **Subtasks** (the running task's steps) and **Insights** (focused / idle / hold, the day line, the break line). Drag a container by its grip onto another's edge to move it; drag a gutter to resize (double-click evens it). The layout is saved.
+- [x] **Plan** left the menu: the Planner only opens as its own pop-up (shortcuts, corners, auto-open, or the Map container's name). Settings → Planner → Opens is gone.
+- [x] **Breaks** (Settings → Breaks): after 1–4h on tasks (default 2h), "Take a break" holds the task as Break for 10–30m (default 25m), then Back. Insights shows the countdown; without Insights a reminder popup asks.
+- [x] View: the settings menu in the bottom-left corner stays open when the pointer leaves the corner, and the All / Today / Tomorrow pill hides with the rest of the corner.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

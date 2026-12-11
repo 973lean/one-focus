@@ -50,9 +50,11 @@ $('s-autoplan-every').append(
     return b;
   })
 );
-document.querySelectorAll('#s-setup-mode .tab').forEach((t) =>
-  t.addEventListener('click', async () => (S = await api.updateSettings({ setupMode: t.dataset.v })) && render())
-);
+// Breaks: on/off, how long to work, how long a break is.
+const breakSet = (patch) => api.updateSettings({ breaks: patch }).then((s) => ((S = s), render()));
+$('s-breaks-on').addEventListener('change', () => breakSet({ on: $('s-breaks-on').checked }));
+document.querySelectorAll('#s-breaks-work .tab').forEach((t) => t.addEventListener('click', () => breakSet({ workMins: +t.dataset.min })));
+document.querySelectorAll('#s-breaks-len .tab').forEach((t) => t.addEventListener('click', () => breakSet({ breakMins: +t.dataset.min })));
 document.querySelectorAll('#s-goal-display .tab').forEach((t) =>
   t.addEventListener('click', async () => (S = await api.updateSettings({ goalDisplay: t.dataset.v })) && render())
 );
@@ -108,6 +110,7 @@ const FEATURE_LIST = [
   ['=askCategory', 'Category after Done', 'Pick what kind of work it was.'],
   ['=askRating', 'Rating after Done', 'Focus and vibe, 1–5.'],
   ['hopOff', 'Hop off', 'A clean exit when the day’s tasks are done.'],
+  ['~breaks', 'Breaks', 'A break after so long working.'],
 ];
 function renderFeatures() {
   const box = $('s-features');
@@ -115,15 +118,16 @@ function renderFeatures() {
   box.replaceChildren();
   for (const [k, name, desc] of FEATURE_LIST) {
     const own = k.startsWith('=');
+    const brk = k === '~breaks'; // its own setting (Settings → Breaks)
     const key = own ? k.slice(1) : k;
     const row = el('label', 'st-row');
     const l = el('div', 'st-l');
     l.append(el('span', 'st-name', name), el('span', 'st-desc', desc));
     const input = el('input');
     input.type = 'checkbox';
-    input.checked = own ? !!S.settings[key] : feat(key);
+    input.checked = brk ? !!(S.settings.breaks && S.settings.breaks.on) : own ? !!S.settings[key] : feat(key);
     input.addEventListener('change', async () => {
-      S = await api.updateSettings(own ? { [key]: input.checked } : { features: { [key]: input.checked } });
+      S = await api.updateSettings(brk ? { breaks: { on: input.checked } } : own ? { [key]: input.checked } : { features: { [key]: input.checked } });
       render();
     });
     row.append(l, input);
@@ -163,7 +167,6 @@ function renderMinis() {
     ['s-corner-today', 'corner', s.cornerToday || 'off'],
     ['s-corner-week', 'corner', s.cornerWeek || 'off'],
     ['s-settings-mode', 'where', s.settingsMode === 'modal' ? 'modal' : 'inline'],
-    ['s-setup-mode', 'where', s.setupMode === 'inline' ? 'inline' : 'modal'],
     ['s-goal-display', 'goal', s.goalDisplay || 'ring'],
   ];
   for (const [id, kind, v] of minis) {
@@ -188,7 +191,13 @@ function renderSettings() {
   for (const [id, key] of Object.entries(toggles)) $(id).checked = !!s[key];
   document.querySelectorAll('#s-jolt .tab').forEach((t) => t.setAttribute('aria-selected', String(+t.dataset.min === (s.joltMinutes || 0))));
   document.querySelectorAll('#s-goal-display .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.goalDisplay || 'ring'))));
-  document.querySelectorAll('#s-setup-mode .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.setupMode || 'modal'))));
+  {
+    const b = s.breaks || {};
+    $('s-breaks-on').checked = !!b.on;
+    document.querySelectorAll('#s-breaks-work .tab').forEach((t) => t.setAttribute('aria-selected', String(+t.dataset.min === (b.workMins || 120))));
+    document.querySelectorAll('#s-breaks-len .tab').forEach((t) => t.setAttribute('aria-selected', String(+t.dataset.min === (b.breakMins || 25))));
+    for (const id of ['s-breaks-work', 's-breaks-len']) $(id).closest('.st-row').classList.toggle('is-off', !b.on);
+  }
   document.querySelectorAll('#s-app-mode .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.appMode || 'full'))));
   document.querySelectorAll('#s-settings-mode .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.settingsMode || 'inline'))));
   document.querySelectorAll('#s-popup .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.popupStyle || 'corner'))));

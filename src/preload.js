@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   notesClaude: () => ipcRenderer.invoke('notes:claude'),
   backlogTidy: () => ipcRenderer.invoke('backlog:tidy'),
   setBreak: (id, plan) => ipcRenderer.invoke('break:set', id, plan),
+  breakAct: (action) => ipcRenderer.invoke('break:act', action),
   openSetup: (tab) => ipcRenderer.invoke('setup:open', tab),
   onPlannerTab: (cb) => ipcRenderer.on('planner:tab', (_e, tab) => cb(tab)),
   nowAction: (a) => ipcRenderer.send('now:action', a),

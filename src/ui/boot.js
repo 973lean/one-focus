@@ -7,6 +7,7 @@ function render() {
   paintNowColor(); // the Now highlight colour, everywhere (not only once Settings has drawn)
   if (view === 'setup') renderSetup();
   renderNow();
+  renderFlex();
   if (view === 'today') renderToday();
   if (view === 'view') renderViewTab();
   if (view === 'settings') renderSettings();

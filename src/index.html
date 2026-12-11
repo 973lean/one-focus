@@ -11,10 +11,9 @@
   <div class="app" id="app" data-view="now">
     <header class="bar">
       <nav class="menu" aria-label="Menu">
-        <button class="menu__item" data-view="now">Now</button>
+        <button class="menu__item" data-view="now">Flex</button>
         <button class="menu__item" data-view="view">View</button>
         <button class="menu__item" data-view="log">Log</button>
-        <button class="menu__item" data-view="setup">Plan</button>
       </nav>
       <div class="controls" aria-label="Window controls">
         <button class="controls__btn" data-action="minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></button>
@@ -23,7 +22,10 @@
       </div>
     </header>
 
-    <main class="stage" id="view-now">
+    <main class="flex" id="view-now">
+      <div class="fx-root" id="fx-root"></div>
+      <section class="fx-box" data-c="time" id="fx-time">
+      <div class="stage" id="stage">
       <div id="date" class="date"></div>
       <time id="clock" class="clock">--:--</time>
       <div class="task">
@@ -68,6 +70,8 @@
           </div>
         </div>
       </div>
+      </div>
+      </section>
     </main>
 
     <section class="panel panel--setup" id="view-setup" hidden>
@@ -264,10 +268,6 @@
 
         <section class="st-card full-only">
           <h2 class="st-h">Planner &amp; shortcuts</h2>
-          <div class="st-row">
-            <div class="st-l"><span class="st-name" title="For shortcuts, corners and auto-open. Plan in the menu opens here.">Opens</span></div>
-            <div class="tabs st-seg" id="s-setup-mode"><button class="tab" data-v="modal">Main monitor</button><button class="tab" data-v="inline">Here</button></div>
-          </div>
           <label class="st-row"><div class="st-l"><span class="st-name">Close when I click outside it</span></div><input type="checkbox" id="s-blur-close" /></label>
           <div class="st-row st-row--wrap">
             <div class="st-l"><span class="st-name">Today corner</span><span class="st-desc">Bump the pointer into this corner of the main monitor 3 times.</span></div>
@@ -322,6 +322,19 @@
           <label class="field"><span>Review link for Hop off</span><input id="s-review" type="text" placeholder="https://…" spellcheck="false" /></label>
         </section>
 
+        <section class="st-card full-only">
+          <h2 class="st-h">Breaks</h2>
+          <label class="st-row"><div class="st-l"><span class="st-name" title="Counts time on tasks and holds; pauses while you’re away.">Breaks</span></div><input type="checkbox" id="s-breaks-on" /></label>
+          <div class="st-row">
+            <div class="st-l"><span class="st-name">Work for</span></div>
+            <div class="tabs st-seg" id="s-breaks-work"><button class="tab" data-min="60">1h</button><button class="tab" data-min="90">1h 30m</button><button class="tab" data-min="120">2h</button><button class="tab" data-min="180">3h</button><button class="tab" data-min="240">4h</button></div>
+          </div>
+          <div class="st-row">
+            <div class="st-l"><span class="st-name">Break length</span></div>
+            <div class="tabs st-seg" id="s-breaks-len"><button class="tab" data-min="10">10m</button><button class="tab" data-min="15">15m</button><button class="tab" data-min="20">20m</button><button class="tab" data-min="25">25m</button><button class="tab" data-min="30">30m</button></div>
+          </div>
+        </section>
+
         <section class="st-card">
           <h2 class="st-h">Features</h2>
           <p class="st-sub">Everything One Focus can do. Switch off what you don’t use.</p>
@@ -360,6 +373,8 @@
 
       </div>
     </section>
+    <!-- Flex: the containers you can add, shown when the pointer is near the bottom. -->
+    <nav class="fx-dock" id="fx-dock" aria-label="Containers" hidden></nav>
     <button class="gear clear-done" id="clear-done" aria-label="Organise" title="Organise: clear finished tasks (they stay completed in Google Tasks) and sort the rest by time" hidden><svg viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h7M3 11.5h4"/></svg></button>
     <!-- View: Backlog mode switches, shown when the pointer is near the bottom-left corner. -->
     <div class="bl-corner" id="bl-corner" hidden>
@@ -375,12 +390,15 @@
   </div>
   <!-- app:end -->
   <script src="plan.js"></script>
+  <script src="breaks.js"></script>
+  <script src="flex.js"></script>
   <script src="ui/core.js"></script>
   <script src="ui/now.js"></script>
   <script src="ui/log.js"></script>
   <script src="ui/today.js"></script>
   <script src="ui/planner.js"></script>
   <script src="ui/backlog.js"></script>
+  <script src="ui/flex.js"></script>
   <script src="ui/settings.js"></script>
   <script src="ui/reminders.js"></script>
   <script src="ui/quick.js"></script>

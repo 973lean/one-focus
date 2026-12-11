@@ -73,7 +73,7 @@ Window padding is `--space-5`. Major groups (clock → task) are separated by `-
 ## Window chrome
 
 - No OS title bar. The window is frameless and the top 36px strip drags it.
-- Top left: the menu (Now · Log · Today), 12px text. Top right: minimize, maximize, close as thin 10px line glyphs. Bottom right: a 15px line gear for Settings.
+- Top left: the menu (Flex · View · Log), 12px text. Top right: minimize, maximize, close as thin 10px line glyphs. Bottom right: a 15px line gear for Settings.
 - All are hidden at rest. Each fades in over 400ms only when the pointer comes near it: the top 64px of the window (left half for the menu, right half for the controls), or the bottom-right corner (72 × 96px) for the gear. The gear stays visible while Settings is open. Inside a panel the menu stays visible so you can always get back.
 - On the Now screen, hairline buttons appear on hover in a row under the task. Hold and Done are 30px circles with 12px line icons: pause on the left (Hold), tick on the right (Done). Start (when a task is queued) and Back to stay as text pills. There is no Stop: a task ends with Done, a Hold, or by starting another. They never shift the layout.
 
@@ -201,6 +201,19 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Corner (on proximity): Backlog · a sliders icon (light settings) · Tidy. The light settings panel opens above the corner (#161617 card, hairline ring): Mode (Manual/Auto), Cards (Titles/Details), Claude (Off/On, Add to Desktop, Copy for Code), Groups (name, − n +, what a free slot starts, ×, New group) and "All settings" for folders, words and messages. Escape or a click outside closes it.
 - v0.42: day tabs at the top of the list (All · Today · Tomorrow · Later, 12px tertiary, the picked one primary with a hairline underline) show on hover and stay while one is picked; on Today a quiet "→ Tomorrow" at the right. A queued task's work day takes the time's place ("today" secondary, "tomorrow", "Fri"). Work days never lie in the past: they roll to today. Right-click a row = the ⋯ menu at the pointer. "New group" is a slim hover line at the very end.
 - **No helper text** anywhere: no explanations, empty-state sentences or hint lines. Labels and data only; tooltips at most.
+
+## Flex (v0.57)
+
+- Flex is the Now screen. With only **Time** on it is pixel-identical to Now; the window keeps its size.
+- Containers sit in a split tree (rows and columns) with 8px gutters; the tree is inset 36px from the top (the menu bar) and 8px elsewhere. Every container except Time has a 2.5% fill and 12px radius; Time has none.
+- Header strip: 24px, hidden at rest, fades in on hover over the top of the box: a 6-dot grip, an 11px uppercase tertiary name, × on the right (not on Time). Map's name opens the Planner pop-up.
+- Move: drag the grip; the nearest edge of the box under the pointer (diagonal quadrants) shows a 2px secondary line on that edge plus a 4% fill on that half. Drop = 50/50 of the target. Esc or a drop outside cancels.
+- Resize: the gutter shows a hairline on hover; minimum 160 × 120 per box, 240 × 180 for Time. Double-click a gutter to even it out.
+- Motion: add/remove fade over 240ms, the others glide to their new boxes (FLIP, transform only, 240ms, cubic-bezier(0.2,0,0,1)); resizing follows the pointer.
+- Dock: centred at the bottom on proximity (400ms fade), a solid --bg pill with a hairline ring: Map · Tasks · Subtasks · Insights in 12px; on = primary ink, off = tertiary. Hidden on View, Log, Settings and in Light mode.
+- Insights: a big focused number (clamp 22–34px), Idle and Hold small, the 6px split bar, the day line (12px tertiary), then the break line: "Break in 1h 12m" tertiary; at zero a loud "Take a break" pill and a quiet +15m; during a break "Break · 18m left"; after it "Break over" in primary ink with Back.
+- Subtasks: 15px tick circles, 14px titles, the step's time on the right in tertiary, then "2/5 · 35m left". No running task or no steps: the box stays and is empty.
+- Narrow Tasks box (under 340px): the time pill, the minutes and the priority number step aside so titles get the room.
 
 ## Adding something new
 

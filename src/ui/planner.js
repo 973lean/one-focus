@@ -583,6 +583,12 @@ function timeEditor(t) {
 }
 
 function renderSetup() {
+  // One Focus's own window never shows the Planner (it's a pop-up); the Map
+  // container uses its Today card, and a click for details opens the pop-up.
+  if (!setupMode && view !== 'setup') {
+    if (suSheet) (suSheet = null), feat('planner') && api.openSetup('today');
+    return !suDrag && !suDraft && render();
+  }
   if (!S || suDrag || suDraft || rowDrag) return;
   const behindNow = behindToday();
   renderNowStrip();
@@ -1045,9 +1051,8 @@ function dayCard(i, now, h0, h1, { wide }) {
   return card;
 }
 
-// Today tab: how the day's time has gone so far, and what's left.
-function todaySummary() {
-  const box = el('aside', 'su-summary');
+// Today's time so far: focused / idle / hold, the sessions, and the first start.
+function todayTotals() {
   const sod = new Date();
   sod.setHours(0, 0, 0, 0);
   const sessions = logData
@@ -1056,9 +1061,20 @@ function todaySummary() {
         .map((s) => ({ ...s, ms: Date.parse(s.end) - Math.max(Date.parse(s.start), sod.getTime()) }))
     : [];
   const sum = (f) => sessions.filter(f).reduce((n, s) => n + s.ms, 0);
-  const focused = sum((s) => s.key !== 'idle' && !s.key.startsWith('hold:'));
-  const idle = sum((s) => s.key === 'idle');
-  const hold = sum((s) => s.key.startsWith('hold:'));
+  const work = sessions.filter((s) => s.key !== 'idle');
+  return {
+    sessions,
+    focused: sum((s) => s.key !== 'idle' && !s.key.startsWith('hold:')),
+    idle: sum((s) => s.key === 'idle'),
+    hold: sum((s) => s.key.startsWith('hold:')),
+    first: work.length ? Math.min(...work.map((s) => Math.max(Date.parse(s.start), sod.getTime()))) : null,
+  };
+}
+
+// Today tab: how the day's time has gone so far, and what's left.
+function todaySummary() {
+  const box = el('aside', 'su-summary');
+  const { sessions, focused, idle, hold } = todayTotals();
   const planned = [...S.today.open, ...S.today.done].filter((t) => {
     const p = planOf('g:' + t.id);
     return p && ld(new Date(p.start)) === S.todayDate;
@@ -1261,7 +1277,7 @@ function tasksList(opts = {}) {
   // Tasks with a time sort by that time, so only the rest can be moved.
   const only = opts.only || null; // one list (View's tab)
   // View's day filter (corner pill): open tasks by day; done ones hide on Tomorrow.
-  const tab = opts.inMain ? dayTab() : 'all';
+  const tab = opts.inMain && !opts.flex ? dayTab() : 'all'; // Flex's Tasks: always the whole list
   const inTab = (t) => tab === 'all' || (tab === 'today' ? taskDay(t) === S.todayDate : taskDay(t) === tomorrowKey());
   const inOnly = (t) => !only || (t.list || S.mainListId) === only;
   // Every task keeps its place in the list, timed or not; a time only adds
