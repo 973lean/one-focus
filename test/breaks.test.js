@@ -29,9 +29,10 @@ test('counts work from the first session; idle (away) time pauses it', () => {
   assert.equal(r.leftMs, 30 * 60e3); // 2h − (1h + 30m)
 });
 
-test('holds count as work; due at zero', () => {
-  const sessions = [s('g:a', T(9), T(10)), s('hold:Call', T(10), T(11))];
-  const r = B.status({ settings: on, st: null, sessions, open: null, now: T(11, 5) });
+test('holds do not count; due at zero', () => {
+  let r = B.status({ settings: on, st: null, sessions: [s('g:a', T(9), T(10)), s('hold:Lunch', T(10), T(11))], open: null, now: T(11, 5) });
+  assert.equal(r.leftMs, 60 * 60e3);
+  r = B.status({ settings: on, st: null, sessions: [s('g:a', T(9), T(11, 1))], open: null, now: T(11, 5) });
   assert.equal(r.phase, 'due');
 });
 

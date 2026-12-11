@@ -4,7 +4,7 @@
 // the Planner's and View's renderers; Subtasks and the break line are new.
 
 const FX_LABEL = { time: 'Time', map: 'Map', tasks: 'Tasks', subtasks: 'Subtasks', insights: 'Insights' };
-const FX_MIN = { time: [240, 180], other: [160, 120] };
+const FX_MIN = { time: [240, 180], other: [160, 100] }; // matches the CSS minimums
 const fxHost = $('view-now');
 const fxRoot = $('fx-root');
 const fxBoxes = { time: $('fx-time') };
@@ -104,11 +104,14 @@ function fxGutter(n, path, i) {
     const rb = b.getBoundingClientRect();
     const row = n.s === 'row';
     const total = row ? ra.width + rb.width : ra.height + rb.height;
-    const minOf = (box, axis) => {
-      const kinds = box.classList.contains('fx-box') ? [box.dataset.c] : [...box.querySelectorAll('.fx-box')].map((x) => x.dataset.c);
-      const one = (k) => (k === 'time' ? FX_MIN.time : FX_MIN.other)[axis];
-      // A nested split needs room for its biggest minimum along this axis (rough, but safe).
-      return Math.max(...kinds.map(one));
+    // A box's minimum; a split along this axis needs its children's sum
+    // (plus gutters), across it the biggest one.
+    const minOf = (node, axis) => {
+      if (node.classList.contains('fx-box')) return (node.dataset.c === 'time' ? FX_MIN.time : FX_MIN.other)[axis];
+      const kids = [...node.children].filter((x) => !x.classList.contains('fx-gut'));
+      const mins = kids.map((k) => minOf(k, axis));
+      const along = node.classList.contains(axis === 0 ? 'fx-row' : 'fx-col');
+      return along ? mins.reduce((x, y) => x + y, 0) + 8 * (kids.length - 1) : Math.max(...mins);
     };
     const ax = row ? 0 : 1;
     const lo = minOf(a, ax);
@@ -183,16 +186,18 @@ function fxWindow() {
 }
 
 // Add (at its default spot) or remove a container.
+// Edits go to the saved tree, so Map survives the Planner being switched off.
 function fxToggle(c) {
   const tree = fxTree();
+  const saved = (S.settings.flex && S.settings.flex.tree) || { c: 'time' };
   if (Flex.has(tree, c)) {
     const b = fxBoxes[c];
-    const go = () => fxSave(Flex.remove(tree, c), true);
-    if (b && b.isConnected && !matchMedia('(prefers-reduced-motion: reduce)').matches) b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: FX_EASE, fill: 'forwards' }).onfinish = () => (b.getAnimations().forEach((x) => x.cancel()), go());
+    const go = () => fxSave(Flex.remove(saved, c), true);
+    if (b && b.isConnected && !matchMedia('(prefers-reduced-motion: reduce)').matches) b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: FX_EASE, fill: 'forwards' }).onfinish = () => (b.getAnimations().forEach((x) => x.cancel()), go());
     else go();
   } else {
     if (c === 'map') fxMapScrolled = false;
-    fxSave(Flex.add(tree, c), true, c);
+    fxSave(Flex.add(saved, c), true, c);
   }
 }
 

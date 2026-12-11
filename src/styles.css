@@ -1597,7 +1597,7 @@ li.is-late:not(.is-running) .t { color: color-mix(in srgb, #F2994A 70%, var(--fg
 .fx-split { display: flex; min-width: 0; min-height: 0; }
 .fx-row { flex-direction: row; }
 .fx-col { flex-direction: column; }
-.fx-box { position: relative; flex: 1 1 0px; min-width: 160px; min-height: 120px; display: flex; flex-direction: column; overflow: hidden; container-type: size; }
+.fx-box { position: relative; flex: 1 1 0px; min-width: 160px; min-height: 100px; display: flex; flex-direction: column; overflow: hidden; container-type: size; }
 .fx-box[data-c="time"] { min-width: 240px; min-height: 180px; }
 .flex:not(.is-multi) .fx-box { min-width: 0; min-height: 0; }
 .fx-box > .stage { flex: 1; min-height: 0; height: auto; }
@@ -1641,7 +1641,7 @@ button.fx-label:hover { color: var(--fg); }
 
 /* The dock: text toggles at the bottom, shown when the pointer comes near; left of the gear. */
 .fx-dock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 6px; border-radius: 14px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--hairline); opacity: 0; pointer-events: none; transition: opacity 400ms var(--ease); max-width: calc(100% - 120px); -webkit-app-region: no-drag; }
-.near-bottom .fx-dock, .fx-dock:focus-within { opacity: 1; pointer-events: auto; }
+.near-bottom .fx-dock, .fx-dock:has(:focus-visible) { opacity: 1; pointer-events: auto; }
 .fx-dock__t { padding: 4px 8px; font-size: 12px; color: var(--fg-tertiary); white-space: nowrap; transition: color var(--dur) var(--ease); }
 .fx-dock__t:hover { color: var(--fg-secondary); }
 .fx-dock__t[aria-pressed="true"] { color: var(--fg); }

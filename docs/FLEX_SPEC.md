@@ -90,8 +90,9 @@ These went with the proposed answer; each is a small change if you want the othe
 1. **Opening Plan by click:** the Map container's name in its header opens the Planner pop-up. Shortcuts, corners and auto-open still work.
 2. **Map** is fully interactive, like the Planner's Today tab (drag, resize, click to create). Clicking a block for details opens the Planner pop-up.
 3. **Window growth:** with more than Time on, the window grows to at least 640 × 480; back to Time only returns it to its size.
-4. **Break countdown:** counts time on tasks and holds (the tracker's non-idle sessions), so it pauses while you're idle, away or locked. The Break hold itself never counts.
-5. **Layout memory:** one saved layout, `settings.flex.tree` (no separate `on` list: a container is on when it's in the tree).
+4. **Break countdown:** counts time on tasks only, so it pauses while you're idle, away, locked or on a hold (a hold keeps running through lunch or a call away from the desk).
+5. **Minimum size:** 160 × 100 per container (120 in the draft), so the full default layout fits the 640 × 480 window.
+6. **Layout memory:** one saved layout, `settings.flex.tree` (no separate `on` list: a container is on when it's in the tree).
 
 Version: 0.56 was already out, so this shipped as **0.57**.
 
@@ -101,4 +102,5 @@ Version: 0.56 was already out, so this shipped as **0.57**.
 2. **Map:** fully interactive like the Planner Today tab (drag, resize, click to create), as proposed, or view-only?
 3. **Window growth:** should adding containers grow the window to 640 × 480, or stay at whatever size you've set?
 4. **Break countdown:** count only time at the computer (proposed), or plain clock time since the last break?
-5. **Layout memory:** a single saved layout (proposed), or separate presets later?
+5. **Minimum size:** 160 × 100 per container (120 in the draft), so the full default layout fits the 640 × 480 window.
+6. **Layout memory:** a single saved layout (proposed), or separate presets later?

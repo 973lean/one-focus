@@ -208,7 +208,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Containers sit in a split tree (rows and columns) with 8px gutters; the tree is inset 36px from the top (the menu bar) and 8px elsewhere. Every container except Time has a 2.5% fill and 12px radius; Time has none.
 - Header strip: 24px, hidden at rest, fades in on hover over the top of the box: a 6-dot grip, an 11px uppercase tertiary name, × on the right (not on Time). Map's name opens the Planner pop-up.
 - Move: drag the grip; the nearest edge of the box under the pointer (diagonal quadrants) shows a 2px secondary line on that edge plus a 4% fill on that half. Drop = 50/50 of the target. Esc or a drop outside cancels.
-- Resize: the gutter shows a hairline on hover; minimum 160 × 120 per box, 240 × 180 for Time. Double-click a gutter to even it out.
+- Resize: the gutter shows a hairline on hover; minimum 160 × 100 per box, 240 × 180 for Time. Double-click a gutter to even it out.
 - Motion: add/remove fade over 240ms, the others glide to their new boxes (FLIP, transform only, 240ms, cubic-bezier(0.2,0,0,1)); resizing follows the pointer.
 - Dock: centred at the bottom on proximity (400ms fade), a solid --bg pill with a hairline ring: Map · Tasks · Subtasks · Insights in 12px; on = primary ink, off = tertiary. Hidden on View, Log, Settings and in Light mode.
 - Insights: a big focused number (clamp 22–34px), Idle and Hold small, the 6px split bar, the day line (12px tertiary), then the break line: "Break in 1h 12m" tertiary; at zero a loud "Take a break" pill and a quiet +15m; during a break "Break · 18m left"; after it "Break over" in primary ink with Back.

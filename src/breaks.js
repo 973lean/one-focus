@@ -1,7 +1,7 @@
 // Break timer: after so long working, a break. Pure logic, no Electron.
 //
-// Work time is time on a task or a hold (the tracker's non-idle sessions),
-// so it pauses while you're away or locked. It counts from the first session
+// Work time is time on a task (not idle, not a hold: a hold keeps running
+// through lunch or a call away from the desk), so it pauses while you're away. It counts from the first session
 // of the day, or from the end of the last break. At zero nothing starts by
 // itself: "Take a break" holds the running task as "Break" and the break
 // counts down. Back (or 5 minutes after the break ends) restarts the work
@@ -40,7 +40,7 @@
   function workedBetween(sessions, open, a, b) {
     let ms = 0;
     for (const s of [...(sessions || []), ...(open ? [{ ...open, end: new Date(b).toISOString() }] : [])]) {
-      if (!s || s.key === 'idle' || s.key === BREAK_KEY) continue;
+      if (!s || !s.key || !s.key.startsWith('g:') && !s.key.startsWith('m:')) continue; // tasks only
       const x = Math.max(Date.parse(s.start), a);
       const y = Math.min(Date.parse(s.end), b);
       if (y > x) ms += y - x;
@@ -53,7 +53,7 @@
     const t0 = sod(now);
     let first = null;
     for (const s of [...(sessions || []), ...(open ? [{ ...open, end: new Date(now).toISOString() }] : [])]) {
-      if (!s || s.key === 'idle' || s.key === BREAK_KEY || Date.parse(s.end) <= t0) continue;
+      if (!s || !s.key || !s.key.startsWith('g:') && !s.key.startsWith('m:') || Date.parse(s.end) <= t0) continue;
       const a = Math.max(Date.parse(s.start), t0);
       if (first === null || a < first) first = a;
     }

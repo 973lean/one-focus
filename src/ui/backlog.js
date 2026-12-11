@@ -784,7 +784,8 @@ function closeMini() {
   if (c) c.classList.remove('is-open');
 }
 const miniAway = (e) => mini && !mini.contains(e.target) && !e.target.closest('#bl-opts') && closeMini();
-const miniKey = (e) => e.key === 'Escape' && (e.stopPropagation(), closeMini());
+// Escape also lets go of the button's focus, so the corner hides again with the pointer away.
+const miniKey = (e) => e.key === 'Escape' && (e.stopPropagation(), closeMini(), document.activeElement && document.activeElement.blur());
 $('bl-opts').addEventListener('click', () => {
   if (mini) return closeMini();
   mini = el('div', 'bl-mini');
