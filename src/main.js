@@ -698,6 +698,9 @@ function createWindow() {
 // window while one is open, staying on the same screen, and restore after.
 function setView(name) {
   if (!win) return;
+  // Flex with containers beside the time can't shrink past where they still fit.
+  if (name === 'flex') win.setMinimumSize(480, 360);
+  else win.setMinimumSize(280, 220);
   if (name === 'now') {
     if (restoreBounds) win.setBounds(restoreBounds, true);
     restoreBounds = null;

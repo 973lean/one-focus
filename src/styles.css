@@ -1680,3 +1680,28 @@ button.fx-label:hover { color: var(--fg); }
 @container (max-width: 340px) {
   #fx-tasks .time-pill, #fx-tasks .su-tasks__list li > .d, #fx-tasks .su-tasks__n { display: none; }
 }
+/* Beside other boxes the time scales with the box's height too, so the task and
+   its buttons always fit; a clear 28px on top for the header strip. */
+.flex.is-multi #fx-time > .stage {
+  --size-time: clamp(32px, min(20cqw, 28cqh), 140px);
+  --size-date: clamp(12px, min(4cqw, 6cqh), 18px);
+  --size-task: clamp(14px, min(4.4cqw, 7cqh), 24px);
+  --size-since: clamp(12px, min(3.4cqw, 5.4cqh), 19px);
+  padding: 28px var(--space-3) 52px;
+}
+.flex.is-multi #fx-time .date { margin-bottom: min(var(--space-3), 3cqh); }
+.flex.is-multi #fx-time .task { margin-top: min(var(--space-5), 7cqh); max-width: 100%; }
+.flex.is-multi #fx-time .task__text { -webkit-line-clamp: 1; line-clamp: 1; }
+.flex.is-multi #fx-time .task__meta { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flex.is-multi #fx-time .fx-head { background: transparent; }
+/* Every box's first line starts at the same height. */
+#fx-map .fx-body, #fx-tasks .fx-body, #fx-subtasks .fx-body, #fx-insights .fx-body { padding-top: 26px; }
+#fx-subtasks .fx-body > *, #fx-insights .fx-body > * { flex: none; }
+#fx-subtasks .fx-body { padding-bottom: 16px; }
+/* The break's buttons are always there (not only on hover), at the line's size. */
+.fx-break .pill { opacity: 1; pointer-events: auto; font-size: 12px; padding: 2px 10px; }
+/* A small window: the dock moves left and tightens so it never spills or meets the gear. */
+@media (max-width: 440px) {
+  .fx-dock { left: 10px; transform: none; max-width: calc(100% - 56px); }
+  .fx-dock__t { padding: 4px 5px; font-size: 11px; }
+}
