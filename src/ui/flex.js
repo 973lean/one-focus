@@ -351,7 +351,7 @@ function fxNeedLog() {
 // Map: the Planner's Today card, scrolled to now the first time.
 function fxPaintMap(force) {
   const body = fxBox('map').querySelector('.fx-body');
-  if (!force && (suDrag || suDraft || (body.contains(document.activeElement) && document.activeElement.matches('input')))) return;
+  if (!force && (suDrag || suDraft || (typeof blMenu !== 'undefined' && blMenu && body.contains(blMenu)) || (body.contains(document.activeElement) && document.activeElement.matches('input')))) return;
   const [h0, h1] = suHours();
   const keep = body.scrollTop;
   body.replaceChildren(dayCard(0, new Date(), h0, h1, { wide: true }));

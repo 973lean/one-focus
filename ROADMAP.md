@@ -289,6 +289,7 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] **Subtask as the task** (Settings → Features, on by default): the running task shows its first unfinished subtask; the task's name leads the line under it.
 - [x] Subtasks container: a small switch under the list wraps long titles or keeps one line each (remembered).
 - [x] Each container has a small pill in its bottom-right corner (on hover) that cycles its colour: default, black, grey, light grey, white. Remembered per container.
+- [x] Right-click a card on the Map (and in the Planner): Start now, Done, Move to now, Take off calendar, Duplicate, Details, Delete.
 - [x] View: the settings menu in the bottom-left corner stays open when the pointer leaves the corner, and the All / Today / Tomorrow pill hides with the rest of the corner.
 
 ## Parked

@@ -671,6 +671,36 @@ function undoOn(blk, t) {
   blk.addEventListener('click', open);
   blk.addEventListener('contextmenu', open);
 }
+// Right-click a card on a day: the details panel's actions as a lean list
+// (Flex's Map has no details panel; the Planner gets it too).
+function blockMenu(blk, t, e) {
+  e.preventDefault();
+  e.stopPropagation();
+  const p = planOf('g:' + t.id);
+  const m = metaOf('g:' + t.id);
+  const mins = (p && p.mins) || m.mins || 30;
+  const nowIso = () => { const n = new Date(); n.setSeconds(0, 0); return n.toISOString(); };
+  const running = S.current && S.current.googleId === t.id;
+  const items = [];
+  if (!running) items.push(['Start now', async () => { if (p || m.mins) S = await api.plan(t.id, { start: nowIso(), mins }); await startWithClaim(t.id); render(); }]);
+  items.push(['Done', () => api.task('complete', t.id)]);
+  if (!running) items.push(['Move to now', async () => ((S = await api.plan(t.id, { start: nowIso(), mins })), render())]);
+  if (p) items.push(['Take off calendar', async () => ((S = await api.plan(t.id, null)), render())]);
+  items.push(['Duplicate', () => openDuplicate(t)]);
+  if (!setupMode && view !== 'setup') { if (feat('planner')) items.push(['Details', () => api.openSetup('today')]); }
+  else items.push(['Details', () => ((suSheet = { type: 'task', id: t.id }), renderSetup())]);
+  items.push(['Delete', async () => { if (suSheet && suSheet.id === t.id) suSheet = null; await deleteTask(t); }]);
+  openBlMenu(blk, items, { x: e.clientX, y: e.clientY });
+  // Kept inside the scrolling box: moved up just enough that nothing is cut off.
+  const box = blk.closest('.fx-scroll, .su-days');
+  if (blMenu && box) {
+    const mr = blMenu.getBoundingClientRect();
+    const br = box.getBoundingClientRect();
+    const up = Math.min(mr.bottom - (br.bottom - 6), mr.top - (br.top + 6));
+    if (up > 0) blMenu.style.top = parseFloat(blMenu.style.top) - up + 'px';
+  }
+}
+
 // A task finished recently enough to still be in the lists (so it can be reopened).
 const doneTask = (key) => [...(S.today.recent || []), ...(S.today.done || [])].find((x) => 'g:' + x.id === key) || null;
 
@@ -909,6 +939,7 @@ function dayCard(i, now, h0, h1, { wide }) {
       }
       if (t.done) undoOn(blk, t);
       if (!t.done) {
+        blk.addEventListener('contextmenu', (e) => blockMenu(blk, t, e));
         blk.append(el('span', 'h'));
         blk.addEventListener('pointerdown', (e) => {
           if (e.target.closest('.su-warnmark, .su-cut')) return;
@@ -960,6 +991,7 @@ function dayCard(i, now, h0, h1, { wide }) {
         // Not done: click for details (Length is there), drag to move the plan.
         blk.style.cursor = 'grab';
         blk.addEventListener('pointerdown', (e) => beginDrag(e, { kind: 'task', task: t, mode: 'move', mins: p.mins, start: p.start, block: blk }));
+        blk.addEventListener('contextmenu', (e) => blockMenu(blk, t, e));
       }
       cards.push({ a: ga, b: Math.max(at(g.end), ga + 1), nodes: [blk] });
     });
@@ -2183,7 +2215,7 @@ function askRepeat(t) {
       acts
     );
     back.append(box);
-    $('view-setup').append(back);
+    (view === 'setup' ? $('view-setup') : appEl).append(back); // also from Flex's Map
   });
 }
 
@@ -2219,7 +2251,7 @@ function openDuplicate(t) {
   acts.append(cancel, go);
   box.append(el('span', 'su-sheet__name', 'Duplicate'), el('p', 'when', t.title), row, el('p', 'hint', 'Copies keep the length, repeat and day, and wait in the header to be planned.'), acts);
   back.append(box);
-  $('view-setup').append(back);
+  (view === 'setup' ? $('view-setup') : appEl).append(back); // also from Flex's Map
   back.addEventListener('keydown', (e) => e.key === 'Escape' && close());
   go.focus();
 }
