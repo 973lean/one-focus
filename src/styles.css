@@ -1731,3 +1731,13 @@ button.fx-label:hover { color: var(--fg); }
 .fx-tone { position: absolute; right: 8px; bottom: 8px; z-index: 4; width: 22px; height: 12px; padding: 0; border-radius: 6px; background: var(--fx-next); box-shadow: inset 0 0 0 1px var(--fg-tertiary); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
 .flex.is-multi .fx-box:hover > .fx-tone, .fx-tone:focus-visible { opacity: 1; pointer-events: auto; }
 .fx-tone:hover { box-shadow: inset 0 0 0 1px var(--fg); }
+/* Map: the day sits straight on the container's colour (whichever the pill picked):
+   no darker off-hours or lighter work-hours bands. */
+#fx-map .su-off, #fx-map .su-work { background: none; box-shadow: none; }
+/* A white container: solid cards keep light ink; outlines, stripes and hovers go dark. */
+.flex.is-multi .fx-box[data-tone="white"] .su-block.is-real { --fg: #F5F5F4; --fg-secondary: rgba(245, 245, 244, 0.66); --fg-tertiary: rgba(245, 245, 244, 0.4); color: #F5F5F4; }
+.flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan { background: rgba(11, 11, 12, 0.03); border-color: rgba(11, 11, 12, 0.3); }
+.flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan:hover { background: rgba(11, 11, 12, 0.07); }
+.flex.is-multi .fx-box[data-tone="white"] .su-planghost { border-color: rgba(11, 11, 12, 0.2); }
+.flex.is-multi .fx-box[data-tone="white"] .su-sbreak, .flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan.is-off { background: repeating-linear-gradient(135deg, rgba(11, 11, 12, 0.06) 0 4px, transparent 4px 9px); }
+.flex.is-multi .fx-box[data-tone="white"] .su-block.is-break { background: repeating-linear-gradient(135deg, rgba(11, 11, 12, 0.09) 0 5px, rgba(11, 11, 12, 0.03) 5px 11px); }
