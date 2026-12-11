@@ -30,7 +30,7 @@ function fxBox(c) {
   const box = el('section', 'fx-box');
   box.dataset.c = c;
   box.id = 'fx-' + c;
-  box.append(fxHead(c), el('div', 'fx-body'));
+  box.append(fxHead(c), el('div', 'fx-body'), fxTonePill(c));
   if (c === 'map') box.querySelector('.fx-body').classList.add('fx-scroll');
   if (c === 'tasks') box.querySelector('.fx-body').classList.add('fx-scroll', 'vw-list');
   fxBoxes[c] = box;
@@ -58,8 +58,42 @@ function fxHead(c) {
   }
   return h;
 }
-// The Time box keeps the stage it was given in index.html; add its header.
+// Surfaces a container can take; the pill shows the next one, a click moves on.
+const FX_TONES = ['default', 'black', 'grey', 'light', 'white'];
+const FX_TONE_HEX = { default: '#111112', black: '#0B0B0C', grey: '#1A1A1B', light: '#262628', white: '#F5F5F4' };
+const fxToneOf = (c) => (S && S.settings.flex && S.settings.flex.tones && S.settings.flex.tones[c]) || 'default';
+function fxTonePill(c) {
+  const b = el('button', 'fx-tone');
+  b.dataset.c = c;
+  b.addEventListener('click', async () => {
+    const next = FX_TONES[(FX_TONES.indexOf(fxToneOf(c)) + 1) % FX_TONES.length];
+    const tones = { ...((S.settings.flex && S.settings.flex.tones) || {}) };
+    if (next === 'default') delete tones[c];
+    else tones[c] = next;
+    S.settings.flex = { ...(S.settings.flex || {}), tones };
+    fxPaintTones();
+    const s = await api.updateSettings({ flex: { tree: (S.settings.flex && S.settings.flex.tree) || { c: 'time' }, tones } });
+    if (s) (S = s), render();
+  });
+  return b;
+}
+function fxPaintTones() {
+  for (const [c, box] of Object.entries(fxBoxes)) {
+    const t = fxToneOf(c);
+    if (t === 'default') delete box.dataset.tone;
+    else box.dataset.tone = t;
+    const pill = box.querySelector(':scope > .fx-tone');
+    if (!pill) continue;
+    const next = FX_TONES[(FX_TONES.indexOf(t) + 1) % FX_TONES.length];
+    pill.style.setProperty('--fx-next', FX_TONE_HEX[next]);
+    pill.title = 'Colour: ' + (t === 'default' ? 'default' : t) + ' · click for ' + next;
+    pill.setAttribute('aria-label', pill.title);
+  }
+}
+
+// The Time box keeps the stage it was given in index.html; add its header and pill.
 fxBoxes.time.prepend(fxHead('time'));
+fxBoxes.time.append(fxTonePill('time'));
 
 // ---------- layout ----------
 
@@ -149,10 +183,11 @@ async function fxSave(tree, animate, fresh) {
   const before = animate ? fxRects() : null;
   S.settings.flex = { ...(S.settings.flex || {}), tree };
   fxLayout();
+  fxPaintTones();
   fxPaint(true);
   if (before) fxFlip(before, fresh);
   fxWindow();
-  const s = await api.updateSettings({ flex: { tree } });
+  const s = await api.updateSettings({ flex: { tree, tones: S.settings.flex.tones || {} } });
   if (s) (S = s), render();
 }
 function fxRects() {
@@ -287,6 +322,7 @@ function renderFlex() {
   // Light mode or the Planner switched off can change single/multi without a save.
   if (fxWasMulti !== null && fxWasMulti !== fxMulti()) fxWindow();
   fxWasMulti = fxMulti();
+  fxPaintTones();
   paintDock();
   if (view !== 'now' || fxDrag) return;
   fxPaint(false);

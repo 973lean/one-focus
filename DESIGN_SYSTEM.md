@@ -213,6 +213,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Dock: centred at the bottom on proximity (400ms fade), a solid --bg pill with a hairline ring: Map · Tasks · Subtasks · Insights in 12px; on = primary ink, off = tertiary. Hidden on View, Log, Settings and in Light mode.
 - Insights: a big focused number (clamp 22–34px), Idle and Hold small, the 6px split bar, the day line (12px tertiary), then the break line: "Break in 1h 12m" tertiary; at zero a loud "Take a break" pill and a quiet +15m; during a break "Break · 18m left"; after it "Break over" in primary ink with Back.
 - Subtasks: 15px tick circles, 14px titles, the step's time on the right in tertiary, then "2/5 · 35m left". No running task or no steps: the box stays and is empty.
+- Colour pill: 22 × 12px in each box's bottom-right corner on hover, filled with the colour a click moves to: default #111112 → black #0B0B0C (with a hairline ring) → grey #1A1A1B → light grey #262628 → white #F5F5F4 (ink flips dark inside it) → default.
 - Narrow Tasks box (under 340px): the time pill, the minutes and the priority number step aside so titles get the room.
 
 ## Adding something new

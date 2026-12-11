@@ -288,6 +288,7 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] **Breaks** (Settings → Breaks): after 1–4h on tasks (default 2h), "Take a break" holds the task as Break for 10–30m (default 25m), then Back. Insights shows the countdown; without Insights a reminder popup asks.
 - [x] **Subtask as the task** (Settings → Features, on by default): the running task shows its first unfinished subtask; the task's name leads the line under it.
 - [x] Subtasks container: a small switch under the list wraps long titles or keeps one line each (remembered).
+- [x] Each container has a small pill in its bottom-right corner (on hover) that cycles its colour: default, black, grey, light grey, white. Remembered per container.
 - [x] View: the settings menu in the bottom-left corner stays open when the pointer leaves the corner, and the All / Today / Tomorrow pill hides with the rest of the corner.
 
 ## Parked

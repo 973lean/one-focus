@@ -1105,7 +1105,11 @@ function cleanFlex(f) {
   };
   let tree = Flex.norm(node(f.tree, 0)); // the renderer's own tidy-up, so both agree
   if (!seen.has('time')) tree = tree ? { s: 'col', k: [{ c: 'time' }, tree], f: [0.5, 0.5] } : { c: 'time' };
-  return { tree };
+  // Each container's surface (the pill in its corner); default when unset.
+  const tones = {};
+  for (const [k, v] of Object.entries((f.tones && typeof f.tones === 'object' && f.tones) || {}))
+    if (FLEX_KINDS.includes(k) && ['black', 'grey', 'light', 'white'].includes(v)) tones[k] = v;
+  return { tree, tones };
 }
 
 // ---------- breaks: after so long working, a break ----------
