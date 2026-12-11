@@ -1706,3 +1706,13 @@ button.fx-label:hover { color: var(--fg); }
   .fx-dock { left: 10px; transform: none; max-width: calc(100% - 56px); }
   .fx-dock__t { padding: 4px 5px; font-size: 11px; }
 }
+
+/* Subtasks: wrap long titles or keep one line each (the small switch under the list). */
+.fx-steps.is-wrap .fx-step { align-items: flex-start; }
+.fx-steps.is-wrap .fx-step .steps__check { margin-top: 2px; }
+.fx-steps.is-wrap .fx-step__t { white-space: normal; overflow: visible; line-height: 1.35; }
+.fx-steps__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fx-steps__wrap { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--fg-tertiary); }
+.fx-steps__wrap:hover, .fx-steps__wrap[aria-pressed="true"] { color: var(--fg); }
+.fx-steps__wrap:hover { background: var(--fill); }
+.fx-steps__wrap svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }

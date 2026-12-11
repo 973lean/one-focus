@@ -77,12 +77,14 @@ function renderMeta() {
     return;
   }
   const parts = [];
+  const step = activeStep();
+  if (step) parts.push(cur.title); // the task the step belongs to
   if (S.settings.showSince) parts.push(hm(cur.since));
   if (S.settings.showElapsed) parts.push(dur(S.tracked + (S.open && S.open.key === cur.key ? live() : 0)));
   const ot = cur.googleId && S.today.open.find((x) => x.id === cur.googleId);
   if (ot && ot.items && ot.items.length && S.settings.appMode !== 'light' && feat('items')) {
     const left = ot.items.filter((x) => !x.done).reduce((a, x) => a + ((S.itemMins || {})[x.id] || 0), 0);
-    parts.push(`${ot.items.filter((x) => x.done).length}/${ot.items.length} items` + (left ? ` · ${hLen(left)} left` : ''));
+    parts.push(`${ot.items.filter((x) => x.done).length}/${ot.items.length}` + (step ? '' : ' items') + (left ? ` · ${hLen(left)} left` : ''));
   }
   const g = goalOf(cur.key);
   const mode = S.settings.goalDisplay || 'ring';
@@ -99,6 +101,14 @@ function renderMeta() {
     $('ring-pct').textContent = mode === 'ringPct' ? `(${pct}%)` : '';
     ringEl.hidden = false;
   }
+}
+
+// The running task's first unfinished subtask, when that setting is on.
+function activeStep() {
+  const cur = S && S.current;
+  if (!cur || !cur.googleId || !feat('activeStep') || !feat('items') || S.settings.appMode === 'light') return null;
+  const t = S.today.open.find((x) => x.id === cur.googleId);
+  return (t && (t.items || []).find((x) => !x.done)) || null;
 }
 
 function renderNow() {
@@ -120,8 +130,10 @@ function renderNow() {
   taskEl.classList.toggle('is-empty', !cur && !next && !allDone);
   if (hold) taskEl.textContent = 'Hold: ' + cur.title;
   else if (cur) {
-    taskEl.textContent = cur.title;
-    titleWithSeries(taskEl, S.today.open.find((x) => x.id === cur.googleId));
+    // Settings → Features → Subtask as the task (on by default): its first open step leads.
+    const step = activeStep();
+    taskEl.textContent = step ? step.title : cur.title;
+    if (!step) titleWithSeries(taskEl, S.today.open.find((x) => x.id === cur.googleId));
   } else if (next) titleWithSeries((taskEl.textContent = next.title, taskEl), next);
   else if (allDone) taskEl.textContent = 'All done for today';
   else

@@ -348,7 +348,8 @@ function fxPaintSubtasks() {
   const items = (cur && cur.items) || [];
   body.replaceChildren();
   if (!cur || !items.length) return; // the box stays, empty
-  const ul = el('ul', 'fx-steps');
+  const wrapOn = !!S.settings.stepsWrap;
+  const ul = el('ul', 'fx-steps' + (wrapOn ? ' is-wrap' : ''));
   const mins = S.itemMins || {};
   for (const it of items) {
     const li = el('li', 'fx-step' + (it.done ? ' is-done' : ''));
@@ -371,7 +372,21 @@ function fxPaintSubtasks() {
   }
   const done = items.filter((x) => x.done).length;
   const left = items.filter((x) => !x.done).reduce((a, x) => a + (mins[x.id] || 0), 0);
-  body.append(ul, el('div', 'fx-steps__sum', `${done}/${items.length}` + (left ? ` · ${lenLabel(left)} left` : '')));
+  // Under the list: the count, and a small switch for long titles (wrap / one line).
+  const foot = el('div', 'fx-steps__foot');
+  const wb = el('button', 'fx-steps__wrap');
+  wb.setAttribute('aria-pressed', String(wrapOn));
+  wb.title = wrapOn ? 'One line each' : 'Wrap long subtasks';
+  wb.setAttribute('aria-label', wb.title);
+  wb.innerHTML = '<svg viewBox="0 0 12 12"><path d="M1.5 3h9M1.5 6h7a1.75 1.75 0 0 1 0 3.5H6M7.25 8.25 6 9.5l1.25 1.25M1.5 9.5h2.5"/></svg>';
+  wb.addEventListener('click', async () => {
+    S.settings.stepsWrap = !wrapOn;
+    fxPaintSubtasks();
+    const s = await api.updateSettings({ stepsWrap: !wrapOn });
+    if (s) (S = s), render();
+  });
+  foot.append(el('span', 'fx-steps__sum', `${done}/${items.length}` + (left ? ` · ${lenLabel(left)} left` : '')), wb);
+  body.append(ul, foot);
 }
 
 // Insights: today's split, the day line, the break line.

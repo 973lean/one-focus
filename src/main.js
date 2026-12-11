@@ -764,7 +764,7 @@ ipcMain.handle('review:open', () => {
 let setupWin = null;
 const light = () => state.settings.appMode === 'light';
 // Features you can switch off one by one (Settings → Features). On unless set false.
-const FEATURES = ['planner', 'log', 'hold', 'goals', 'items', 'reminders', 'behind', 'clickCreate', 'fit', 'offHours', 'autoNow', 'jolt', 'check', 'endOfDay', 'idleClaim', 'hopOff'];
+const FEATURES = ['planner', 'log', 'hold', 'goals', 'items', 'reminders', 'behind', 'clickCreate', 'fit', 'offHours', 'autoNow', 'jolt', 'check', 'endOfDay', 'idleClaim', 'hopOff', 'activeStep'];
 const feat = (k) => !(state.settings.features && state.settings.features[k] === false);
 let quitting = false;
 
@@ -2640,6 +2640,7 @@ ipcMain.handle('settings:update', async (_e, patch) => {
     state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
     resync();
   }
+  if ('stepsWrap' in patch) state.settings.stepsWrap = !!patch.stepsWrap;
   if ('stepsDone' in patch) state.settings.stepsDone = patch.stepsDone === 'strike' ? 'strike' : 'hide';
   if ('stepsShow' in patch) state.settings.stepsShow = patch.stepsShow === 'all' ? 'all' : Math.min(Math.max(Math.round(+patch.stepsShow) || 0, 0), 20);
   if ('nowColor' in patch) state.settings.nowColor = ['white', 'blue', 'orange'].includes(patch.nowColor) || /^#[0-9a-f]{6}$/i.test(String(patch.nowColor)) ? patch.nowColor : 'white';
