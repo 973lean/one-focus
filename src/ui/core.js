@@ -71,8 +71,8 @@ function setView(name) {
 
 document.querySelectorAll('button[data-view]').forEach((b) =>
   b.addEventListener('click', () => {
-    // Setup opens as its own window on the main monitor unless set to inline.
-    if (b.dataset.view === 'setup' && S && S.settings.setupMode !== 'inline') return api.openSetup('week');
+    // Plan from this menu opens right here; shortcuts, corners and auto-open
+    // follow Settings → Planner → Opens.
     if (b.dataset.view === 'settings' && S && !setupMode && S.settings.settingsMode === 'modal') return api.openSetup('settings');
     if (b.dataset.view === 'settings' && setupMode) return setView(view === 'settings' ? 'setup' : 'settings');
     if (b.dataset.view === 'setup') planTab = 'week';

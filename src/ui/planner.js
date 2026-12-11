@@ -630,6 +630,11 @@ function renderSetup() {
   const [h0, h1] = suHours();
   const days = $('su-days');
   const keep = [days.scrollLeft, days.scrollTop];
+  // An add field being typed in survives the redraw (text, caret, focus):
+  // otherwise a state update drops focus and the next key opens Note.
+  const a = document.activeElement;
+  const adds = () => [...days.querySelectorAll('.su-tasks__add')];
+  const typing = a && a.matches('.su-tasks__add') && days.contains(a) ? { i: adds().indexOf(a), v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
   days.replaceChildren();
   if (planTab === 'tasks') {
     days.append(tasksList());
@@ -638,6 +643,12 @@ function renderSetup() {
   } else {
     // Past days (view-only: what you did, and what you'd planned) to a month ahead.
     for (let i = -SETUP_BACK; i <= SETUP_AHEAD; i++) days.append(dayCard(i, now, h0, h1, {}));
+  }
+  const f = typing && adds()[typing.i];
+  if (f) {
+    f.value = typing.v;
+    f.focus({ preventScroll: true });
+    f.setSelectionRange(typing.s, typing.e);
   }
   days.scrollLeft = keep[0];
   days.scrollTop = keep[1];
