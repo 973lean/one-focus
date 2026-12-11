@@ -214,6 +214,11 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Insights: a big focused number (clamp 22–34px), Idle and Hold small, the 6px split bar, the day line (12px tertiary), then the break line: "Break in 1h 12m" tertiary; at zero a loud "Take a break" pill and a quiet +15m; during a break "Break · 18m left"; after it "Break over" in primary ink with Back.
 - Subtasks: 15px tick circles, 14px titles, the step's time on the right in tertiary, then "2/5 · 35m left". No running task or no steps: the box stays and is empty.
 - Colour pill: 22 × 12px in each box's bottom-right corner on hover, filled with the colour a click moves to: default #111112 → black #0B0B0C (with a hairline ring) → grey #1A1A1B → light grey #262628 → white #F5F5F4 (ink flips dark inside it) → default.
+- Flex settings: a 22px round sliders pill at the dock's right end opens a .bl-mini card above it, right-aligned: Active task, Up next (1–5), Auto-hide, then Stays (chips, 11.5px, pressed = primary ink with a ring). Esc or a click outside closes it.
+- Auto-hide: after 60s untouched with a task running, non-kept boxes fade to 0 over 600ms and keep their place.
+- Up next: rows of start (12px tertiary, tabular; orange once late) · title (14px) · length (12px tertiary), hairline between; Start replaces the length on hover.
+- Focus: an SVG ring (3px stroke, hairline track, primary fill, red when over) sized min(78cqw, 70cqh); centre value clamp(16–40px) with "left" / "over" / "on task" in 11px tertiary.
+- Bottom controls (the Subtasks wrap switch) appear only with the pointer within 64px of the box's bottom.
 - Narrow Tasks box (under 340px): the time pill, the minutes and the priority number step aside so titles get the room.
 
 ## Adding something new

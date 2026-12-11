@@ -76,16 +76,10 @@ function renderMeta() {
     metaText.textContent = [S.open && S.open.key === 'idle' ? 'Idle ' + dur(live()) : '', g ? 'by ' + hm(g) : ''].filter(Boolean).join(' · ');
     return;
   }
+  // Under the task: when it started, time on it, and the ring. (Subtask counts live in Subtasks.)
   const parts = [];
-  const step = activeStep();
-  if (step) parts.push(cur.title); // the task the step belongs to
   if (S.settings.showSince) parts.push(hm(cur.since));
   if (S.settings.showElapsed) parts.push(dur(S.tracked + (S.open && S.open.key === cur.key ? live() : 0)));
-  const ot = cur.googleId && S.today.open.find((x) => x.id === cur.googleId);
-  if (ot && ot.items && ot.items.length && S.settings.appMode !== 'light' && feat('items')) {
-    const left = ot.items.filter((x) => !x.done).reduce((a, x) => a + ((S.itemMins || {})[x.id] || 0), 0);
-    parts.push(`${ot.items.filter((x) => x.done).length}/${ot.items.length}` + (step ? '' : ' items') + (left ? ` · ${hLen(left)} left` : ''));
-  }
   const g = goalOf(cur.key);
   const mode = S.settings.goalDisplay || 'ring';
   const left = g ? Date.parse(g) - Date.now() : 0;
@@ -106,7 +100,8 @@ function renderMeta() {
 // The running task's first unfinished subtask, when that setting is on.
 function activeStep() {
   const cur = S && S.current;
-  if (!cur || !cur.googleId || !feat('activeStep') || !feat('items') || S.settings.appMode === 'light') return null;
+  const opts = (S && S.settings.flex && S.settings.flex.opts) || {};
+  if (!cur || !cur.googleId || opts.active === 'task' || !feat('items') || S.settings.appMode === 'light') return null;
   const t = S.today.open.find((x) => x.id === cur.googleId);
   return (t && (t.items || []).find((x) => !x.done)) || null;
 }
@@ -133,6 +128,7 @@ function renderNow() {
     // Settings → Features → Subtask as the task (on by default): its first open step leads.
     const step = activeStep();
     taskEl.textContent = step ? step.title : cur.title;
+    taskEl.title = step ? cur.title : '';
     if (!step) titleWithSeries(taskEl, S.today.open.find((x) => x.id === cur.googleId));
   } else if (next) titleWithSeries((taskEl.textContent = next.title, taskEl), next);
   else if (allDone) taskEl.textContent = 'All done for today';
@@ -144,7 +140,7 @@ function renderNow() {
       : S.today.open.length
       ? 'Nothing scheduled today'
       : 'Your list is empty';
-  taskEl.title = S.connected ? 'Open today’s list' : 'Click to type what you’re doing';
+  if (!activeStep()) taskEl.title = S.connected ? 'Open today’s list' : 'Click to type what you’re doing';
   // Reminders pop up on the main monitor; here they only jolt.
   renderReminder();
   // The blur's answer always shows: nothing may hide it, or the screens stay blurred.

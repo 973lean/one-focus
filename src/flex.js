@@ -4,13 +4,15 @@
 // or a split { s: 'row' | 'col', k: [nodes], f: [fractions summing to 1] }.
 // Time is always there; every other container is on when it's in the tree.
 (function (root) {
-  const KINDS = ['time', 'map', 'tasks', 'subtasks', 'insights'];
+  const KINDS = ['time', 'map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
   // Where a container goes when it's added: [anchor, side, share of the new one].
   const SPOT = {
     map: ['time', 'below-all', 0.55], // under Time, full width
     tasks: ['map', 'right', 0.42],
     subtasks: ['tasks', 'below', 0.45],
     insights: ['time', 'right', 0.38],
+    upnext: ['time', 'right', 0.34],
+    ring: ['time', 'left', 0.3],
   };
 
   const leaf = (c) => ({ c });

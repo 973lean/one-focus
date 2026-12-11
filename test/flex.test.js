@@ -86,3 +86,7 @@ test('moving Time moves it (never two of them)', () => {
   assert.deepEqual(shape(t), { row: ['insights', 'time'] });
   assert.equal(F.list(t).filter((x) => x === 'time').length, 1);
 });
+
+test('Up next goes right of Time, the Focus ring left of it', () => {
+  assert.deepEqual(shape(F.add(F.add(T, 'upnext'), 'ring')), { row: ['ring', 'time', 'upnext'] });
+});

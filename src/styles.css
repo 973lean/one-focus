@@ -1750,3 +1750,52 @@ button.fx-label:hover { color: var(--fg); }
 .fx-step:hover .fx-step__d { display: none; }
 .fx-step__x:hover { color: var(--fg); background: var(--fill); }
 .fx-step__x svg { width: 8px; height: 8px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+
+/* Dock: the settings pill sits at the right end; its menu opens above. */
+.fx-dock__opts { width: 22px; height: 22px; margin-left: 4px; display: grid; place-items: center; border-radius: 11px; color: var(--fg-tertiary); box-shadow: inset 0 0 0 1px var(--hairline); }
+.fx-dock__opts:hover, .fx-dock.is-open .fx-dock__opts { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-tertiary); }
+.fx-dock__opts svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; }
+.fx-dock__opts circle { fill: var(--bg); }
+.fx-dock.is-open { opacity: 1; pointer-events: auto; overflow: visible; }
+.fx-menu { left: auto; right: 0; width: 300px; max-width: calc(100vw - 20px); }
+.fx-menu__chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.fx-chip { padding: 3px 8px; border-radius: 10px; font-size: 11.5px; color: var(--fg-tertiary); box-shadow: inset 0 0 0 1px var(--hairline); }
+.fx-chip:hover { color: var(--fg-secondary); }
+.fx-chip[aria-pressed="true"] { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-tertiary); }
+
+/* Auto-hide: away from the window with a task running, the rest fade; Time and the kept ones stay. */
+.fx-box { transition: opacity 600ms var(--ease); }
+.flex.is-multi.is-quiet .fx-box:not(.is-stay) { opacity: 0; pointer-events: none; }
+
+/* Up next: time · title · length; Start on hover takes the length's place. */
+#fx-upnext .fx-body { padding: 26px 16px 14px; overflow-y: auto; }
+.fx-next { list-style: none; display: flex; flex-direction: column; }
+.fx-next__row { display: flex; align-items: baseline; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--hairline); font-size: 14px; color: var(--fg); }
+.fx-next__at { flex: none; width: 62px; font-size: 12px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.fx-next__row.is-late .fx-next__at { color: #F2994A; }
+.fx-next__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-next__d { flex: none; font-size: 12px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.fx-next__go { display: none; flex: none; font-size: 12px; color: var(--fg-secondary); }
+.fx-next__go:hover { color: var(--fg); }
+.fx-next__row:hover .fx-next__go { display: block; }
+.fx-next__row:hover .fx-next__d { display: none; }
+
+/* Focus ring: one big ring, the time left in the middle. */
+#fx-ring .fx-body { display: grid; place-items: center; padding: 26px 12px 14px; }
+.fx-ring { position: relative; width: min(78cqw, 70cqh); aspect-ratio: 1; }
+.fx-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.fx-ring circle { fill: none; stroke-width: 3; }
+.fx-ring__track { stroke: var(--hairline); }
+.fx-ring__fill { stroke: var(--fg); stroke-linecap: round; transition: stroke-dasharray 600ms var(--ease); }
+.fx-ring.is-over .fx-ring__fill { stroke: #E46860; }
+.fx-ring__mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.fx-ring__mid .v { font-size: clamp(16px, min(12cqw, 11cqh), 40px); font-weight: 500; letter-spacing: -0.02em; color: var(--fg); font-variant-numeric: tabular-nums; }
+.fx-ring__mid .k { font-size: 11px; color: var(--fg-tertiary); }
+/* Flex Map: no logged-time ticks in the margin (the Planner keeps them). */
+#fx-map .su-actual { display: none; }
+/* Subtasks: the count sits at the bottom; the wrap switch appears with the pointer near it. */
+#fx-subtasks .fx-steps__foot { margin-top: auto; }
+.fx-steps__wrap { opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
+.fx-box.is-low .fx-steps__wrap, .fx-steps__wrap:focus-visible { opacity: 1; pointer-events: auto; }
+#fx-subtasks .fx-steps__foot { padding-right: 24px; }
+#fx-subtasks .fx-steps__foot { position: sticky; bottom: -16px; margin-bottom: -16px; padding-bottom: 16px; padding-top: 6px; background: var(--fx-surface); }

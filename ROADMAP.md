@@ -292,6 +292,14 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Right-click a card on the Map (and in the Planner): Start now, Done, Move to now, Take off calendar, Duplicate, Details, Delete.
 - [x] View: the settings menu in the bottom-left corner stays open when the pointer leaves the corner, and the All / Today / Tomorrow pill hides with the rest of the corner.
 
+## v0.58 — Flex settings
+- [x] **Flex settings**: a small sliders pill at the right end of the dock opens Active task (Subtask / Task; moved here from Settings → Features), Up next (1–5), Auto-hide and, with it on, which containers stay.
+- [x] **Auto-hide**: with a task running and the pointer away for a minute, containers fade out (Time and the kept ones stay, Subtasks by default); any movement brings them back.
+- [x] **Up next**: the next planned blocks today (time, title, length; Start on hover).
+- [x] **Focus**: one big ring to the goal or the planned end, time left (or over) in the middle.
+- [x] Time box: the line under the task is only the start time, the time on it and the ring (no subtask count or parent name).
+- [x] Subtasks: the wrap switch sits at the bottom and appears with the pointer near it. The Map no longer shows the logged-time ticks in its margin.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

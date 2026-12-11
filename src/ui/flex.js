@@ -3,7 +3,16 @@
 // Time is the old Now stage, moved in as is. Map, Tasks and Insights reuse
 // the Planner's and View's renderers; Subtasks and the break line are new.
 
-const FX_LABEL = { time: 'Time', map: 'Map', tasks: 'Tasks', subtasks: 'Subtasks', insights: 'Insights' };
+const FX_LABEL = { time: 'Time', map: 'Map', tasks: 'Tasks', subtasks: 'Subtasks', upnext: 'Up next', ring: 'Focus', insights: 'Insights' };
+const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
+// Flex's own settings (the dock's settings pill); the main process fills the defaults.
+const fxOpts = () => ({ active: 'step', autoHide: false, stay: ['subtasks'], upNext: 3, ...((S && S.settings.flex && S.settings.flex.opts) || {}) });
+// Everything Flex keeps, sent whole so nothing drops out.
+async function fxStore(patch) {
+  S.settings.flex = { tree: { c: 'time' }, ...(S.settings.flex || {}), ...patch };
+  const s = await api.updateSettings({ flex: S.settings.flex });
+  if (s) (S = s), render();
+}
 const FX_MIN = { time: [240, 180], other: [160, 100] }; // matches the CSS minimums
 const fxHost = $('view-now');
 const fxRoot = $('fx-root');
@@ -72,8 +81,7 @@ function fxTonePill(c) {
     else tones[c] = next;
     S.settings.flex = { ...(S.settings.flex || {}), tones };
     fxPaintTones();
-    const s = await api.updateSettings({ flex: { tree: (S.settings.flex && S.settings.flex.tree) || { c: 'time' }, tones } });
-    if (s) (S = s), render();
+    fxStore({ tones });
   });
   return b;
 }
@@ -187,8 +195,7 @@ async function fxSave(tree, animate, fresh) {
   fxPaint(true);
   if (before) fxFlip(before, fresh);
   fxWindow();
-  const s = await api.updateSettings({ flex: { tree, tones: S.settings.flex.tones || {} } });
-  if (s) (S = s), render();
+  await fxStore({ tree });
 }
 function fxRects() {
   const r = {};
@@ -286,24 +293,99 @@ function fxBeginMove(e, c) {
   document.addEventListener('keydown', esc, true);
 }
 
-// ---------- the dock: Map · Tasks · Subtasks · Insights ----------
+// ---------- the dock: the containers, then Flex's settings ----------
 
 const fxDock = $('fx-dock');
-for (const c of ['map', 'tasks', 'subtasks', 'insights']) {
+for (const c of FX_DOCK) {
   const b = el('button', 'fx-dock__t', FX_LABEL[c]);
   b.dataset.c = c;
   b.addEventListener('click', () => fxToggle(c));
   fxDock.append(b);
+}
+const fxOptsBtn = el('button', 'fx-dock__opts');
+fxOptsBtn.title = 'Flex settings';
+fxOptsBtn.setAttribute('aria-label', 'Flex settings');
+fxOptsBtn.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 3.5h8M2 8.5h8"/><circle cx="4.5" cy="3.5" r="1.3"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>';
+fxOptsBtn.addEventListener('click', () => (fxMenu ? fxMenuClose() : fxMenuOpen()));
+fxDock.append(fxOptsBtn);
+
+// The settings menu: a small card above the dock.
+let fxMenu = null;
+const fxMenuAway = (e) => fxMenu && !fxMenu.contains(e.target) && e.target !== fxOptsBtn && !fxOptsBtn.contains(e.target) && fxMenuClose();
+const fxMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), fxMenuClose(), fxOptsBtn.blur());
+function fxMenuOpen() {
+  fxMenu = el('div', 'bl-mini fx-menu');
+  fxDock.append(fxMenu);
+  fxDock.classList.add('is-open');
+  document.addEventListener('pointerdown', fxMenuAway, true);
+  document.addEventListener('keydown', fxMenuKey, true);
+  fxMenuPaint();
+}
+function fxMenuClose() {
+  if (!fxMenu) return;
+  fxMenu.remove();
+  fxMenu = null;
+  fxDock.classList.remove('is-open');
+  document.removeEventListener('pointerdown', fxMenuAway, true);
+  document.removeEventListener('keydown', fxMenuKey, true);
+}
+function fxMenuPaint() {
+  if (!fxMenu) return;
+  const o = fxOpts();
+  const set = (patch) => {
+    const opts = { ...o, ...patch };
+    fxStore({ opts });
+    S.settings.flex.opts = opts;
+    render();
+    fxMenuPaint();
+  };
+  const seg = (choices, cur, pick) => {
+    const w = el('div', 'tabs st-seg');
+    for (const [v, label, tip] of choices) {
+      const x = el('button', 'tab', label);
+      if (tip) x.title = tip;
+      x.setAttribute('aria-selected', String(cur === v));
+      x.addEventListener('click', () => pick(v));
+      w.append(x);
+    }
+    return w;
+  };
+  const row = (label, ctl, tip) => {
+    const r = el('div', 'bl-mini__row');
+    const l = el('span', 'bl-mini__label', label);
+    if (tip) l.title = tip;
+    r.append(l, ctl);
+    return r;
+  };
+  fxMenu.replaceChildren(
+    row('Active task', seg([['step', 'Subtask', 'The first unfinished subtask leads'], ['task', 'Task']], o.active, (v) => set({ active: v })), 'What the Time box shows for the running task'),
+    row('Up next', seg([1, 2, 3, 4, 5].map((n) => [n, String(n)]), o.upNext, (v) => set({ upNext: v })), 'How many planned blocks Up next shows'),
+    row('Auto-hide', seg([[false, 'Off'], [true, 'On']], o.autoHide, (v) => set({ autoHide: v })), 'While a task runs and the pointer is away for a minute, containers fade until you come back')
+  );
+  if (o.autoHide) {
+    // Which containers stay in view (Time always does).
+    const chips = el('div', 'fx-menu__chips');
+    for (const c of FX_DOCK) {
+      if (c === 'map' && !feat('planner')) continue;
+      const b = el('button', 'fx-chip', FX_LABEL[c]);
+      const on = o.stay.includes(c);
+      b.setAttribute('aria-pressed', String(on));
+      b.addEventListener('click', () => set({ stay: on ? o.stay.filter((x) => x !== c) : [...o.stay, c] }));
+      chips.append(b);
+    }
+    fxMenu.append(row('Stays', chips, 'These never fade'));
+  }
 }
 function paintDock() {
   const show = !setupMode && view === 'now' && S && S.settings.appMode !== 'light' && !(S.check && S.current);
   fxDock.hidden = !show;
   if (!show) return;
   const tree = fxTree();
-  for (const b of fxDock.children) {
+  for (const b of fxDock.querySelectorAll('.fx-dock__t')) {
     b.hidden = b.dataset.c === 'map' && !feat('planner');
     b.setAttribute('aria-pressed', String(Flex.has(tree, b.dataset.c)));
   }
+  if (fxMenu && !fxMenu.contains(document.activeElement)) fxMenuPaint();
 }
 
 // ---------- painting the containers ----------
@@ -333,6 +415,8 @@ function fxPaint(force) {
   if (Flex.has(tree, 'tasks')) fxPaintTasks(force);
   if (Flex.has(tree, 'subtasks')) fxPaintSubtasks();
   if (Flex.has(tree, 'insights')) fxPaintInsights();
+  if (Flex.has(tree, 'upnext')) fxPaintUpNext();
+  if (Flex.has(tree, 'ring')) fxPaintRing();
   fxNeedLog();
 }
 // Map and Insights read the time log; fetch it like the Planner does.
@@ -439,7 +523,84 @@ function fxPaintSubtasks() {
     if (s) (S = s), render();
   });
   foot.append(el('span', 'fx-steps__sum', `${done}/${items.length}` + (left ? ` · ${lenLabel(left)} left` : '')), wb);
+  // The wrap switch shows only with the pointer near the box's bottom.
   body.append(ul, foot);
+}
+
+// Up next: the next planned blocks today (not the running one), soonest first.
+function fxPaintUpNext() {
+  const body = fxBox('upnext').querySelector('.fx-body');
+  const now = Date.now();
+  const runId = S.current && S.current.googleId;
+  const blocks = S.today.open
+    .map((t) => ({ t, p: planOf('g:' + t.id) }))
+    .filter(({ t, p }) => p && t.id !== runId && ld(new Date(p.start)) === S.todayDate && Date.parse(p.start) + p.mins * 60e3 > now)
+    .sort((a, b) => Date.parse(a.p.start) - Date.parse(b.p.start))
+    .slice(0, fxOpts().upNext);
+  body.replaceChildren();
+  if (!blocks.length) return;
+  const ul = el('ul', 'fx-next');
+  for (const { t, p } of blocks) {
+    const li = el('li', 'fx-next__row' + (Date.parse(p.start) <= now ? ' is-late' : ''));
+    const name = titleWithSeries(el('span', 'fx-next__t', t.title), t);
+    const go = el('button', 'act fx-next__go', 'Start');
+    go.addEventListener('click', () => startWithClaim(t.id));
+    li.append(el('span', 'fx-next__at', hm(p.start)), name, el('span', 'fx-next__d', lenLabel(p.mins)), go);
+    li.title = `${t.title}\n${hm(p.start)}–${hm(Date.parse(p.start) + p.mins * 60e3)} · ${hLen(p.mins)}`;
+    ul.append(li);
+  }
+  body.append(ul);
+}
+
+// Focus ring: the running task's goal (or its planned length) as one big ring,
+// with the time left (or over) in the middle; no target, just time on it.
+function fxPaintRing() {
+  const body = fxBox('ring').querySelector('.fx-body');
+  const cur = S.current;
+  if (!cur || isHold(cur)) return body.replaceChildren();
+  const since = Date.parse(cur.since);
+  const p = cur.googleId && planOf('g:' + cur.googleId);
+  const g = goalOf(cur.key);
+  const end = g ? Date.parse(g) : p ? Math.max(since, Date.parse(p.start)) + p.mins * 60e3 : null;
+  const on = S.tracked + (S.open && S.open.key === cur.key ? live() : 0);
+  const pct = end ? Math.min(Math.max((Date.now() - since) / Math.max(end - since, 1), 0), 1) : 0;
+  const left = end ? end - Date.now() : 0;
+  let wrap = body.querySelector('.fx-ring');
+  if (!wrap) {
+    wrap = el('div', 'fx-ring');
+    wrap.innerHTML = '<svg viewBox="0 0 100 100"><circle class="fx-ring__track" cx="50" cy="50" r="44"/><circle class="fx-ring__fill" cx="50" cy="50" r="44" pathLength="100"/></svg><div class="fx-ring__mid"><span class="v"></span><span class="k"></span></div>';
+    body.replaceChildren(wrap);
+  }
+  wrap.classList.toggle('is-over', !!end && left < 0);
+  wrap.querySelector('.fx-ring__fill').style.strokeDasharray = `${end ? Math.round(pct * 100) : 0} 100`;
+  wrap.querySelector('.v').textContent = end ? dur(Math.abs(left) + (left > 0 ? 59e3 : 0)) : dur(on);
+  wrap.querySelector('.k').textContent = end ? (left >= 0 ? 'left' : 'over') : 'on task';
+  wrap.title = end ? `${g ? 'Goal' : 'Planned end'} ${hm(end)} · ${dur(on)} on task` : `${dur(on)} on task`;
+}
+
+// The pointer near a box's bottom edge brings out its bottom controls (the wrap switch).
+document.addEventListener('pointermove', (e) => {
+  for (const b of Object.values(fxBoxes)) {
+    const r = b.getBoundingClientRect();
+    b.classList.toggle('is-low', e.clientX >= r.left && e.clientX <= r.right && e.clientY <= r.bottom && e.clientY >= r.bottom - 64);
+  }
+}, { passive: true });
+
+// ---------- auto-hide: containers fade while you're away from the window ----------
+
+let fxTouched = Date.now();
+const fxTouch = () => {
+  fxTouched = Date.now();
+  if (fxHost.classList.contains('is-quiet')) fxQuiet();
+};
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, fxTouch, { passive: true, capture: true });
+api.onHover((inside) => inside && fxTouch());
+function fxQuiet() {
+  const o = fxOpts();
+  const running = !!(S && S.current && !isHold(S.current));
+  const quiet = !setupMode && view === 'now' && o.autoHide && running && !fxDrag && !fxMenu && Date.now() - fxTouched > 60e3;
+  fxHost.classList.toggle('is-quiet', quiet);
+  for (const [c, b] of Object.entries(fxBoxes)) b.classList.toggle('is-stay', c === 'time' || o.stay.includes(c));
 }
 
 // Insights: today's split, the day line, the break line.
@@ -520,8 +681,10 @@ function fxBack(pill, loud) {
   });
 }
 
-// Live bits once a second: the break countdown.
+// Live bits once a second: the ring, auto-hide, the break countdown.
 setInterval(() => {
+  if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'ring')) fxPaintRing();
+  if (S) fxQuiet();
   if (!S || setupMode || view !== 'now' || !Flex.has(fxTree(), 'insights')) return;
   const body = fxBoxes.insights && fxBoxes.insights.querySelector('.fx-body');
   const old = body && body.querySelector('.fx-break');

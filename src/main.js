@@ -764,7 +764,7 @@ ipcMain.handle('review:open', () => {
 let setupWin = null;
 const light = () => state.settings.appMode === 'light';
 // Features you can switch off one by one (Settings → Features). On unless set false.
-const FEATURES = ['planner', 'log', 'hold', 'goals', 'items', 'reminders', 'behind', 'clickCreate', 'fit', 'offHours', 'autoNow', 'jolt', 'check', 'endOfDay', 'idleClaim', 'hopOff', 'activeStep'];
+const FEATURES = ['planner', 'log', 'hold', 'goals', 'items', 'reminders', 'behind', 'clickCreate', 'fit', 'offHours', 'autoNow', 'jolt', 'check', 'endOfDay', 'idleClaim', 'hopOff'];
 const feat = (k) => !(state.settings.features && state.settings.features[k] === false);
 let quitting = false;
 
@@ -1080,7 +1080,7 @@ function checkAutoPlan() {
 
 // ---------- Flex layout (renderer-owned; only checked here) ----------
 
-const FLEX_KINDS = ['time', 'map', 'tasks', 'subtasks', 'insights'];
+const FLEX_KINDS = ['time', 'map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
 // { tree, on }: tree is a container { c } or a split { s: 'row' | 'col', k: [nodes], f: [fractions] }.
 function cleanFlex(f) {
   f = f && typeof f === 'object' ? f : {};
@@ -1109,7 +1109,15 @@ function cleanFlex(f) {
   const tones = {};
   for (const [k, v] of Object.entries((f.tones && typeof f.tones === 'object' && f.tones) || {}))
     if (FLEX_KINDS.includes(k) && ['black', 'grey', 'light', 'white'].includes(v)) tones[k] = v;
-  return { tree, tones };
+  // Flex's own settings (the dock's settings pill).
+  const o = (f.opts && typeof f.opts === 'object' && f.opts) || {};
+  const opts = {
+    active: o.active === 'task' ? 'task' : 'step', // the Time box leads with the first open subtask, or the task
+    autoHide: !!o.autoHide, // containers fade while a task runs and you're away from the window
+    stay: (Array.isArray(o.stay) ? o.stay : ['subtasks']).filter((k) => FLEX_KINDS.includes(k) && k !== 'time'),
+    upNext: [1, 2, 3, 4, 5].includes(+o.upNext) ? +o.upNext : 3,
+  };
+  return { tree, tones, opts };
 }
 
 // ---------- breaks: after so long working, a break ----------

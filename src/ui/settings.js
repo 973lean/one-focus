@@ -97,7 +97,6 @@ const FEATURE_LIST = [
   ['=colorTime', 'Colour time', 'Overrun fades to red; done under time stays green.'],
   ['reminders', 'Reminder popups', 'When a planned block starts or you run over.'],
   ['items', 'Subtasks', 'Checklist steps inside a task, each with its own time.'],
-  ['activeStep', 'Subtask as the task', 'The running task shows its first unfinished subtask; the task’s name moves under it.'],
   ['goals', 'Goal time', 'A finish-by time with a ring.'],
   ['hold', 'Hold', 'Pause a task for a call or an interruption.'],
   ['log', 'Log', 'Where your time went.'],
