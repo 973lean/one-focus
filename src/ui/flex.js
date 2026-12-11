@@ -380,6 +380,7 @@ function fxPaintTasks(force) {
 // Subtasks: the running task's steps, ticked here like in View.
 function fxPaintSubtasks() {
   const body = fxBox('subtasks').querySelector('.fx-body');
+  if (body.contains(document.activeElement) && document.activeElement.matches('input')) return; // renaming
   const cur = S.current && S.current.googleId ? S.today.open.find((t) => t.id === S.current.googleId) : null;
   const items = (cur && cur.items) || [];
   body.replaceChildren();
@@ -402,8 +403,24 @@ function fxPaintSubtasks() {
       renderMeta();
       api.item(t.id, 'toggle', x.id).then((s) => s && ((S = s), render()));
     });
-    li.append(c, el('span', 'fx-step__t', it.title));
+    const name = el('span', 'fx-step__t', it.title);
+    renameStepOn(name, cur, it);
+    li.append(c, name);
     if (mins[it.id]) li.append(el('span', 'fx-step__d', lenLabel(mins[it.id])));
+    // × on hover: delete the step (gone at once; Google catches up).
+    const x = el('button', 'fx-step__x');
+    x.setAttribute('aria-label', 'Delete subtask');
+    x.title = 'Delete subtask';
+    x.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
+    x.addEventListener('click', () => {
+      const t = S.today.open.find((y) => y.id === cur.id);
+      if (!t) return;
+      t.items = (t.items || []).filter((y) => y.id !== it.id);
+      fxPaintSubtasks();
+      renderMeta();
+      api.item(t.id, 'delete', it.id).then((s) => s && ((S = s), render()));
+    });
+    li.append(x);
     ul.append(li);
   }
   const done = items.filter((x) => x.done).length;

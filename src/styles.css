@@ -1741,3 +1741,12 @@ button.fx-label:hover { color: var(--fg); }
 .flex.is-multi .fx-box[data-tone="white"] .su-planghost { border-color: rgba(11, 11, 12, 0.2); }
 .flex.is-multi .fx-box[data-tone="white"] .su-sbreak, .flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan.is-off { background: repeating-linear-gradient(135deg, rgba(11, 11, 12, 0.06) 0 4px, transparent 4px 9px); }
 .flex.is-multi .fx-box[data-tone="white"] .su-block.is-break { background: repeating-linear-gradient(135deg, rgba(11, 11, 12, 0.09) 0 5px, rgba(11, 11, 12, 0.03) 5px 11px); }
+
+/* Subtasks: click a name to rename it; × on hover deletes it (it takes the time's place). */
+.steps__t.is-renamable, .fx-step__t.is-renamable { cursor: text; }
+.steps__row .su-tasks__edit, .steps-card__row .su-tasks__edit, .fx-step .su-tasks__edit { font-size: inherit !important; padding: 0 !important; background: transparent; border: 0 !important; border-bottom: 1px solid var(--fg-tertiary) !important; color: var(--fg); outline: none; }
+.fx-step__x { display: none; flex: none; width: 20px; height: 20px; place-items: center; border-radius: 5px; color: var(--fg-tertiary); }
+.fx-step:hover .fx-step__x { display: grid; }
+.fx-step:hover .fx-step__d { display: none; }
+.fx-step__x:hover { color: var(--fg); background: var(--fill); }
+.fx-step__x svg { width: 8px; height: 8px; fill: none; stroke: currentColor; stroke-width: 1.3; }

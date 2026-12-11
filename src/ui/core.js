@@ -158,6 +158,23 @@ function tickStep(t, it) {
   it.done = !it.done;
   api.item(t.id, 'toggle', it.id).then((s) => s && (S = s));
 }
+// Click a step's name to rename it in place (Enter saves, Escape cancels).
+function renameStepOn(node, t, it) {
+  node.title = 'Click to rename';
+  node.classList.add('is-renamable');
+  node.addEventListener('pointerdown', (e) => e.stopPropagation());
+  node.addEventListener('click', (e) => {
+    e.stopPropagation();
+    inlineEdit(node, it.title, 300, async (v) => {
+      if (!v || v === it.title) return;
+      it.title = v;
+      node.textContent = v;
+      const s = await api.item(t.id, 'rename', it.id, v);
+      if (s) S = s;
+    });
+  });
+}
+
 // Clicking +n shows every step of that task until you click anywhere else.
 let stepsOpen = null;
 document.addEventListener('pointerdown', (e) => {
@@ -189,7 +206,9 @@ function stepsEl(t) {
       setTimeout(render, strike ? 0 : 260);
     });
     const n = strike ? items.indexOf(it) + 1 : left.indexOf(it) + 1;
-    li.append(c, el('span', 'steps__n', String(n)), el('span', 'steps__t', it.title));
+    const name = el('span', 'steps__t', it.title);
+    if (!it.done) renameStepOn(name, t, it);
+    li.append(c, el('span', 'steps__n', String(n)), name);
     ul.append(li);
   }
   // The rest as +n at the end of the last shown step's line.
@@ -231,7 +250,9 @@ function openSteps(host, t) {
         api.item(t.id, 'delete', it.id).then((s) => s && (S = s));
         draw();
       });
-      li.append(c, el('span', 'steps__n', num), el('span', 'steps__t', it.title), x);
+      const name = el('span', 'steps__t', it.title);
+      renameStepOn(name, t, it);
+      li.append(c, el('span', 'steps__n', num), name, x);
       list.append(li);
     });
   };
