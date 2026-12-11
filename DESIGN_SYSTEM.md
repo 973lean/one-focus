@@ -205,7 +205,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 ## Flex (v0.57)
 
 - Flex is the Now screen. With only **Time** on it is pixel-identical to Now; the window keeps its size.
-- Containers sit in a split tree (rows and columns) with 8px gutters; the tree is inset 36px from the top (the menu bar) and 8px elsewhere. Every container except Time has a 2.5% fill and 12px radius; Time has none.
+- Containers sit in a split tree (rows and columns) with 8px gutters; the tree is inset 36px from the top (the menu bar) and 8px elsewhere. Every container, Time included, is the same #111112 surface with a 12px radius. The Map schedule is centred, up to 560px wide, with room either side.
 - Header strip: 24px, hidden at rest, fades in on hover over the top of the box: a 6-dot grip, an 11px uppercase tertiary name, × on the right (not on Time). Map's name opens the Planner pop-up.
 - Move: drag the grip; the nearest edge of the box under the pointer (diagonal quadrants) shows a 2px secondary line on that edge plus a 4% fill on that half. Drop = 50/50 of the target. Esc or a drop outside cancels.
 - Resize: the gutter shows a hairline on hover; minimum 160 × 100 per box, 240 × 180 for Time. Double-click a gutter to even it out.
