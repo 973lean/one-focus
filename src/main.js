@@ -463,8 +463,15 @@ function editLocally(id, fields) {
   const upd = (list) => (list || []).map((t) => (t.id === id ? { ...t, ...fields } : t));
   today = { ...today, open: upd(today.open), done: upd(today.done), recent: upd(today.recent) };
   pendingEdit.set(id, { ...(pendingEdit.get(id) || {}), ...fields });
+  editSentAt.delete(id);
 }
-const confirmEdit = (id) => () => (pendingEdit.delete(id), pendingEdit.delete(rid(id)));
+// Google has the edit: it's dropped once a sync that started after this has read
+// it back. Dropping it at once let a sync already in flight (fetched before the
+// edit) put the old title or notes back.
+const editSentAt = new Map(); // task id -> when Google confirmed its pending edit
+const confirmEdit = (id) => () => {
+  for (const k of [id, rid(id)]) if (pendingEdit.has(k)) editSentAt.set(k, Date.now());
+};
 
 // Wait for any sync in flight, then run a fresh one (used after edits).
 async function resync() {
@@ -508,6 +515,7 @@ async function doSync() {
       .map((t) => (pendingDone.has(t.id) && t.status !== 'completed' ? { ...t, status: 'completed', completed: pendingDone.get(t.id) } : t))
       .map((t) => (pendingOpen.has(t.id) && t.status === 'completed' ? { ...t, status: 'needsAction', completed: null } : t))
       .map((t) => (pendingEdit.has(t.id) ? { ...t, ...pendingEdit.get(t.id) } : t));
+    for (const [k, at] of editSentAt) if (at < fetchedAt) editSentAt.delete(k), pendingEdit.delete(k);
     // Subtasks are a task's "items" (a checklist), in list order.
     const itemsOf = {};
     for (const c of raw.filter((x) => x.parent && (x.title || '').trim()).sort(byPosition))
@@ -1127,6 +1135,8 @@ function cleanFlex(f) {
       const u = (o.tasks && typeof o.tasks === 'object' && o.tasks) || {};
       return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide' };
     })(),
+    // Map container's own settings: work hours (Day structure) shown as bands.
+    map: { hours: !!(o.map && typeof o.map === 'object' && o.map.hours) },
   };
   return { tree, tones, opts };
 }

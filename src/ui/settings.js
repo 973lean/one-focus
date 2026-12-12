@@ -231,7 +231,7 @@ function renderSettings() {
       const inp = el('input');
       inp.type = 'time';
       inp.value = v;
-      inp.addEventListener('change', () => inp.value && autoSave({ times: ap.times.map((x, j) => (j === i ? inp.value : x)) }));
+      onCommit(inp, (v) => autoSave({ times: ap.times.map((x, j) => (j === i ? v : x)) }));
       const rm = el('button', 'act', '×');
       rm.addEventListener('click', () => autoSave({ times: ap.times.filter((_, j) => j !== i) }));
       times.append(inp, rm);

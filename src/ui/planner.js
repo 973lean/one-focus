@@ -531,7 +531,6 @@ function timeEditor(t) {
   const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const onDay = (ref, v) => { const [h, mi] = v.split(':').map(Number); const d = new Date(ref); d.setHours(h, mi, 0, 0); return d.toISOString(); };
   const after = async () => {
-    if (document.activeElement) document.activeElement.blur(); // let the sheet redraw
     logData = await api.getLog();
     S = await api.getState();
     render();
@@ -548,8 +547,8 @@ function timeEditor(t) {
       if (ok && ok.ok === false) li.classList.add('is-bad');
       after();
     };
-    a.addEventListener('change', save);
-    b.addEventListener('change', save);
+    onCommit(a, save);
+    onCommit(b, save);
     const del = el('button', 'act x', '×');
     del.title = 'Delete this stretch';
     del.addEventListener('click', async () => (await api.editSession('delete', { key: x.key, start: x.start }), after()));
@@ -562,8 +561,8 @@ function timeEditor(t) {
     const a = timeIn(Date.parse(open.start));
     const b = timeIn(null);
     b.title = 'Ended at';
-    a.addEventListener('change', async () => (a.value && (await api.editSession('openStart', null, { start: onDay(open.start, a.value) })), after()));
-    b.addEventListener('change', async () => (b.value && (await api.editSession('stopAt', null, { at: onDay(Date.now(), b.value) })), after()));
+    onCommit(a, async (v) => (await api.editSession('openStart', null, { start: onDay(open.start, v) }), after()));
+    onCommit(b, async (v) => (await api.editSession('stopAt', null, { at: onDay(Date.now(), v) }), after()));
     li.append(el('span', 'day', 'Now'), a, el('span', 'dash', '–'), b, el('span', 'len', hLen((Date.now() - Date.parse(open.start)) / 60e3)));
     list.append(li);
   }
@@ -1823,15 +1822,16 @@ function renderSheet() {
     const name = el('input', 'su-sheet__name');
     name.type = 'text';
     name.value = t.title;
-    name.addEventListener('change', async () => {
-      if (!name.value.trim()) return;
+    onCommit(name, async (v) => {
+      if (!v.trim() || v.trim() === t.title) return;
       if (m.repeat && !(await askRepeat(t))) return (name.value = t.title);
-      S = await api.taskDetail(t.id, { title: name.value.trim() });
+      S = await api.taskDetail(t.id, { title: v.trim() });
+      render();
     });
     const notes = el('textarea');
     notes.placeholder = 'Notes';
     notes.value = t.notes || '';
-    notes.addEventListener('change', async () => (S = await api.taskDetail(t.id, { notes: notes.value })));
+    onCommit(notes, async (v) => ((S = await api.taskDetail(t.id, { notes: v })), render()));
     const when = el(
       'p',
       'when',
@@ -2054,8 +2054,7 @@ function renderSheet() {
     const i = el('input');
     i.type = 'time';
     i.value = v;
-    i.addEventListener('change', () => i.value && onChange(i.value));
-    return i;
+    return onCommit(i, onChange);
   };
   const rangeRow = (pair, onChange, onRemove, named) => {
     const r = el('div', 'su-range-row' + (named ? ' is-named' : ''));
@@ -2283,6 +2282,11 @@ $('su-structure').addEventListener('click', () => {
   renderSetup();
 });
 $('su-close').addEventListener('click', () => (setupMode ? api.windowAction('close') : setView('now')));
+
+// The sheet holds still while you type in it; once focus leaves it, catch up.
+$('su-sheet').addEventListener('focusout', (e) => {
+  if (!e.relatedTarget || !$('su-sheet').contains(e.relatedTarget)) setTimeout(() => view === 'setup' && renderSetup(), 0);
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && view === 'setup' && suSheet && !e.target.matches('input, textarea')) {

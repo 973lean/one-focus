@@ -50,6 +50,27 @@ function el(tag, cls, text) {
   return e;
 }
 
+// A field's edit is saved when you leave it, press Enter (not in a textarea), or
+// the window loses focus: clicking off the Planner hides it without the field
+// ever blurring, so 'change' alone loses the edit. Time fields can't use
+// 'change' at all: Chromium fires it as each digit lands (10:15 saves 01:30 first).
+const fieldCommits = new Set();
+function onCommit(i, fn) {
+  let last = i.value;
+  const go = () => {
+    fieldCommits.delete(go);
+    const v = i.value;
+    if (v === last || (i.type === 'time' && !v)) return;
+    last = v;
+    setTimeout(() => fn(v), 0); // after focus has landed on whatever was clicked next
+  };
+  i.addEventListener('input', () => fieldCommits.add(go));
+  i.addEventListener('blur', go);
+  if (i.tagName !== 'TEXTAREA') i.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), i.blur()));
+  return i;
+}
+window.addEventListener('blur', () => [...fieldCommits].forEach((f) => f()));
+
 // ---------- views ----------
 
 // The Setup window (on the main monitor) loads this page with ?mode=setup.

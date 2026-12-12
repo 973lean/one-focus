@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', ...(o.tasks || {}) } };
+  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) } };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -53,10 +53,13 @@ function fxBox(c) {
   box.dataset.c = c;
   box.id = 'fx-' + c;
   box.append(fxHead(c), el('div', 'fx-body'), fxTonePill(c));
-  if (c === 'map') box.querySelector('.fx-body').classList.add('fx-scroll');
+  if (c === 'map') {
+    box.querySelector('.fx-body').classList.add('fx-scroll');
+    box.append(fxBoxOptsBtn('map'));
+  }
   if (c === 'tasks') {
     box.querySelector('.fx-body').classList.add('fx-scroll', 'vw-list');
-    box.append(fxTaskOptsBtn());
+    box.append(fxBoxOptsBtn('tasks'));
   }
   fxBoxes[c] = box;
   return box;
@@ -463,7 +466,7 @@ function renderFlex() {
   fxWasMulti = fxMulti();
   fxPaintTones();
   paintDock();
-  if (fxTMenu && !(view === 'now' && fxBoxes.tasks && fxBoxes.tasks.isConnected)) fxTMenuClose();
+  if (fxTMenu && !(view === 'now' && fxBoxes[fxTMenu.c] && fxBoxes[fxTMenu.c].isConnected)) fxTMenuClose();
   if (view !== 'now' || fxDrag) return;
   fxPaint(false);
 }
@@ -494,6 +497,7 @@ function fxNeedLog() {
 function fxPaintMap(force) {
   const body = fxBox('map').querySelector('.fx-body');
   if (!force && (suDrag || suDraft || (typeof blMenu !== 'undefined' && blMenu && body.contains(blMenu)) || (body.contains(document.activeElement) && document.activeElement.matches('input')))) return;
+  fxBox('map').classList.toggle('is-hours', fxOpts().map.hours);
   const [h0, h1] = suHours();
   const keep = body.scrollTop;
   body.replaceChildren(dayCard(0, new Date(), h0, h1, { wide: true }));
@@ -520,46 +524,53 @@ function fxPaintTasks(force) {
   body.scrollTop = keep;
 }
 
-// Tasks' own settings: a small button at the box's bottom-left (with the pointer
-// near), opening a card above it. Which days, how many steps, done steps.
-let fxTMenu = null;
-function fxTaskOptsBtn() {
+// A box's own settings (Map, Tasks): a small button at its bottom-left (with the
+// pointer near), opening a card above it.
+let fxTMenu = null; // { c, el }
+function fxBoxOptsBtn(c) {
   const b = el('button', 'fx-topts');
-  b.title = 'Tasks settings';
-  b.setAttribute('aria-label', 'Tasks settings');
+  b.title = FX_LABEL[c] + ' settings';
+  b.setAttribute('aria-label', b.title);
   b.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 3.5h8M2 8.5h8"/><circle cx="4.5" cy="3.5" r="1.3"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>';
-  b.addEventListener('click', () => (fxTMenu ? fxTMenuClose() : fxTMenuOpen()));
+  b.addEventListener('click', () => {
+    const was = fxTMenu && fxTMenu.c;
+    fxTMenuClose();
+    if (was !== c) fxTMenuOpen(c);
+  });
   return b;
 }
-const fxTMenuAway = (e) => fxTMenu && !fxTMenu.contains(e.target) && !e.target.closest('.fx-topts') && fxTMenuClose();
+const fxTMenuAway = (e) => fxTMenu && !fxTMenu.el.contains(e.target) && !e.target.closest('.fx-topts') && fxTMenuClose();
 const fxTMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), fxTMenuClose());
-function fxTMenuOpen() {
-  fxTMenu = el('div', 'bl-mini fx-tmenu');
-  document.body.append(fxTMenu);
-  fxBox('tasks').classList.add('is-opts');
+function fxTMenuOpen(c) {
+  fxTMenu = { c, el: el('div', 'bl-mini fx-tmenu') };
+  document.body.append(fxTMenu.el);
+  fxBox(c).classList.add('is-opts');
   document.addEventListener('pointerdown', fxTMenuAway, true);
   document.addEventListener('keydown', fxTMenuKey, true);
   fxTMenuPaint();
 }
 function fxTMenuClose() {
   if (!fxTMenu) return;
-  fxTMenu.remove();
+  const { c } = fxTMenu;
+  fxTMenu.el.remove();
   fxTMenu = null;
-  fxBox('tasks').classList.remove('is-opts');
-  const b = fxBox('tasks').querySelector('.fx-topts');
+  fxBox(c).classList.remove('is-opts');
+  const b = fxBox(c).querySelector('.fx-topts');
   if (b) b.blur();
   document.removeEventListener('pointerdown', fxTMenuAway, true);
   document.removeEventListener('keydown', fxTMenuKey, true);
 }
 function fxTMenuPaint() {
   if (!fxTMenu) return;
-  const btn = fxBox('tasks').querySelector('.fx-topts');
+  const { c, el: menu } = fxTMenu;
+  const btn = fxBox(c).querySelector('.fx-topts');
   if (!btn || !btn.isConnected) return fxTMenuClose();
   const o = fxOpts();
   const set = (patch) => {
-    const opts = { ...o, tasks: { ...o.tasks, ...patch } };
+    const opts = { ...o, [c]: { ...o[c], ...patch } };
     S.settings.flex.opts = opts;
-    fxPaintTasks(true);
+    if (c === 'tasks') fxPaintTasks(true);
+    else fxPaintMap(true);
     fxTMenuPaint();
     fxStore({ opts });
   };
@@ -580,18 +591,22 @@ function fxTMenuPaint() {
     r.append(l, ctl);
     return r;
   };
-  const t = o.tasks;
-  fxTMenu.replaceChildren(row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'));
-  if (feat('items'))
-    fxTMenu.append(
-      row('Steps', seg([[0, 'None'], [1, '1'], ['all', 'All']], t.steps, (v) => set({ steps: v })), 'How many of a task\u2019s next steps show under it'),
-      row('Done steps', seg([['hide', 'Hide'], ['strike', 'Cross out']], t.done, (v) => set({ done: v })))
-    );
+  if (c === 'map') {
+    menu.replaceChildren(row('Work hours', seg([[false, 'Off'], [true, 'On']], o.map.hours, (v) => set({ hours: v })), 'Shade the time outside your work hours and mark your work blocks (Day structure)'));
+  } else {
+    const t = o.tasks;
+    menu.replaceChildren(row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'));
+    if (feat('items'))
+      menu.append(
+        row('Steps', seg([[0, 'None'], [1, '1'], ['all', 'All']], t.steps, (v) => set({ steps: v })), 'How many of a task’s next steps show under it'),
+        row('Done steps', seg([['hide', 'Hide'], ['strike', 'Cross out']], t.done, (v) => set({ done: v })))
+      );
+  }
   // Above the button, kept on screen.
   const r = btn.getBoundingClientRect();
-  const w = fxTMenu.offsetWidth;
-  fxTMenu.style.left = Math.max(10, Math.min(r.left, innerWidth - w - 10)) + 'px';
-  fxTMenu.style.bottom = innerHeight - r.top + 8 + 'px';
+  const w = menu.offsetWidth;
+  menu.style.left = Math.max(10, Math.min(r.left, innerWidth - w - 10)) + 'px';
+  menu.style.bottom = innerHeight - r.top + 8 + 'px';
 }
 
 // Subtasks: the running task's steps, ticked here like in View.
@@ -706,7 +721,23 @@ function fxOver(ms) {
 function fxPaintRing() {
   const body = fxBox('ring').querySelector('.fx-body');
   const cur = S.current;
-  if (!cur || isHold(cur)) return body.replaceChildren();
+  let wrap = body.querySelector('.fx-ring');
+  if (!wrap) {
+    wrap = el('div', 'fx-ring');
+    wrap.innerHTML = '<svg viewBox="0 0 100 100"><circle class="fx-ring__track" cx="50" cy="50" r="44"/><circle class="fx-ring__fill" cx="50" cy="50" r="44" pathLength="100"/></svg><div class="fx-ring__mid"><span class="v"></span><span class="k"></span></div>';
+    body.replaceChildren(wrap);
+  }
+  // Nothing running: just the outline.
+  const idle = !cur || isHold(cur);
+  wrap.classList.toggle('is-empty', idle);
+  if (idle) {
+    wrap.classList.remove('is-over', 'is-long');
+    wrap.querySelector('.fx-ring__fill').style.strokeDasharray = '0 100';
+    wrap.querySelector('.v').textContent = '';
+    wrap.querySelector('.k').textContent = '';
+    wrap.removeAttribute('title');
+    return;
+  }
   const since = Date.parse(cur.since);
   const p = cur.googleId && planOf('g:' + cur.googleId);
   const g = goalOf(cur.key);
@@ -714,12 +745,6 @@ function fxPaintRing() {
   const on = S.tracked + (S.open && S.open.key === cur.key ? live() : 0);
   const pct = end ? Math.min(Math.max((Date.now() - since) / Math.max(end - since, 1), 0), 1) : 0;
   const left = end ? end - Date.now() : 0;
-  let wrap = body.querySelector('.fx-ring');
-  if (!wrap) {
-    wrap = el('div', 'fx-ring');
-    wrap.innerHTML = '<svg viewBox="0 0 100 100"><circle class="fx-ring__track" cx="50" cy="50" r="44"/><circle class="fx-ring__fill" cx="50" cy="50" r="44" pathLength="100"/></svg><div class="fx-ring__mid"><span class="v"></span><span class="k"></span></div>';
-    body.replaceChildren(wrap);
-  }
   wrap.classList.toggle('is-over', !!end && left < 0);
   wrap.querySelector('.fx-ring__fill').style.strokeDasharray = `${end ? Math.round(pct * 100) : 0} 100`;
   const v = !end ? dur(on) : left >= 0 ? dur(left + 59e3) : fxOver(-left);
