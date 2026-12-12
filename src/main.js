@@ -1122,6 +1122,11 @@ function cleanFlex(f) {
       const u = (o.sub && typeof o.sub === 'object' && o.sub) || {};
       return { head: !!u.head, done: u.done === 'hide' ? 'hide' : 'show', last: !!u.last, num: !!u.num };
     })(),
+    // Tasks container's own settings: which days show, how many steps, done steps.
+    tasks: (() => {
+      const u = (o.tasks && typeof o.tasks === 'object' && o.tasks) || {};
+      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide' };
+    })(),
   };
   return { tree, tones, opts };
 }

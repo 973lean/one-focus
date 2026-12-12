@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) } };
+  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', ...(o.tasks || {}) } };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -54,7 +54,10 @@ function fxBox(c) {
   box.id = 'fx-' + c;
   box.append(fxHead(c), el('div', 'fx-body'), fxTonePill(c));
   if (c === 'map') box.querySelector('.fx-body').classList.add('fx-scroll');
-  if (c === 'tasks') box.querySelector('.fx-body').classList.add('fx-scroll', 'vw-list');
+  if (c === 'tasks') {
+    box.querySelector('.fx-body').classList.add('fx-scroll', 'vw-list');
+    box.append(fxTaskOptsBtn());
+  }
   fxBoxes[c] = box;
   return box;
 }
@@ -460,6 +463,7 @@ function renderFlex() {
   fxWasMulti = fxMulti();
   fxPaintTones();
   paintDock();
+  if (fxTMenu && !(view === 'now' && fxBoxes.tasks && fxBoxes.tasks.isConnected)) fxTMenuClose();
   if (view !== 'now' || fxDrag) return;
   fxPaint(false);
 }
@@ -507,12 +511,87 @@ function fxPaintTasks(force) {
   const typing = a && a.matches('input, textarea') && body.contains(a);
   if (typing && !(a.matches('.su-tasks__add') && !a.value)) return;
   const keep = body.scrollTop;
-  body.replaceChildren(tasksList({ inMain: true, flex: true }));
+  const to = fxOpts().tasks;
+  body.replaceChildren(tasksList({ inMain: true, flex: true, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
   if (typing) {
     const f = body.querySelector('.su-tasks__add');
     if (f) f.focus();
   }
   body.scrollTop = keep;
+}
+
+// Tasks' own settings: a small button at the box's bottom-left (with the pointer
+// near), opening a card above it. Which days, how many steps, done steps.
+let fxTMenu = null;
+function fxTaskOptsBtn() {
+  const b = el('button', 'fx-topts');
+  b.title = 'Tasks settings';
+  b.setAttribute('aria-label', 'Tasks settings');
+  b.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 3.5h8M2 8.5h8"/><circle cx="4.5" cy="3.5" r="1.3"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>';
+  b.addEventListener('click', () => (fxTMenu ? fxTMenuClose() : fxTMenuOpen()));
+  return b;
+}
+const fxTMenuAway = (e) => fxTMenu && !fxTMenu.contains(e.target) && !e.target.closest('.fx-topts') && fxTMenuClose();
+const fxTMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), fxTMenuClose());
+function fxTMenuOpen() {
+  fxTMenu = el('div', 'bl-mini fx-tmenu');
+  document.body.append(fxTMenu);
+  fxBox('tasks').classList.add('is-opts');
+  document.addEventListener('pointerdown', fxTMenuAway, true);
+  document.addEventListener('keydown', fxTMenuKey, true);
+  fxTMenuPaint();
+}
+function fxTMenuClose() {
+  if (!fxTMenu) return;
+  fxTMenu.remove();
+  fxTMenu = null;
+  fxBox('tasks').classList.remove('is-opts');
+  const b = fxBox('tasks').querySelector('.fx-topts');
+  if (b) b.blur();
+  document.removeEventListener('pointerdown', fxTMenuAway, true);
+  document.removeEventListener('keydown', fxTMenuKey, true);
+}
+function fxTMenuPaint() {
+  if (!fxTMenu) return;
+  const btn = fxBox('tasks').querySelector('.fx-topts');
+  if (!btn || !btn.isConnected) return fxTMenuClose();
+  const o = fxOpts();
+  const set = (patch) => {
+    const opts = { ...o, tasks: { ...o.tasks, ...patch } };
+    S.settings.flex.opts = opts;
+    fxPaintTasks(true);
+    fxTMenuPaint();
+    fxStore({ opts });
+  };
+  const seg = (choices, cur, pick) => {
+    const w = el('div', 'tabs st-seg');
+    for (const [v, label] of choices) {
+      const x = el('button', 'tab', label);
+      x.setAttribute('aria-selected', String(cur === v));
+      x.addEventListener('click', () => pick(v));
+      w.append(x);
+    }
+    return w;
+  };
+  const row = (label, ctl, tip) => {
+    const r = el('div', 'bl-mini__row');
+    const l = el('span', 'bl-mini__label', label);
+    if (tip) l.title = tip;
+    r.append(l, ctl);
+    return r;
+  };
+  const t = o.tasks;
+  fxTMenu.replaceChildren(row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'));
+  if (feat('items'))
+    fxTMenu.append(
+      row('Steps', seg([[0, 'None'], [1, '1'], ['all', 'All']], t.steps, (v) => set({ steps: v })), 'How many of a task\u2019s next steps show under it'),
+      row('Done steps', seg([['hide', 'Hide'], ['strike', 'Cross out']], t.done, (v) => set({ done: v })))
+    );
+  // Above the button, kept on screen.
+  const r = btn.getBoundingClientRect();
+  const w = fxTMenu.offsetWidth;
+  fxTMenu.style.left = Math.max(10, Math.min(r.left, innerWidth - w - 10)) + 'px';
+  fxTMenu.style.bottom = innerHeight - r.top + 8 + 'px';
 }
 
 // Subtasks: the running task's steps, ticked here like in View.
@@ -615,6 +694,13 @@ function fxPaintUpNext() {
   body.append(ul);
 }
 
+// Time over, to the second: +12m 7s (+1h 04m 7s past an hour).
+function fxOver(ms) {
+  const sec = Math.floor(ms / 1000);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return '+' + (h ? h + 'h ' + String(m).padStart(2, '0') : m) + 'm ' + (sec % 60) + 's';
+}
 // Focus ring: the running task's goal (or its planned length) as one big ring,
 // with the time left (or over) in the middle; no target, just time on it.
 function fxPaintRing() {
@@ -636,7 +722,9 @@ function fxPaintRing() {
   }
   wrap.classList.toggle('is-over', !!end && left < 0);
   wrap.querySelector('.fx-ring__fill').style.strokeDasharray = `${end ? Math.round(pct * 100) : 0} 100`;
-  wrap.querySelector('.v').textContent = end ? dur(Math.abs(left) + (left > 0 ? 59e3 : 0)) : dur(on);
+  const v = !end ? dur(on) : left >= 0 ? dur(left + 59e3) : fxOver(-left);
+  wrap.querySelector('.v').textContent = v;
+  wrap.classList.toggle('is-long', v.length > 8); // +1h 04m 7s: smaller, to stay inside the ring
   wrap.querySelector('.k').textContent = end ? (left >= 0 ? 'left' : 'over') : 'on task';
   wrap.title = end ? `${g ? 'Goal' : 'Planned end'} ${hm(end)} · ${dur(on)} on task` : `${dur(on)} on task`;
 }
@@ -670,7 +758,7 @@ let fxFoldTimer = 0;
 function fxQuiet() {
   const o = fxOpts();
   const running = !!(S && S.current && !isHold(S.current));
-  const quiet = !setupMode && view === 'now' && fxMulti() && o.autoHide && running && !fxDrag && !fxSize && !fxMenu && Date.now() - fxTouched > o.hideAfter * 1e3;
+  const quiet = !setupMode && view === 'now' && fxMulti() && o.autoHide && running && !fxDrag && !fxSize && !fxMenu && !fxTMenu && Date.now() - fxTouched > o.hideAfter * 1e3;
   for (const [c, b] of Object.entries(fxBoxes)) b.classList.toggle('is-stay', c === 'time' || o.stay.includes(c));
   const was = fxHost.classList.contains('is-quiet');
   if (quiet && !was) {

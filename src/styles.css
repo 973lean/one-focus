@@ -1026,8 +1026,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .su-tasks__list li.is-done .check { background: var(--fg-tertiary); border-color: transparent; }
 .su-tasks__list li.is-busy { opacity: 0.4; pointer-events: none; }
 .su-tasks__list li.empty { color: var(--fg-tertiary); cursor: default; }
-.su-tasks__add { margin-top: 10px; font-size: 14px !important; padding: 10px 6px !important; border-bottom-color: transparent !important; }
-.su-tasks__add:focus { border-bottom-color: var(--hairline) !important; }
 
 /* One Focus · View: time and date over every task. */
 /* Centred vertically while it fits (auto margins); scrolls when the list is long.
@@ -1093,11 +1091,16 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .app[data-view="settings"] .gear.clear-done { opacity: 0; pointer-events: none; }
 .near-gear .gear.clear-done { opacity: 1; pointer-events: auto; }
 .gear.clear-done svg { stroke-linecap: round; }
-/* Add a task: an input that appears near the pointer (or while typing). */
-.su-tasks__addwrap { padding: 14px 0 6px; }
-.su-tasks__add { width: 100%; font-size: 14px !important; padding: 10px 14px !important; border: 1px solid var(--hairline) !important; border-radius: 10px; background: rgba(245, 245, 244, 0.02); opacity: 0; transition: opacity var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+/* Add a task: the next row of the list, typed in place. Hidden until the pointer
+   is on it; then a faint placeholder over a dashed line. Its text starts where
+   the titles do (--add-in, set per list below). */
+.su-tasks__addwrap { padding: 0; }
+.su-tasks__add { display: block; width: 100%; margin: 0; font-size: 14px !important; padding: var(--add-y, 11px) 6px var(--add-y, 11px) var(--add-in, 6px) !important; border: 0 !important; border-bottom: 1px dashed var(--hairline) !important; border-radius: 0; background: none; opacity: 0; transition: opacity var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.su-tasks__add::placeholder { color: color-mix(in srgb, var(--fg-tertiary) 55%, transparent); }
 .su-tasks__addwrap:hover .su-tasks__add, .su-tasks__add:focus, .su-tasks__add:not(:placeholder-shown) { opacity: 1; }
-.su-tasks__add:focus { border-color: var(--fg-tertiary) !important; }
+.su-tasks__add:focus { border-bottom-color: var(--fg-tertiary) !important; }
+.su-tasks__addwrap, .su-tasks__addrow { --add-in: 61px; }
+.vw-list .su-tasks__addwrap, .vw-list .su-tasks__addrow { --add-in: 70px; --add-y: 12px; }
 
 /* View: bigger tick circles (and a matching running dot) for a screen you glance at. */
 .vw-list .su-tasks__list li { gap: 16px; }
@@ -1264,8 +1267,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .bl-group + .bl-group { margin-top: 6px; }
 .bl-list.bl-queue { margin-top: 6px; }
 .bl-list.bl-queue:empty { margin-top: 0; min-height: 8px; }
-.bl-add { padding: 6px 0 2px; }
-.bl-add .su-tasks__add { padding: 8px 12px !important; font-size: 13px !important; }
 .bl-side { flex-shrink: 0; display: inline-flex; align-items: center; gap: 12px; }
 /* Start / Stop on hover: the task you're on now. */
 .bl-start { display: none; flex-shrink: 0; font-size: 12px; color: var(--fg-secondary); }
@@ -1324,13 +1325,9 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 /* One left edge for every row (active cards and queued rows alike); the add
    field is a slim line, not a block. */
 .bl-list li.bl-row { padding-left: 10px; padding-right: 10px; }
-.bl-add { padding: 2px 0 0; }
-.bl-add .su-tasks__add { padding: 5px 10px !important; font-size: 13px !important; border-color: transparent !important; background: none; }
-.bl-add:hover .su-tasks__add, .bl-add .su-tasks__add:focus { border-color: var(--hairline) !important; }
 .bl-group + .bl-group { margin-top: 0; }
 .bl-notes { display: block; }
 .bl-notes > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.bl-add .su-tasks__add { margin-top: 0; }
 .bl-group .bl-head.is-group { padding-top: 16px; }
 
 /* Day tabs: quiet until the pointer is on the list (or one is picked). */
@@ -1423,7 +1420,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .su-tasks__list li.su-tasks__sec { cursor: default; border-bottom: 0; padding: 22px 6px 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-tertiary); }
 .su-tasks__list li.su-tasks__sec:first-child { padding-top: 4px; }
 .su-tasks__list li.su-tasks__sec:hover { background: none; }
-.su-tasks__list li.su-tasks__addrow { cursor: default; border-bottom: 0; padding: 4px 0; }
+.su-tasks__list li.su-tasks__addrow { cursor: default; border-bottom: 0; padding: 0; }
 .su-tasks__list li.su-tasks__addrow:hover { background: none; }
 .su-tasks__list li.su-tasks__addrow .su-tasks__add { opacity: 0; }
 .su-tasks__list li.su-tasks__addrow:hover .su-tasks__add, .su-tasks__list li.su-tasks__addrow .su-tasks__add:focus, .su-tasks__list li.su-tasks__addrow .su-tasks__add:not(:placeholder-shown) { opacity: 1; }
@@ -1431,9 +1428,11 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .st-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .st-chips .tab { font-size: 12px; padding: 5px 11px; border: 1px solid var(--hairline); border-radius: 999px; color: var(--fg-secondary); }
 .st-chips .tab[aria-pressed="true"] { background: rgba(245, 245, 244, 0.12); color: var(--fg); border-color: transparent; }
-/* The per-list add field folds to a thin strip until the pointer reaches it. */
-.su-tasks__list li.su-tasks__addrow { max-height: 14px; overflow: hidden; padding: 0; transition: max-height var(--dur) var(--ease); }
-.su-tasks__list li.su-tasks__addrow:hover, .su-tasks__list li.su-tasks__addrow:focus-within, .su-tasks__list li.su-tasks__addrow:has(.su-tasks__add:not(:placeholder-shown)) { max-height: 64px; padding: 6px 0 2px; }
+/* An add row with more below it (finished tasks, the next list) folds to a thin
+   strip until the pointer reaches it; the last one keeps its row's height. */
+.su-tasks__list li.su-tasks__addrow { overflow: hidden; padding: 0; transition: max-height var(--dur) var(--ease); }
+.su-tasks__list li.su-tasks__addrow:not(:last-child) { max-height: 14px; }
+.su-tasks__list li.su-tasks__addrow:hover, .su-tasks__list li.su-tasks__addrow:focus-within, .su-tasks__list li.su-tasks__addrow:has(.su-tasks__add:not(:placeholder-shown)) { max-height: 64px; }
 
 /* ---------- Steps: a task's next sub-tasks under its title (View) ---------- */
 .su-tasks__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1682,6 +1681,7 @@ button.fx-label:hover { color: var(--fg); }
 /* A narrow Tasks box: titles first; the time pill and the minutes step aside. */
 @container (max-width: 340px) {
   #fx-tasks .time-pill, #fx-tasks .su-tasks__list li > .d, #fx-tasks .su-tasks__n { display: none; }
+  #fx-tasks .su-tasks__addwrap, #fx-tasks .su-tasks__addrow { --add-in: 42px; }
 }
 /* Beside other boxes the time scales with the box's height too, so the task and
    its buttons always fit; a clear 28px on top for the header strip. */
@@ -1790,6 +1790,7 @@ button.fx-label:hover { color: var(--fg); }
 .fx-ring.is-over .fx-ring__fill { stroke: #E46860; }
 .fx-ring__mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .fx-ring__mid .v { font-size: clamp(16px, min(12cqw, 11cqh), 40px); font-weight: 500; letter-spacing: -0.02em; color: var(--fg); font-variant-numeric: tabular-nums; }
+.fx-ring.is-long .fx-ring__mid .v { font-size: clamp(13px, min(8cqw, 7.4cqh), 28px); }
 .fx-ring__mid .k { font-size: 11px; color: var(--fg-tertiary); }
 /* Flex Map: no logged-time ticks in the margin (the Planner keeps them). */
 #fx-map .su-actual { display: none; }
@@ -1814,3 +1815,12 @@ button.fx-label:hover { color: var(--fg); }
 input[type="number"].fx-menu__min { width: 40px; padding: 2px 0; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .fx-menu__min::-webkit-inner-spin-button { opacity: 0.4; }
 .fx-menu__unit { font-size: 12px; color: var(--fg-tertiary); }
+
+/* Flex · Tasks: its own settings, a small button at the bottom-left that
+   appears with the pointer near; the card opens above it. */
+.fx-topts { position: absolute; left: 8px; bottom: 6px; z-index: 4; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border-radius: 6px; color: var(--fg-tertiary); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.fx-topts svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; }
+.fx-topts circle { fill: var(--fx-surface); }
+.flex.is-multi .fx-box.is-low > .fx-topts, .fx-box.is-opts > .fx-topts, .fx-topts:focus-visible { opacity: 1; pointer-events: auto; }
+.fx-topts:hover, .fx-box.is-opts > .fx-topts { color: var(--fg); background: var(--fill); }
+.bl-mini.fx-tmenu { position: fixed; left: 0; bottom: 0; z-index: 90; width: 300px; }

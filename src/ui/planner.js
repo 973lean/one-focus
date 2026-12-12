@@ -1266,7 +1266,7 @@ function tasksList(opts = {}) {
       if (pill) line.append(pill);
       if (pill && pill.classList.contains('is-late')) li.classList.add('is-late');
       mainCol.append(line);
-      const st = feat('items') && stepsEl(t);
+      const st = feat('items') && stepsEl(t, opts.steps);
       if (st) mainCol.append(st);
     }
     // With the time in its pill, the right side keeps just the length.
@@ -1309,7 +1309,7 @@ function tasksList(opts = {}) {
   // Tasks with a time sort by that time, so only the rest can be moved.
   const only = opts.only || null; // one list (View's tab)
   // View's day filter (corner pill): open tasks by day; done ones hide on Tomorrow.
-  const tab = opts.inMain && !opts.flex ? dayTab() : 'all'; // Flex's Tasks: always the whole list
+  const tab = opts.flex ? opts.day || 'all' : opts.inMain ? dayTab() : 'all'; // Flex's Tasks: its own setting
   const inTab = (t) => tab === 'all' || (tab === 'today' ? taskDay(t) === S.todayDate : taskDay(t) === tomorrowKey());
   const inOnly = (t) => !only || (t.list || S.mainListId) === only;
   // Every task keeps its place in the list, timed or not; a time only adds
@@ -1359,16 +1359,28 @@ function tasksList(opts = {}) {
     inp.focus();
     inp.select();
   };
+  const add = el('input', 'su-tasks__add');
+  add.type = 'text';
+  add.maxLength = 300;
+  add.placeholder = 'Add a task';
   if (!S.connected) ul.append(el('li', 'empty', 'Connect Google Tasks in Settings to see your list here.'));
   // Finished in the last 24 hours follow straight on (they clear by themselves
   // a day later; the corner button clears them all now).
   const recent = tab === 'tomorrow' ? [] : S.today.recent || S.today.done;
   const extra = only ? [] : (S.settings.extraLists || []).filter((x) => x && x !== S.mainListId);
+  // Add a task: a row right after the open tasks, where the new one will land.
+  const addRow = () => {
+    const li = el('li', 'su-tasks__addrow');
+    li.append(add);
+    return li;
+  };
   if (only) {
     for (const t of S.today.open.filter(inOnly).filter(notRun).filter(inTab)) ul.append(row(t, false));
+    ul.append(addRow());
     for (const t of recent.filter(inOnly)) ul.append(row(t, true));
   } else if (!extra.length) {
     for (const t of S.today.open.filter(notRun).filter(inTab)) ul.append(row(t, false));
+    ul.append(addRow());
     for (const t of recent) ul.append(row(t, true));
   } else {
     // Several Google lists: one plain section per list, each with its own add field.
@@ -1377,7 +1389,6 @@ function tasksList(opts = {}) {
     for (const id of [S.mainListId, ...extra]) {
       ul.append(el('li', 'su-tasks__sec', id === S.mainListId ? S.settings.listName || names[id] || 'Tasks' : names[id] || 'List'));
       for (const t of S.today.open.filter((x) => inList(x, id) && notRun(x) && inTab(x))) ul.append(row(t, false));
-      for (const t of recent.filter((x) => inList(x, id))) ul.append(row(t, true));
       const li = el('li', 'su-tasks__addrow');
       const inp = el('input', 'su-tasks__add');
       inp.type = 'text';
@@ -1394,15 +1405,9 @@ function tasksList(opts = {}) {
       });
       li.append(inp);
       ul.append(li);
+      for (const t of recent.filter((x) => inList(x, id))) ul.append(row(t, true));
     }
   }
-  // Add a task: a quiet field that appears when the pointer comes near.
-  const addWrap = el('div', 'su-tasks__addwrap');
-  const add = el('input', 'su-tasks__add');
-  add.type = 'text';
-  add.maxLength = 300;
-  add.placeholder = 'Add a task';
-  addWrap.append(add);
   add.addEventListener('keydown', async (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') return add.blur();
@@ -1425,7 +1430,6 @@ function tasksList(opts = {}) {
     box.append(sec);
   }
   box.append(ul);
-  if (!extra.length) box.append(addWrap); // with sections, each list has its own field
   return box;
 }
 

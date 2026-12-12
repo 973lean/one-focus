@@ -183,11 +183,12 @@ document.addEventListener('pointerdown', (e) => {
     setTimeout(render, 0);
   }
 }, true);
-function stepsEl(t) {
+// o: a container's own { cap, strike } (Flex's Tasks); otherwise View's settings.
+function stepsEl(t, o) {
   const items = t.items || [];
   const left = items.filter((x) => !x.done);
-  const cap = stepsOpen === t.id ? Infinity : stepsCap();
-  const strike = stepsStrike();
+  const cap = stepsOpen === t.id ? Infinity : o && o.cap !== undefined ? o.cap : stepsCap();
+  const strike = o && o.strike !== undefined ? o.strike : stepsStrike();
   if (cap <= 0 || !(strike ? items.length : left.length)) return null;
   const ul = el('ul', 'steps' + (stepsOpen === t.id ? ' is-all' : ''));
   // Cross out: done steps keep their place up to the last open one shown.
