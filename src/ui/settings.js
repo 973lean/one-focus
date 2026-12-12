@@ -698,3 +698,39 @@ document.querySelectorAll('#s-now-color .swatch[data-v]').forEach((b) =>
 );
 $('s-now-hex').addEventListener('input', (e) => document.documentElement.style.setProperty('--now', e.target.value));
 $('s-now-hex').addEventListener('change', async (e) => ((S = await api.updateSettings({ nowColor: e.target.value })), render()));
+
+// ---------- Changes: the log of releases, as a pop-up ----------
+
+function openChangelog() {
+  document.querySelectorAll('.cl-modal').forEach((m) => m.remove());
+  const back = el('div', 'su-modal cl-modal');
+  const box = el('div', 'su-modal__box cl-box');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Changes');
+  const close = () => (back.remove(), document.removeEventListener('keydown', key, true), $('st-changes').focus());
+  const key = (e) => e.key === 'Escape' && (e.stopPropagation(), close());
+  const top = el('div', 'cl-top');
+  const x = el('button', 'cl-x');
+  x.setAttribute('aria-label', 'Close');
+  x.title = 'Close';
+  x.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
+  x.addEventListener('click', close);
+  top.append(el('h2', null, 'Changes'), x);
+  const list = el('div', 'cl-list');
+  for (const c of CHANGELOG) {
+    const entry = el('section', 'cl-entry');
+    const h = el('h3', 'cl-h');
+    h.append(el('span', 'cl-v', 'v' + c.v), el('span', 'cl-d', c.date));
+    const ul = el('ul', 'cl-items');
+    for (const it of c.items) ul.append(el('li', null, it));
+    entry.append(h, ul);
+    list.append(entry);
+  }
+  box.append(top, list);
+  back.append(box);
+  back.addEventListener('pointerdown', (e) => e.target === back && close());
+  document.addEventListener('keydown', key, true);
+  document.body.append(back);
+  x.focus();
+}
+$('st-changes').addEventListener('click', openChangelog);

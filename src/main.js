@@ -1125,6 +1125,7 @@ function cleanFlex(f) {
     hideAfter: Number.isFinite(+o.hideAfter) && +o.hideAfter >= 10 && +o.hideAfter <= 3600 ? Math.round(+o.hideAfter) : 60, // seconds away before it does
     stay: (Array.isArray(o.stay) ? o.stay : ['subtasks']).filter((k) => FLEX_KINDS.includes(k) && k !== 'time'),
     upNext: [1, 2, 3, 4, 5].includes(+o.upNext) ? +o.upNext : 3,
+    empty: o.empty === 'hide' ? 'hide' : 'keep', // containers with nothing in them: stay, or fold away until they have something
     // Subtasks container: the active step as a heading, done steps shown/hidden, done last, numbers.
     sub: (() => {
       const u = (o.sub && typeof o.sub === 'object' && o.sub) || {};

@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) } };
+  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) } };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -34,15 +34,19 @@ function fxTree() {
   return t;
 }
 const fxMulti = () => !Flex.isLeaf(fxTree());
-// What is laid out: the tree, or, while auto-hide has folded it, only Time and the kept ones,
-// so they take the room the faded ones left. Edits always go to fxTree().
+// What is laid out: the tree less the empty ones folded away (Empty: Hide), and,
+// while auto-hide has folded it, less all but Time and the kept ones, so the rest
+// take the room they left. Edits always go to fxTree().
 let fxFolded = false;
+let fxGone = []; // empty containers out of the layout
 function fxShown() {
-  let t = fxTree();
-  if (!fxFolded) return t;
-  const stay = fxOpts().stay;
-  for (const c of Flex.list(t)) if (c !== 'time' && !stay.includes(c)) t = Flex.remove(t, c);
-  return t;
+  const t = fxTree();
+  const gone = [...fxGone];
+  if (fxFolded) {
+    const stay = fxOpts().stay;
+    for (const c of Flex.list(t)) if (c !== 'time' && !stay.includes(c)) gone.push(c);
+  }
+  return Flex.prune(t, gone);
 }
 
 // ---------- containers ----------
@@ -132,12 +136,12 @@ function fxLayout() {
   fxHost.classList.toggle('is-multi', fxMulti());
   if (sig === fxSig) return false;
   fxSig = sig;
-  const node = (n, path) => {
+  const node = (n) => {
     if (Flex.isLeaf(n)) return fxBox(n.c);
     const wrap = el('div', 'fx-split fx-' + n.s);
     n.k.forEach((k, i) => {
-      if (i) wrap.append(fxGutter(n, path, i - 1));
-      const child = node(k, [...path, i]);
+      if (i) wrap.append(fxGutter(n, i - 1));
+      const child = node(k);
       child.style.flex = `${n.f[i]} 1 0px`;
       wrap.append(child);
     });
@@ -145,7 +149,7 @@ function fxLayout() {
   };
   // Moving a box out of the DOM and back resets its scroll: keep it.
   for (const x of fxRoot.querySelectorAll('.fx-scroll')) fxScrollKeep.set(x, x.scrollTop);
-  const top = node(tree, []);
+  const top = node(tree);
   top.style.flex = '1 1 0px';
   fxRoot.replaceChildren(top);
   for (const x of fxRoot.querySelectorAll('.fx-scroll')) if (fxScrollKeep.has(x)) x.scrollTop = fxScrollKeep.get(x);
@@ -153,10 +157,11 @@ function fxLayout() {
   return true;
 }
 
-function fxGutter(n, path, i) {
+// n is a split of the shown tree; n.p and n.ki say where it sits in the saved one.
+function fxGutter(n, i) {
   const g = el('div', 'fx-gut');
   g.title = 'Drag to resize · double-click to even out';
-  g.addEventListener('dblclick', () => !fxFolded && fxSave(Flex.even(fxTree(), path), true));
+  g.addEventListener('dblclick', () => !fxFolded && fxSave(Flex.even(fxTree(), n.p), true));
   g.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || fxFolded) return;
     e.preventDefault();
@@ -179,7 +184,7 @@ function fxGutter(n, path, i) {
     const lo = minOf(a, ax);
     const hi = total - minOf(b, ax);
     const start = row ? ra.left : ra.top;
-    fxSize = { path, i, tree: fxTree() };
+    fxSize = { tree: fxTree() };
     g.classList.add('is-on');
     g.setPointerCapture(e.pointerId);
     const move = (ev) => {
@@ -197,7 +202,7 @@ function fxGutter(n, path, i) {
       g.removeEventListener('pointercancel', up);
       const s = fxSize;
       fxSize = null;
-      if (s && s.a !== undefined) fxSave(Flex.resize(s.tree, s.path, s.i, s.a), false);
+      if (s && s.a !== undefined) fxSave(Flex.resize(s.tree, n.p, n.ki[i], s.a, n.ki[i + 1]), false);
     };
     g.addEventListener('pointermove', move);
     g.addEventListener('pointerup', up);
@@ -385,6 +390,7 @@ function fxMenuPaint() {
   fxMenu.replaceChildren(
     row('Active task', seg([['step', 'Subtask', 'The first unfinished subtask leads'], ['task', 'Task']], o.active, (v) => set({ active: v })), 'What the Time box shows for the running task'),
     row('Up next', seg([1, 2, 3, 4, 5].map((n) => [n, String(n)]), o.upNext, (v) => set({ upNext: v })), 'How many planned blocks Up next shows'),
+    row('Empty', seg([['keep', 'Keep'], ['hide', 'Hide']], o.empty, (v) => set({ empty: v })), 'Containers with nothing in them: stay as an empty box, or fold away until there is something to show'),
     row('Auto-hide', seg([[false, 'Off'], [true, 'On']], o.autoHide, (v) => set({ autoHide: v })), 'While a task runs and the pointer is away, containers fade until you come back')
   );
   if (o.autoHide) {
@@ -460,6 +466,7 @@ let fxWasMulti = null;
 function renderFlex() {
   if (setupMode || !S) return;
   fxBreakWatch();
+  fxEmptyCheck();
   fxLayout();
   // Light mode or the Planner switched off can change single/multi without a save.
   if (fxWasMulti !== null && fxWasMulti !== fxMulti()) fxWindow();
@@ -610,10 +617,11 @@ function fxTMenuPaint() {
 }
 
 // Subtasks: the running task's steps, ticked here like in View.
+const fxRunning = () => (S.current && S.current.googleId ? S.today.open.find((t) => t.id === S.current.googleId) : null);
 function fxPaintSubtasks() {
   const body = fxBox('subtasks').querySelector('.fx-body');
   if (body.contains(document.activeElement) && document.activeElement.matches('input')) return; // renaming
-  const cur = S.current && S.current.googleId ? S.today.open.find((t) => t.id === S.current.googleId) : null;
+  const cur = fxRunning();
   const items = (cur && cur.items) || [];
   body.replaceChildren();
   if (!cur || !items.length) return; // the box stays, empty
@@ -685,15 +693,19 @@ function fxPaintSubtasks() {
 }
 
 // Up next: the next planned blocks today (not the running one), soonest first.
-function fxPaintUpNext() {
-  const body = fxBox('upnext').querySelector('.fx-body');
+function fxUpNext() {
   const now = Date.now();
   const runId = S.current && S.current.googleId;
-  const blocks = S.today.open
+  return S.today.open
     .map((t) => ({ t, p: planOf('g:' + t.id) }))
     .filter(({ t, p }) => p && t.id !== runId && ld(new Date(p.start)) === S.todayDate && Date.parse(p.start) + p.mins * 60e3 > now)
     .sort((a, b) => Date.parse(a.p.start) - Date.parse(b.p.start))
     .slice(0, fxOpts().upNext);
+}
+function fxPaintUpNext() {
+  const body = fxBox('upnext').querySelector('.fx-body');
+  const now = Date.now();
+  const blocks = fxUpNext();
   body.replaceChildren();
   if (!blocks.length) return;
   const ul = el('ul', 'fx-next');
@@ -767,6 +779,44 @@ document.addEventListener('pointermove', (e) => {
 document.documentElement.addEventListener('mouseleave', () => {
   for (const b of Object.values(fxBoxes)) b.classList.remove('is-low', 'is-corner');
 });
+
+// ---------- empty containers (Flex settings → Empty: Hide) ----------
+
+// Nothing to show: Subtasks with no (unhidden) steps, Up next with no blocks, Focus with nothing running.
+// Map, Tasks and Insights always have something.
+function fxIsEmpty(c) {
+  if (c === 'subtasks') {
+    const items = (fxRunning() || {}).items || [];
+    return !items.length || (fxOpts().sub.done === 'hide' && items.every((x) => x.done));
+  }
+  if (c === 'upnext') return !fxUpNext().length;
+  if (c === 'ring') return !S.current || isHold(S.current);
+  return false;
+}
+// Like auto-hide: an emptied box fades (240ms), then folds out while the others glide
+// into its room; when it has something again it unfolds and fades in as they glide back.
+let fxGoing = null; // { key, anims, t } while emptied boxes fade
+function fxEmptyCheck() {
+  if (!S || setupMode || view !== 'now' || fxDrag || fxSize) return;
+  const tree = fxTree();
+  const want = fxOpts().empty === 'hide' ? FX_DOCK.filter((c) => Flex.has(tree, c) && fxIsEmpty(c)) : [];
+  const key = want.join();
+  if (fxGoing && fxGoing.key === key) return;
+  if (fxGoing) clearTimeout(fxGoing.t), fxGoing.anims.forEach((a) => a.cancel()), (fxGoing = null);
+  if (key === fxGone.join()) return;
+  const back = fxGone.some((c) => !want.includes(c));
+  const out = want.filter((c) => !fxGone.includes(c) && fxBoxes[c] && fxBoxes[c].isConnected);
+  if (!fxSig || back || !out.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return fxGoneSet(want, !!fxSig);
+  const anims = out.map((c) => fxBoxes[c].animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: FX_EASE, fill: 'forwards' }));
+  fxGoing = { key, anims, t: setTimeout(() => ((fxGoing = null), fxGoneSet(want, true), anims.forEach((a) => a.cancel())), 240) };
+}
+function fxGoneSet(want, animate) {
+  const before = animate ? fxRects() : null;
+  fxGone = want;
+  if (!fxLayout()) return;
+  fxPaint(true);
+  if (before) fxFlip(before);
+}
 
 // ---------- auto-hide: containers fade while you're away from the window ----------
 
@@ -886,7 +936,7 @@ function fxBack(pill, loud) {
 // Live bits once a second: the ring, auto-hide, the break countdown.
 setInterval(() => {
   if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'ring')) fxPaintRing();
-  if (S) fxQuiet();
+  if (S) fxQuiet(), fxEmptyCheck();
   if (!S || setupMode || view !== 'now' || !Flex.has(fxTree(), 'insights')) return;
   const body = fxBoxes.insights && fxBoxes.insights.querySelector('.fx-body');
   const old = body && body.querySelector('.fx-break');

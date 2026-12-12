@@ -118,15 +118,38 @@
     for (const i of path) n = n && n.k && n.k[i];
     return n;
   }
-  function resize(tree, path, i, a) {
+  // j: the other child of the pair when they aren't neighbours (a pruned view, see prune).
+  function resize(tree, path, i, a, j = i + 1) {
     tree = clone(tree);
     const n = at(tree, path);
-    if (!n || isLeaf(n) || i < 0 || i + 1 >= n.k.length) return tree;
-    const pair = n.f[i] + n.f[i + 1];
+    if (!n || isLeaf(n) || i < 0 || j <= i || j >= n.k.length) return tree;
+    const pair = n.f[i] + n.f[j];
     const x = Math.min(Math.max(a, 0), 1);
     n.f[i] = pair * x;
-    n.f[i + 1] = pair * (1 - x);
+    n.f[j] = pair * (1 - x);
     return tree;
+  }
+
+  // The tree with some containers left out, for showing only: a split left with
+  // one child gives way to it, nothing else merges, and each split keeps where it
+  // came from (p: its path in the full tree, ki: its children's indices there),
+  // so a gutter dragged in the view resizes the right pair in the full tree.
+  function prune(tree, gone) {
+    const go = (n, path) => {
+      if (isLeaf(n)) return gone.includes(n.c) && n.c !== 'time' ? null : { c: n.c };
+      const k = [];
+      const f = [];
+      const ki = [];
+      n.k.forEach((x, i) => {
+        const y = go(x, [...path, i]);
+        if (y) k.push(y), f.push(n.f[i]), ki.push(i);
+      });
+      if (!k.length) return null;
+      if (k.length === 1) return k[0];
+      const sum = f.reduce((a, b) => a + b, 0);
+      return { s: n.s, k, f: f.map((x) => x / sum), p: path, ki };
+    };
+    return (tree && go(tree, [])) || leaf('time');
   }
   function even(tree, path) {
     tree = clone(tree);
@@ -135,7 +158,7 @@
     return tree;
   }
 
-  const api = { KINDS, SPOT, has, list, norm, add, remove, move, insert, sideAt, resize, even, at, isLeaf };
+  const api = { KINDS, SPOT, has, list, norm, add, remove, move, insert, sideAt, resize, even, at, isLeaf, prune };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Flex = api;
 })(typeof window !== 'undefined' ? window : globalThis);

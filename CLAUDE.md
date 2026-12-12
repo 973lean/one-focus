@@ -7,6 +7,7 @@ Small Electron app for a secondary monitor: time, date, one task at a time from 
 - `npm test`, `npm run dev`, `npm run dist`.
 - **Always push finished work straight to `main`** (the user's standing instruction, 2026-11-23): commit, then merge into `main` and push it so the installed app updates. Don't leave work only on a side branch.
 - Releases are automatic: pushing app changes to `main` runs `.github/workflows/publish.yml`, which builds the Windows installer and force-replaces the `builds` branch. Installed apps auto-update from there (electron-updater, generic provider on raw.githubusercontent). Don't push builds by hand. Bump the minor version in package.json for notable releases; the patch number is the workflow run number.
+- Every release gets an entry at the top of `src/changelog.js` (Settings → Changes): the version as header, one short bullet per change.
 - The user tests on Windows; this repo is usually edited from a Linux cloud session.
 - **No helper text in the UI** (the user's standing rule, 2026-11-25): no explanatory subtext, empty-state sentences or hints like "Standing tasks for while things run…" or "Open slot · queue is empty". Labels and data only; explanations go in tooltips at most.
 - **Small controls hide until approached** (the user's standing rule, 2026-12-11): switches like the Subtasks wrap toggle sit at the bottom of their box and appear only when the pointer comes near; never leave them showing at rest.

@@ -90,3 +90,27 @@ test('moving Time moves it (never two of them)', () => {
 test('Up next goes right of Time, the Focus ring left of it', () => {
   assert.deepEqual(shape(F.add(F.add(T, 'upnext'), 'ring')), { row: ['ring', 'time', 'upnext'] });
 });
+
+test('prune: hidden containers leave, one-child splits give way, paths map back', () => {
+  // row[ time | col[ upnext, ring ] | insights ]  with ring hidden
+  const t = { s: 'row', k: [{ c: 'time' }, { s: 'col', k: [{ c: 'upnext' }, { c: 'ring' }], f: [0.5, 0.5] }, { c: 'insights' }], f: [0.5, 0.3, 0.2] };
+  const p = F.prune(t, ['ring']);
+  assert.deepEqual(shape(p), { row: ['time', 'upnext', 'insights'] });
+  assert.deepEqual(p.ki, [0, 1, 2]);
+  assert.deepEqual(p.p, []);
+  // insights hidden too: time and upnext share the row in their saved ratio
+  const q = F.prune(t, ['ring', 'insights']);
+  assert.deepEqual(shape(q), { row: ['time', 'upnext'] });
+  assert.deepEqual(q.f.map((x) => +x.toFixed(3)), [0.625, 0.375]);
+  // a gutter dragged between time and insights (upnext hidden) resizes that pair only
+  const r = F.prune(t, ['upnext', 'ring']);
+  assert.deepEqual(r.ki, [0, 2]);
+  const z = F.resize(t, r.p, r.ki[0], 0.5, r.ki[1]);
+  assert.deepEqual(z.f.map((x) => +x.toFixed(2)), [0.35, 0.3, 0.35]);
+  // Time stays, everything else gone: just Time
+  assert.deepEqual(F.prune(t, ['upnext', 'ring', 'insights', 'time']), { c: 'time' });
+  // nothing hidden: same shape, paths equal the view's
+  const n = F.prune(t, []);
+  assert.deepEqual(n.k[1].p, [1]);
+  assert.deepEqual(n.k[1].ki, [0, 1]);
+});
