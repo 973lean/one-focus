@@ -6,7 +6,10 @@
 const FX_LABEL = { time: 'Time', map: 'Map', tasks: 'Tasks', subtasks: 'Subtasks', upnext: 'Up next', ring: 'Focus', insights: 'Insights' };
 const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
-const fxOpts = () => ({ active: 'step', autoHide: false, stay: ['subtasks'], upNext: 3, ...((S && S.settings.flex && S.settings.flex.opts) || {}) });
+const fxOpts = () => {
+  const o = (S && S.settings.flex && S.settings.flex.opts) || {};
+  return { active: 'step', autoHide: false, stay: ['subtasks'], upNext: 3, ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) } };
+};
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
   S.settings.flex = { tree: { c: 'time' }, ...(S.settings.flex || {}), ...patch };
@@ -31,6 +34,16 @@ function fxTree() {
   return t;
 }
 const fxMulti = () => !Flex.isLeaf(fxTree());
+// What is laid out: the tree, or, while auto-hide has folded it, only Time and the kept ones,
+// so they take the room the faded ones left. Edits always go to fxTree().
+let fxFolded = false;
+function fxShown() {
+  let t = fxTree();
+  if (!fxFolded) return t;
+  const stay = fxOpts().stay;
+  for (const c of Flex.list(t)) if (c !== 'time' && !stay.includes(c)) t = Flex.remove(t, c);
+  return t;
+}
 
 // ---------- containers ----------
 
@@ -106,8 +119,9 @@ fxBoxes.time.append(fxTonePill('time'));
 // ---------- layout ----------
 
 // Draw the split tree: splits and gutters are rebuilt, the boxes are moved in.
+const fxScrollKeep = new Map(); // a box's scroll while it's folded away
 function fxLayout() {
-  const tree = fxTree();
+  const tree = fxShown();
   const sig = JSON.stringify(tree);
   fxHost.classList.toggle('is-multi', fxMulti());
   if (sig === fxSig) return false;
@@ -124,11 +138,11 @@ function fxLayout() {
     return wrap;
   };
   // Moving a box out of the DOM and back resets its scroll: keep it.
-  const scrolls = [...fxRoot.querySelectorAll('.fx-scroll')].map((x) => [x, x.scrollTop]);
+  for (const x of fxRoot.querySelectorAll('.fx-scroll')) fxScrollKeep.set(x, x.scrollTop);
   const top = node(tree, []);
   top.style.flex = '1 1 0px';
   fxRoot.replaceChildren(top);
-  for (const [x, y] of scrolls) x.scrollTop = y;
+  for (const x of fxRoot.querySelectorAll('.fx-scroll')) if (fxScrollKeep.has(x)) x.scrollTop = fxScrollKeep.get(x);
   for (const [c, b] of Object.entries(fxBoxes)) if (!Flex.has(tree, c)) b.remove();
   return true;
 }
@@ -136,9 +150,9 @@ function fxLayout() {
 function fxGutter(n, path, i) {
   const g = el('div', 'fx-gut');
   g.title = 'Drag to resize · double-click to even out';
-  g.addEventListener('dblclick', () => fxSave(Flex.even(fxTree(), path), true));
+  g.addEventListener('dblclick', () => !fxFolded && fxSave(Flex.even(fxTree(), path), true));
   g.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || fxFolded) return;
     e.preventDefault();
     const a = g.previousElementSibling;
     const b = g.nextElementSibling;
@@ -332,6 +346,7 @@ function fxMenuClose() {
 function fxMenuPaint() {
   if (!fxMenu) return;
   const o = fxOpts();
+  const sub = (patch) => set({ sub: { ...o.sub, ...patch } });
   const set = (patch) => {
     const opts = { ...o, ...patch };
     fxStore({ opts });
@@ -375,6 +390,13 @@ function fxMenuPaint() {
     }
     fxMenu.append(row('Stays', chips, 'These never fade'));
   }
+  fxMenu.append(
+    el('div', 'fx-menu__sec', 'Subtasks'),
+    row('Heading', seg([[false, 'Off'], [true, 'On']], o.sub.head, (v) => sub({ head: v })), 'The active subtask as a title above the list'),
+    row('Done', seg([['show', 'Strike'], ['hide', 'Hide']], o.sub.done, (v) => sub({ done: v })), 'Finished subtasks: struck through, or hidden')
+  );
+  if (o.sub.done === 'show') fxMenu.append(row('Done last', seg([[false, 'Off'], [true, 'On']], o.sub.last, (v) => sub({ last: v })), 'Finished subtasks sink to the bottom'));
+  fxMenu.append(row('Numbers', seg([[false, 'Off'], [true, 'On']], o.sub.num, (v) => sub({ num: v })), 'Number subtasks 1 to n in their order'));
 }
 function paintDock() {
   const show = !setupMode && view === 'now' && S && S.settings.appMode !== 'light' && !(S.check && S.current);
@@ -410,7 +432,7 @@ function renderFlex() {
   fxPaint(false);
 }
 function fxPaint(force) {
-  const tree = fxTree();
+  const tree = fxShown();
   if (Flex.has(tree, 'map')) fxPaintMap(force);
   if (Flex.has(tree, 'tasks')) fxPaintTasks(force);
   if (Flex.has(tree, 'subtasks')) fxPaintSubtasks();
@@ -470,10 +492,18 @@ function fxPaintSubtasks() {
   body.replaceChildren();
   if (!cur || !items.length) return; // the box stays, empty
   const wrapOn = !!S.settings.stepsWrap;
+  const so = fxOpts().sub;
   const ul = el('ul', 'fx-steps' + (wrapOn ? ' is-wrap' : ''));
   const mins = S.itemMins || {};
-  for (const it of items) {
-    const li = el('li', 'fx-step' + (it.done ? ' is-done' : ''));
+  const first = items.find((x) => !x.done);
+  // The active step as a heading.
+  if (so.head && first) body.append(el('div', 'fx-steps__head' + (wrapOn ? ' is-wrap' : ''), first.title));
+  // Numbered by their order in the task, whatever's shown or sorted.
+  let rows = items.map((it, i) => ({ it, n: i + 1 }));
+  if (so.done === 'hide') rows = rows.filter((r) => !r.it.done);
+  else if (so.last) rows = [...rows.filter((r) => !r.it.done), ...rows.filter((r) => r.it.done)];
+  for (const { it, n } of rows) {
+    const li = el('li', 'fx-step' + (it.done ? ' is-done' : '') + (it === first ? ' is-first' : ''));
     const c = el('button', 'steps__check');
     c.setAttribute('aria-label', it.done ? 'Not done' : 'Step done');
     c.title = it.done ? 'Not done' : 'Step done';
@@ -489,7 +519,9 @@ function fxPaintSubtasks() {
     });
     const name = el('span', 'fx-step__t', it.title);
     renameStepOn(name, cur, it);
-    li.append(c, name);
+    li.append(c);
+    if (so.num) li.append(el('span', 'fx-step__n', n + '.'));
+    li.append(name);
     if (mins[it.id]) li.append(el('span', 'fx-step__d', lenLabel(mins[it.id])));
     // × on hover: delete the step (gone at once; Google catches up).
     const x = el('button', 'fx-step__x');
@@ -507,9 +539,8 @@ function fxPaintSubtasks() {
     li.append(x);
     ul.append(li);
   }
-  const done = items.filter((x) => x.done).length;
   const left = items.filter((x) => !x.done).reduce((a, x) => a + (mins[x.id] || 0), 0);
-  // Under the list: the count, and a small switch for long titles (wrap / one line).
+  // Under the list: the time left, and a small switch for long titles (wrap / one line).
   const foot = el('div', 'fx-steps__foot');
   const wb = el('button', 'fx-steps__wrap');
   wb.setAttribute('aria-pressed', String(wrapOn));
@@ -522,7 +553,7 @@ function fxPaintSubtasks() {
     const s = await api.updateSettings({ stepsWrap: !wrapOn });
     if (s) (S = s), render();
   });
-  foot.append(el('span', 'fx-steps__sum', `${done}/${items.length}` + (left ? ` · ${lenLabel(left)} left` : '')), wb);
+  foot.append(el('span', 'fx-steps__sum', left ? `${lenLabel(left)} left` : ''), wb);
   // The wrap switch shows only with the pointer near the box's bottom.
   body.append(ul, foot);
 }
@@ -582,9 +613,15 @@ function fxPaintRing() {
 document.addEventListener('pointermove', (e) => {
   for (const b of Object.values(fxBoxes)) {
     const r = b.getBoundingClientRect();
-    b.classList.toggle('is-low', e.clientX >= r.left && e.clientX <= r.right && e.clientY <= r.bottom && e.clientY >= r.bottom - 64);
+    const inX = e.clientX >= r.left && e.clientX <= r.right;
+    const low = inX && e.clientY <= r.bottom && e.clientY >= r.bottom - 64;
+    b.classList.toggle('is-low', low);
+    b.classList.toggle('is-corner', low && e.clientX >= r.right - 80); // the colour pill's corner
   }
 }, { passive: true });
+document.documentElement.addEventListener('mouseleave', () => {
+  for (const b of Object.values(fxBoxes)) b.classList.remove('is-low', 'is-corner');
+});
 
 // ---------- auto-hide: containers fade while you're away from the window ----------
 
@@ -595,12 +632,32 @@ const fxTouch = () => {
 };
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, fxTouch, { passive: true, capture: true });
 api.onHover((inside) => inside && fxTouch());
+// Away: the others fade (600ms), then fold out so Time and the kept ones take their room.
+// Back: they unfold to their places at once and fade in while the rest glide back.
+let fxFoldTimer = 0;
 function fxQuiet() {
   const o = fxOpts();
   const running = !!(S && S.current && !isHold(S.current));
-  const quiet = !setupMode && view === 'now' && o.autoHide && running && !fxDrag && !fxMenu && Date.now() - fxTouched > 60e3;
-  fxHost.classList.toggle('is-quiet', quiet);
+  const quiet = !setupMode && view === 'now' && fxMulti() && o.autoHide && running && !fxDrag && !fxSize && !fxMenu && Date.now() - fxTouched > 60e3;
   for (const [c, b] of Object.entries(fxBoxes)) b.classList.toggle('is-stay', c === 'time' || o.stay.includes(c));
+  const was = fxHost.classList.contains('is-quiet');
+  if (quiet && !was) {
+    fxHost.classList.add('is-quiet');
+    clearTimeout(fxFoldTimer);
+    fxFoldTimer = setTimeout(() => fxHost.classList.contains('is-quiet') && fxFold(true), 650);
+  } else if (!quiet && was) {
+    clearTimeout(fxFoldTimer);
+    fxHost.classList.remove('is-quiet');
+    fxFold(false);
+  } else if (quiet && fxFolded) fxFold(true); // the kept set changed while folded
+}
+function fxFold(on) {
+  if (fxFolded === on && !on) return;
+  const before = fxRects();
+  fxFolded = on;
+  if (!fxLayout()) return;
+  if (!on) fxPaint(true);
+  fxFlip(before);
 }
 
 // Insights: today's split, the day line, the break line.

@@ -1799,3 +1799,12 @@ button.fx-label:hover { color: var(--fg); }
 .fx-box.is-low .fx-steps__wrap, .fx-steps__wrap:focus-visible { opacity: 1; pointer-events: auto; }
 #fx-subtasks .fx-steps__foot { padding-right: 24px; }
 #fx-subtasks .fx-steps__foot { position: sticky; bottom: -16px; margin-bottom: -16px; padding-bottom: 16px; padding-top: 6px; background: var(--fx-surface); }
+/* The colour pill comes out only with the pointer near its corner. */
+.flex.is-multi .fx-box:hover > .fx-tone { opacity: 0; pointer-events: none; }
+.flex.is-multi .fx-box.is-corner > .fx-tone, .fx-tone:focus-visible { opacity: 1; pointer-events: auto; }
+/* Flex settings: a section name. */
+.fx-menu__sec { margin: 6px 0 -2px; padding-top: 10px; border-top: 1px solid var(--hairline); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-secondary); }
+/* Subtasks options: the active step as a heading; numbers. */
+.fx-steps__head { font-size: 17px; line-height: 1.3; font-weight: 500; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-steps__head.is-wrap { white-space: normal; }
+.fx-step__n { flex: none; min-width: 14px; font-size: 12px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }

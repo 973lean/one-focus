@@ -300,6 +300,12 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Time box: the line under the task is only the start time, the time on it and the ring (no subtask count or parent name).
 - [x] Subtasks: the wrap switch sits at the bottom and appears with the pointer near it. The Map no longer shows the logged-time ticks in its margin.
 
+## v0.59 — Subtasks options, folding auto-hide
+- [x] Flex settings → Subtasks: Heading (the active subtask as a title), Done (strike or hide), Done last, Numbers (1 to n in their order).
+- [x] Subtasks: the "2/5" count is gone; only the time left stays.
+- [x] Auto-hide folds: once the others have faded, Time and the kept containers take their room; any movement unfolds them back to their places.
+- [x] The colour pill shows only with the pointer near a container's bottom-right corner.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

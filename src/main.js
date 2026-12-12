@@ -1116,6 +1116,11 @@ function cleanFlex(f) {
     autoHide: !!o.autoHide, // containers fade while a task runs and you're away from the window
     stay: (Array.isArray(o.stay) ? o.stay : ['subtasks']).filter((k) => FLEX_KINDS.includes(k) && k !== 'time'),
     upNext: [1, 2, 3, 4, 5].includes(+o.upNext) ? +o.upNext : 3,
+    // Subtasks container: the active step as a heading, done steps shown/hidden, done last, numbers.
+    sub: (() => {
+      const u = (o.sub && typeof o.sub === 'object' && o.sub) || {};
+      return { head: !!u.head, done: u.done === 'hide' ? 'hide' : 'show', last: !!u.last, num: !!u.num };
+    })(),
   };
   return { tree, tones, opts };
 }
