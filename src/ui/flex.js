@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, stay: ['subtasks'], upNext: 3, ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) } };
+  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) } };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -325,6 +325,7 @@ fxDock.append(fxOptsBtn);
 
 // The settings menu: a small card above the dock.
 let fxMenu = null;
+let fxHideCustom = false; // Custom picked for the auto-hide delay, before a number is set
 const fxMenuAway = (e) => fxMenu && !fxMenu.contains(e.target) && e.target !== fxOptsBtn && !fxOptsBtn.contains(e.target) && fxMenuClose();
 const fxMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), fxMenuClose(), fxOptsBtn.blur());
 function fxMenuOpen() {
@@ -337,6 +338,9 @@ function fxMenuOpen() {
 }
 function fxMenuClose() {
   if (!fxMenu) return;
+  const inp = fxMenu.querySelector('.fx-menu__min');
+  if (inp) inp.dispatchEvent(new Event('change'));
+  fxHideCustom = false;
   fxMenu.remove();
   fxMenu = null;
   fxDock.classList.remove('is-open');
@@ -375,9 +379,37 @@ function fxMenuPaint() {
   fxMenu.replaceChildren(
     row('Active task', seg([['step', 'Subtask', 'The first unfinished subtask leads'], ['task', 'Task']], o.active, (v) => set({ active: v })), 'What the Time box shows for the running task'),
     row('Up next', seg([1, 2, 3, 4, 5].map((n) => [n, String(n)]), o.upNext, (v) => set({ upNext: v })), 'How many planned blocks Up next shows'),
-    row('Auto-hide', seg([[false, 'Off'], [true, 'On']], o.autoHide, (v) => set({ autoHide: v })), 'While a task runs and the pointer is away for a minute, containers fade until you come back')
+    row('Auto-hide', seg([[false, 'Off'], [true, 'On']], o.autoHide, (v) => set({ autoHide: v })), 'While a task runs and the pointer is away, containers fade until you come back')
   );
   if (o.autoHide) {
+    // How long away before it hides: presets, or Custom (minutes).
+    const PRE = [30, 60, 120, 300];
+    const custom = fxHideCustom || !PRE.includes(o.hideAfter);
+    const after = el('div', 'fx-menu__after');
+    const pick = seg([[30, '30s'], [60, '1m'], [120, '2m'], [300, '5m'], ['custom', 'Custom']], custom ? 'custom' : o.hideAfter, (v) => {
+      fxHideCustom = v === 'custom';
+      if (v === 'custom') fxMenuPaint();
+      else set({ hideAfter: v });
+    });
+    after.append(pick);
+    if (custom) {
+      const inp = el('input', 'fx-menu__min');
+      inp.type = 'number';
+      inp.min = '1';
+      inp.max = '60';
+      inp.step = '1';
+      inp.value = String(Math.max(1, Math.round(o.hideAfter / 60)));
+      inp.setAttribute('aria-label', 'Minutes away before hiding');
+      const commit = () => {
+        const m = Math.min(60, Math.max(1, Math.round(+inp.value || 1)));
+        inp.value = String(m);
+        if (m * 60 !== o.hideAfter) set({ hideAfter: m * 60 });
+      };
+      inp.addEventListener('change', commit);
+      inp.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), inp.blur()));
+      after.append(inp, el('span', 'fx-menu__unit', 'm'));
+    }
+    fxMenu.append(row('After', after, 'How long the pointer is away before containers hide'));
     // Which containers stay in view (Time always does).
     const chips = el('div', 'fx-menu__chips');
     for (const c of FX_DOCK) {
@@ -638,7 +670,7 @@ let fxFoldTimer = 0;
 function fxQuiet() {
   const o = fxOpts();
   const running = !!(S && S.current && !isHold(S.current));
-  const quiet = !setupMode && view === 'now' && fxMulti() && o.autoHide && running && !fxDrag && !fxSize && !fxMenu && Date.now() - fxTouched > 60e3;
+  const quiet = !setupMode && view === 'now' && fxMulti() && o.autoHide && running && !fxDrag && !fxSize && !fxMenu && Date.now() - fxTouched > o.hideAfter * 1e3;
   for (const [c, b] of Object.entries(fxBoxes)) b.classList.toggle('is-stay', c === 'time' || o.stay.includes(c));
   const was = fxHost.classList.contains('is-quiet');
   if (quiet && !was) {

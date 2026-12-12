@@ -1114,6 +1114,7 @@ function cleanFlex(f) {
   const opts = {
     active: o.active === 'task' ? 'task' : 'step', // the Time box leads with the first open subtask, or the task
     autoHide: !!o.autoHide, // containers fade while a task runs and you're away from the window
+    hideAfter: Number.isFinite(+o.hideAfter) && +o.hideAfter >= 10 && +o.hideAfter <= 3600 ? Math.round(+o.hideAfter) : 60, // seconds away before it does
     stay: (Array.isArray(o.stay) ? o.stay : ['subtasks']).filter((k) => FLEX_KINDS.includes(k) && k !== 'time'),
     upNext: [1, 2, 3, 4, 5].includes(+o.upNext) ? +o.upNext : 3,
     // Subtasks container: the active step as a heading, done steps shown/hidden, done last, numbers.

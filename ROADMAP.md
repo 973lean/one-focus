@@ -305,6 +305,7 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Subtasks: the "2/5" count is gone; only the time left stays.
 - [x] Auto-hide folds: once the others have faded, Time and the kept containers take their room; any movement unfolds them back to their places.
 - [x] The colour pill shows only with the pointer near a container's bottom-right corner.
+- [x] Auto-hide → After: 30s, 1m (default), 2m, 5m or Custom (1–60 minutes).
 
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
