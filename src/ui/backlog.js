@@ -337,6 +337,7 @@ function backlogList(gid) {
     }
     if (feat('items')) items.unshift([(t.items || []).length ? `Steps · ${t.items.filter((x) => x.done).length}/${t.items.length}` : 'Steps', () => openSteps(main, t)]);
     if (!(r.turn === 'agent' && lane === 'active')) items.push(['Start in Claude', () => startInClaude(t)]);
+    if (claudeReach()) items.push(['Message Claude', () => messageClaude(main, t)]);
     items.push(['Delete', () => deleteTask(t)]);
     const more = el('button', 'bl-more', '⋯');
     more.title = 'More';

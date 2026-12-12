@@ -69,6 +69,7 @@ function snapshot() {
     mainListId: state.google.listId || null,
     backlog: backlogSnap(),
     claude: { on: !!(state.claude && state.claude.on), port: claudePort, error: claudeError, desktop: claudeDesktopOn, last: state.claude && state.claude.last },
+    relay: { on: !!(state.relay && state.relay.url), error: relayError, seen: relaySeen, last: state.relay && state.relay.last, waiting: (state.claudeMsgs || []).length },
     launches: launchLog,
     notesArchive: state.notesArchive || [],
     shortcutTaken,
@@ -1744,6 +1745,169 @@ const claudeDeps = (req) => ({
     push();
     if (title || typeof details === 'string') resync();
   },
+  remove: async (t) => {
+    const r = await taskAction('delete', t.id);
+    if (r && r.error) throw new Error(r.error);
+  },
+  inbox: async () => takeClaudeMsgs(),
+});
+
+// Notes the user sends Claude from One Focus (right-click → Message Claude):
+// they wait here until Claude's next tool call, local or through the relay.
+function takeClaudeMsgs() {
+  const m = state.claudeMsgs || [];
+  if (!m.length) return [];
+  state.claudeMsgs = [];
+  store.save(state);
+  const title = (id) => (today.open.find((t) => t.id === id) || {}).title;
+  return m.map((x) => (x.task && title(x.task) ? `(about "${title(x.task)}") ` : '') + x.text);
+}
+
+// ---------- Cloud relay (src/relay) ----------
+// claude.ai and cloud sessions can't reach this machine, so One Focus deploys
+// a small Worker to the user's Cloudflare account and polls it: Claude's
+// adds/updates/deletes come down as commands, the current view and the user's
+// messages go up. Settings → Claude → Cloud.
+const RelayDeploy = require('./relay/deploy');
+const RELAY_MS = 4000;
+let relayBusy = false;
+let relayAck = [];
+let relayError = null;
+let relaySeen = null;
+let relayTimer = null;
+const relayKey = (k) => (state.relay && state.relay[k] ? store.getSecret(state.relay[k]) : null);
+const relayConnector = () => (state.relay && state.relay.url && relayKey('connectorKey') ? state.relay.url + '/mcp/' + relayKey('connectorKey') : null);
+
+async function relaySetup(token) {
+  token = String(token || '').trim() || relayKey('token');
+  if (!token) return { error: 'Paste a Cloudflare API token.' };
+  const r = (state.relay = { ...(state.relay || {}) });
+  if (!relayKey('connectorKey')) r.connectorKey = store.makeSecret(crypto.randomBytes(24).toString('hex'));
+  if (!relayKey('appKey')) r.appKey = store.makeSecret(crypto.randomBytes(24).toString('hex'));
+  try {
+    const out = await RelayDeploy.deploy({ token, connectorKey: relayKey('connectorKey'), appKey: relayKey('appKey'), fetchFn: fetch });
+    r.url = out.url;
+    r.token = store.makeSecret(token); // kept (encrypted) to redeploy when the relay changes
+    r.hash = relayHash();
+    relayError = null;
+  } catch (e) {
+    relayError = e.message;
+    store.save(state);
+    startRelay(); // an existing relay keeps working on its older version
+    push();
+    return { error: e.message };
+  }
+  store.save(state);
+  startRelay();
+  push();
+  return { ok: true };
+}
+
+const relayHash = () => crypto.createHash('sha256').update(RelayDeploy.bundle()).digest('hex').slice(0, 16);
+
+function startRelay() {
+  // A new version of the relay ships with the app: put it up first.
+  if (state.relay && state.relay.url && state.relay.hash !== relayHash() && relayKey('token') && !relayBusy) {
+    state.relay.hash = relayHash(); // once per version, even if it fails
+    return void relaySetup();
+  }
+  clearInterval(relayTimer);
+  relayTimer = null;
+  if (!state.relay || !state.relay.url) return;
+  relayTimer = setInterval(relaySync, RELAY_MS);
+  relaySync();
+}
+function stopRelay() {
+  clearInterval(relayTimer);
+  relayTimer = null;
+  state.relay = null; // the Worker stays on Cloudflare; Connect again makes new keys
+  relayError = null;
+  relaySeen = null;
+  store.save(state);
+  push();
+}
+
+async function relaySync() {
+  const r = state.relay;
+  const key = relayKey('appKey');
+  if (!r || !r.url || !key || relayBusy) return;
+  relayBusy = true;
+  const msgs = (state.claudeMsgs || []).slice();
+  let again = false;
+  try {
+    const res = await fetch(r.url + '/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ view: claudeView(), ack: relayAck, messages: msgs }),
+    });
+    if (!res.ok) throw new Error(res.status === 404 ? 'The relay doesn’t know this key. Connect again.' : 'Relay said ' + res.status);
+    const { cmds = [] } = await res.json();
+    relayAck = [];
+    if (msgs.length) state.claudeMsgs = (state.claudeMsgs || []).slice(msgs.length);
+    const was = relayError;
+    relayError = null;
+    relaySeen = Date.now();
+    if (was) push();
+    for (const c of cmds) {
+      r.results = r.results || {};
+      // Done already (the ack was lost): say so again, never apply twice.
+      if (c.seq <= (r.doneSeq || 0)) {
+        relayAck.push(r.results[c.seq] || { seq: c.seq });
+        continue;
+      }
+      relayAck.push(await relayRun(c));
+      r.doneSeq = c.seq;
+      r.results[c.seq] = relayAck[relayAck.length - 1];
+      for (const k of Object.keys(r.results)) if (Number(k) < c.seq - 20) delete r.results[k];
+      r.last = nowIso();
+    }
+    if (cmds.length) {
+      store.save(state);
+      push();
+      again = true; // send the acks and the new view now, Claude is waiting
+    }
+  } catch (e) {
+    const m = String(e.message || e);
+    if (m !== relayError) (relayError = m), push();
+  } finally {
+    relayBusy = false;
+  }
+  if (again) relaySync();
+}
+
+async function relayRun(c) {
+  const deps = claudeDeps(null);
+  const p = c.params || {};
+  try {
+    if (c.kind === 'add') {
+      const t = await deps.add(p);
+      return { seq: c.seq, id: t.id, title: t.title };
+    }
+    const t = Claude.findTask(today.open, p.task);
+    if (!t) return { seq: c.seq, error: 'That task isn’t open in One Focus any more.' };
+    if (c.kind === 'update') await deps.update(t, p);
+    else if (c.kind === 'delete') await deps.remove(t);
+    else return { seq: c.seq, error: 'Unknown command: ' + c.kind };
+    return { seq: c.seq, id: t.id, title: t.title };
+  } catch (e) {
+    return { seq: c.seq, error: e.message };
+  }
+}
+
+ipcMain.handle('relay:setup', async (_e, token) => ({ ...(await relaySetup(token)), state: snapshot() }));
+ipcMain.handle('relay:off', () => (stopRelay(), snapshot()));
+ipcMain.handle('relay:copy', () => {
+  const u = relayConnector();
+  if (u) clipboard.writeText(u);
+  return { ok: !!u };
+});
+ipcMain.handle('claude:message', (_e, text, taskId) => {
+  text = String(text || '').trim().slice(0, 4000);
+  if (!text) return snapshot();
+  state.claudeMsgs = [...(state.claudeMsgs || []), { text, task: taskId ? rid(String(taskId)) : null, at: nowIso() }].slice(-50);
+  store.save(state);
+  relaySync();
+  return snapshot();
 });
 
 function startClaude() {
@@ -2550,7 +2714,7 @@ function reopenNow(id) {
   return true;
 }
 
-ipcMain.handle('task:action', async (_e, action, rawId, value) => {
+async function taskAction(action, rawId, value) {
   const id = typeof rawId === 'string' ? rid(rawId) : rawId;
   if (!client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
   const listId = listFor(id);
@@ -2635,7 +2799,8 @@ ipcMain.handle('task:action', async (_e, action, rawId, value) => {
   } catch (e) {
     return { error: e.message };
   }
-});
+}
+ipcMain.handle('task:action', (_e, action, rawId, value) => taskAction(action, rawId, value));
 
 // Category and/or rating for a finished task. A new category name is added.
 ipcMain.handle('task:meta', (_e, key, patch) => {
@@ -2815,6 +2980,7 @@ app.whenReady().then(() => {
   watchCorners();
   applyShortcuts();
   if (state.claude && state.claude.on) startClaude();
+  startRelay();
   applyLoginItem();
   app.on('will-quit', () => globalShortcut.unregisterAll());
 

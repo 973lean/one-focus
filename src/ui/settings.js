@@ -275,6 +275,13 @@ function renderSettings() {
   const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
   $('cl-status').textContent = cl.error ? cl.error : !cl.on ? 'Off' : !cl.port ? 'Starting…' : cl.last ? 'Working · last used ' + ago(cl.last) : 'On · not used yet';
   paintClaudeAsks(live);
+  // Cloud: the relay claude.ai and cloud sessions reach (src/relay).
+  const rl = S.relay || {};
+  $('cl-step-cloud').classList.toggle('is-done', !!rl.on && !rl.error);
+  $('cl-token').hidden = $('cl-cloud-go').hidden = !!rl.on;
+  $('cl-cloud-copy').hidden = $('cl-cloud-off').hidden = !rl.on;
+  if (!$('cl-cloud-go').dataset.busy)
+    $('cl-cloud-st').textContent = rl.error || (rl.on ? (rl.last ? 'Connected · last used ' + ago(rl.last) : 'Connected') + (rl.waiting ? ` · ${rl.waiting} message${rl.waiting > 1 ? 's' : ''} waiting` : '') : '');
   $('app-check').hidden = u.status === 'dev' || u.status === 'ready';
   $('app-check').classList.toggle('is-spinning', u.status === 'checking' || u.status === 'downloading');
   $('g-setup').hidden = S.connected;
@@ -481,6 +488,27 @@ $('cl-code').addEventListener('click', async () => {
   b.textContent = r.error ? r.error : r.hooks ? 'Copied · hooks added' : 'Copied · paste in a terminal';
   setTimeout(() => (b.textContent = 'Claude Code'), 2500);
 });
+$('cl-cloud-go').addEventListener('click', async () => {
+  const b = $('cl-cloud-go');
+  b.dataset.busy = '1';
+  b.disabled = true;
+  $('cl-cloud-st').textContent = 'Setting up…';
+  const r = await api.relaySetup($('cl-token').value);
+  delete b.dataset.busy;
+  b.disabled = false;
+  S = r.state;
+  if (!r.error) $('cl-token').value = '';
+  renderSettings();
+  if (r.error) $('cl-cloud-st').textContent = r.error;
+});
+$('cl-token').addEventListener('keydown', (e) => e.key === 'Enter' && $('cl-cloud-go').click());
+$('cl-cloud-copy').addEventListener('click', async () => {
+  const b = $('cl-cloud-copy');
+  const r = await api.relayCopy();
+  b.textContent = r.ok ? 'Copied' : 'Not set up';
+  setTimeout(() => (b.textContent = 'Copy connector URL'), 2000);
+});
+$('cl-cloud-off').addEventListener('click', async () => ((S = await api.relayOff()), renderSettings()));
 // Things to ask Claude once it's connected; a click copies one.
 const CLAUDE_ASKS = [
   'Add this chat to One Focus',

@@ -1,0 +1,15 @@
+# Only for deploying the relay by hand (One Focus normally deploys it itself):
+#   npx wrangler deploy
+#   npx wrangler secret put CONNECTOR_KEY   (any long random string)
+#   npx wrangler secret put APP_KEY         (another one)
+name = "one-focus-relay"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relay"]

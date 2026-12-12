@@ -73,6 +73,13 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'one_focus_delete_task',
+    title: 'Delete a task',
+    description: 'Delete an open task (also from Google Tasks). Only when the user asks.',
+    inputSchema: { type: 'object', properties: { task: { type: 'string', description: 'Task id (or exact title).' } }, required: ['task'], additionalProperties: false },
+    annotations: { destructiveHint: true },
+  },
 ];
 
 // Same task? Words that matter (no filler), compared both ways.
@@ -142,7 +149,7 @@ function describe(view) {
 //         add({ title, status, request, link, top }) -> task,
 //         update(task, { status, request, link, title }) -> void,
 //         version }
-async function handle(msg, deps) {
+async function handleCore(msg, deps) {
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return fail(msg && msg.id != null ? msg.id : null, -32600, 'Invalid request');
   const { id, method, params = {} } = msg;
   if (id === undefined || id === null) return null; // a notification: nothing to send back
@@ -200,10 +207,27 @@ async function handle(msg, deps) {
       const refused = (a.status === 'running' || a.status === 'needs_you' || a.request) && row && row.lane !== 'active';
       return ok(id, text(`"${(a.title || t.title).trim()}" is now ${state}.${refused ? ' Every active slot is busy, so it stays ' + row.lane + '.' : ''}`));
     }
+    if (params.name === 'one_focus_delete_task') {
+      if (!deps.remove) return ok(id, text('Deleting isn’t available here.', true));
+      const t = findTask(deps.view().open, a.task);
+      if (!t) return ok(id, text(`No open task matches "${a.task}". Use one_focus_backlog to see the ids.`, true));
+      await deps.remove(t);
+      return ok(id, text(`Deleted "${t.title}".`));
+    }
     return fail(id, -32602, 'Unknown tool: ' + params.name);
   } catch (e) {
     return ok(id, text('One Focus could not do that: ' + e.message, true));
   }
+}
+
+// Notes the user sent from One Focus ride along with whatever tool Claude
+// calls next (Claude can't be pushed to; it reads them on its next call).
+async function handle(msg, deps) {
+  const r = await handleCore(msg, deps);
+  if (!r || !r.result || !r.result.content || !msg || msg.method !== 'tools/call' || !deps.inbox) return r;
+  const notes = await deps.inbox();
+  if (notes && notes.length) r.result.content[0].text += '\n\nFrom the user via One Focus:\n' + notes.map((n) => '- ' + n).join('\n');
+  return r;
 }
 
 module.exports = { handle, findTask, matchTask, likeness, describe, TOOLS, INSTRUCTIONS, PROTOCOL };

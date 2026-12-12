@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.63', date: '12 Dec 2026', items: [
+    'Claude in the cloud: Settings → Claude → Cloud puts a small relay on your free Cloudflare account; claude.ai, the Claude apps and cloud Claude Code add it as a custom connector',
+    'Claude can delete tasks (only when you ask)',
+    'Right-click a task → Message Claude: the note reaches Claude with its next One Focus call',
+  ]},
   { v: '0.62', date: '12 Dec 2026', items: [
     'Stop a running task: it goes back in the queue, not done (Now, Tasks, Today, Planner)',
     'Up next redesigned: a countdown to the next block, its times and a draining bar; the rest quietly below',

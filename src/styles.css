@@ -1549,6 +1549,10 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .cl-step.is-locked { opacity: 0.4; }
 .cl-step.is-locked button { pointer-events: none; }
 .cl-step--ask .cl-asks { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 30px; }
+.cl-cloud-st, .cl-token { order: 5; flex: 0 0 calc(100% - 30px); margin-left: 30px; }
+.cl-cloud-st { font-size: 12px; color: var(--fg-tertiary); overflow-wrap: anywhere; margin-top: -4px; }
+.cl-cloud-st:empty { display: none; }
+.cl-token { order: 6; font-size: 12px; }
 .cl-ask { padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fg-secondary); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
 .cl-ask:hover { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-tertiary); }
 

@@ -141,6 +141,7 @@ function dropMenu(anchor, t, e, host) {
   items.push([(d === todayKey() ? '✓ ' : '') + 'Today', () => setDay(t, d === todayKey() ? '' : todayKey())]);
   items.push([(d === tomorrowKey() ? '✓ ' : '') + 'Tomorrow', () => setDay(t, d === tomorrowKey() ? '' : tomorrowKey())]);
   items.push(['Start in Claude', () => startInClaude(t)]);
+  if (claudeReach()) items.push(['Message Claude', () => messageClaude(host || anchor, t)]);
   items.push(['Delete', () => deleteTask(t)]);
   openBlMenu(anchor, items, { x: e.clientX, y: e.clientY });
 }
@@ -156,6 +157,17 @@ function reopenMenu(anchor, t, e) {
   e.preventDefault();
   e.stopPropagation();
   openBlMenu(anchor, [['Not done', () => api.task('reopen', t.id)]], { x: e.clientX, y: e.clientY });
+}
+// A note for Claude about this task: it reaches Claude with its next One
+// Focus tool call (on this computer, or any chat through the cloud relay).
+const claudeReach = () => !!((S.relay && S.relay.on) || (S.claude && S.claude.on));
+function messageClaude(host, t) {
+  const spot = el('div', 'msg-spot');
+  host.append(spot);
+  inlineEdit(spot, '', 4000, async (v) => {
+    spot.remove();
+    if (v) S = await api.claudeMessage(v, t.id);
+  }, 'Message Claude');
 }
 // A fresh Claude chat with the task written in; the task goes running.
 async function startInClaude(t) {

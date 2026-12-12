@@ -58,7 +58,7 @@ test('initialize, tools/list, notifications and unknown methods', async () => {
   assert.ok(JSON.stringify(list0()).length < 3500, 'tool list stays small');
   assert.equal(await Claude.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }, app.deps), null);
   const list = await Claude.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, app.deps);
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['one_focus_backlog', 'one_focus_add_task', 'one_focus_update_task']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['one_focus_backlog', 'one_focus_add_task', 'one_focus_update_task', 'one_focus_delete_task']);
   const bad = await Claude.handle({ jsonrpc: '2.0', id: 3, method: 'resources/list' }, app.deps);
   assert.equal(bad.error.code, -32601);
 });
@@ -174,7 +174,7 @@ test('bridge forwards to the app with the token; without the app it still starts
   });
   const byId = Object.fromEntries(closed.map((m) => [m.id, m]));
   assert.equal(byId[1].result.serverInfo.name, 'one-focus');
-  assert.equal(byId[2].result.tools.length, 3);
+  assert.equal(byId[2].result.tools.length, 4);
   assert.equal(byId[3].result.isError, true);
   assert.match(byId[3].result.content[0].text, /not running/);
 });
