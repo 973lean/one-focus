@@ -346,6 +346,7 @@ const ICON_DONE = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4
 const ICON_MORE = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7"/></svg>';
 let nowMoreOpen = false;
 const ICON_HOLD = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.25 3v6M7.75 3v6"/></svg>';
+const ICON_STOP = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="3.25" y="3.25" width="5.5" height="5.5" rx="1"/></svg>';
 
 function closeSuWrap() {
   if (!suWrap) return;
@@ -467,6 +468,7 @@ function renderNowStrip() {
   if (cur.googleId) btn(ICON_DONE, 'Done', doneHere, 'is-main');
   if (cur.googleId) btn(ICON_MORE, 'More time (pushes the rest of today down)', () => ((nowMoreOpen = !nowMoreOpen), (nowHoldOpen = false), renderNowStrip()));
   if (feat('hold')) btn(ICON_HOLD, 'Hold', () => ((nowHoldOpen = !nowHoldOpen), (nowMoreOpen = false), renderNowStrip()));
+  btn(ICON_STOP, 'Stop: back in the queue, not done', async () => ((nowHoldOpen = nowMoreOpen = false), (S = await api.stop()), render()));
   if (nowMoreOpen && cur.googleId) {
     // Deliberate extra time. After +30m (or half the plan) it asks for the
     // good-enough version first; more time is still there, just quieter.
@@ -682,6 +684,7 @@ function blockMenu(blk, t, e) {
   const running = S.current && S.current.googleId === t.id;
   const items = [];
   if (!running) items.push(['Start now', async () => { if (p || m.mins) S = await api.plan(t.id, { start: nowIso(), mins }); await startWithClaim(t.id); render(); }]);
+  else items.push(['Stop', async () => ((S = await api.stop()), render())]);
   items.push(['Done', () => api.task('complete', t.id)]);
   if (!running) items.push(['Move to now', async () => ((S = await api.plan(t.id, { start: nowIso(), mins })), render())]);
   if (p) items.push(['Take off calendar', async () => ((S = await api.plan(t.id, null)), render())]);
@@ -1297,9 +1300,11 @@ function tasksList(opts = {}) {
     }
     if (opts.inMain) {
       // On View: a quiet Start on hover instead of the details panel.
-      if (!done && !(S.current && S.current.googleId === t.id)) {
-        const go = el('button', 'act su-tasks__start', 'Start');
-        go.addEventListener('click', (e) => (e.stopPropagation(), startWithClaim(t.id)));
+      // The running one gets Stop instead: back in the queue, not done.
+      if (!done) {
+        const running = S.current && S.current.googleId === t.id;
+        const go = el('button', 'act su-tasks__start', running ? 'Stop' : 'Start');
+        go.addEventListener('click', async (e) => (e.stopPropagation(), running ? ((S = await api.stop()), render()) : startWithClaim(t.id)));
         li.append(go);
       }
     } else if (!done) li.addEventListener('click', () => ((suSheet = { type: 'task', id: t.id }), renderSetup()));

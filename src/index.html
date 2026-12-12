@@ -36,6 +36,7 @@
           <button id="start" class="pill" hidden>Start</button>
           <button id="goal" class="pill pill--icon" hidden aria-label="Set a goal time" title="Set a goal time"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.25"/><path d="M6 3.75V6l1.5 1"/></svg></button>
           <button id="hold" class="pill pill--icon" hidden aria-label="Hold" title="Hold"><svg viewBox="0 0 12 12"><path d="M4.25 3v6M7.75 3v6"/></svg></button>
+          <button id="stop" class="pill pill--icon" hidden aria-label="Stop" title="Stop: back in the queue, not done"><svg viewBox="0 0 12 12"><rect x="3.25" y="3.25" width="5.5" height="5.5" rx="1"/></svg></button>
           <button id="done" class="pill pill--icon" hidden aria-label="Done" title="Done"><svg viewBox="0 0 12 12"><path d="M2.75 6.25l2.25 2.25 4.25-4.75"/></svg></button>
           <button id="back" class="pill" hidden>Back</button>
           <button id="confirm" class="pill is-loud" hidden>Confirm</button>
@@ -286,7 +287,7 @@
               <label class="st-key"><input id="s-key-today" maxlength="3" spellcheck="false" /><span>Today</span></label>
               <label class="st-key"><input id="s-key-week" maxlength="3" spellcheck="false" /><span>Week</span></label>
               <label class="st-key"><input id="s-key-settings" maxlength="3" spellcheck="false" /><span>Settings</span></label>
-              <label class="st-key" title="Check for an update and install it straight away"><input id="s-key-update" maxlength="3" spellcheck="false" /><span>Update</span></label>
+              <label class="st-key" title="Send your notes to Claude (a Claude Code session in the One Focus repo); with no notes, check for an update"><input id="s-key-update" maxlength="3" spellcheck="false" /><span>To Claude</span></label>
             </div>
           </div>
           <div class="st-row st-row--wrap">

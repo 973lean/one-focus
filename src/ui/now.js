@@ -12,6 +12,7 @@ const ringEl = $('ring');
 const startEl = $('start');
 const doneEl = $('done');
 const holdEl = $('hold');
+const stopEl = $('stop');
 const goalEl = $('goal');
 const backEl = $('back');
 const confirmEl = $('confirm');
@@ -111,7 +112,7 @@ function renderNow() {
   const cur = S.current;
   const next = S.connected ? S.next : null;
   const hold = isHold(cur);
-  for (const p of [startEl, doneEl, holdEl, goalEl, backEl, confirmEl, eodDoneEl, eodTomorrowEl, hopEl]) p.hidden = true;
+  for (const p of [startEl, doneEl, holdEl, stopEl, goalEl, backEl, confirmEl, eodDoneEl, eodTomorrowEl, hopEl]) p.hidden = true;
   // Everything scheduled for today is done: time to hop off.
   const allDone = S.connected && !cur && !next && S.today.done.length > 0 && !S.today.open.some(scheduled) && !wrap;
   taskEl.classList.toggle('is-finished', !!wrap);
@@ -165,6 +166,7 @@ function renderNow() {
     startEl.hidden = !(!cur && next);
     doneEl.hidden = !(cur && cur.googleId);
     holdEl.hidden = !(cur || next);
+    stopEl.hidden = !cur;
     goalEl.hidden = !(cur || next);
     goalEl.classList.toggle('is-on', !!goalOf(goalKey()));
   }
@@ -174,7 +176,7 @@ function renderNow() {
 function startEditing() {
   editing = true;
   inputEl.value = S && S.current ? S.current.title : '';
-  taskEl.hidden = metaEl.hidden = startEl.hidden = doneEl.hidden = holdEl.hidden = goalEl.hidden = true;
+  taskEl.hidden = metaEl.hidden = startEl.hidden = doneEl.hidden = holdEl.hidden = stopEl.hidden = goalEl.hidden = true;
   inputEl.hidden = false;
   inputEl.focus();
   inputEl.select();
@@ -207,6 +209,8 @@ async function busy(btn, fn) {
   }
 }
 startEl.addEventListener('click', () => busy(startEl, () => startWithClaim()));
+// Stop: the task stops running and waits in the queue again (not done).
+stopEl.addEventListener('click', () => busy(stopEl, async () => (S = await api.stop()) && render()));
 
 // ---------- Forgot to press Start? Offer to count the idle stretch. ----------
 

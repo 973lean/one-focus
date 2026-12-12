@@ -1040,7 +1040,7 @@ function applyShortcuts(retrying) {
   };
   // Settings: here or on the main monitor, as set in Settings → Mode.
   reg(keys.settings, () => openSetupWindow('settings'));
-  reg(keys.update, () => updateNow(true)); // check, download and install in one go
+  reg(keys.update, shortcutToClaude); // notes → Claude; with no notes, check for an update
   if (!light()) {
     reg(keys.today, () => openSetupWindow('today'));
     reg(keys.week, () => openSetupWindow('week'));
@@ -1572,13 +1572,25 @@ function openClaudeChat(msg) {
 ipcMain.handle('claude:start', (_e, id) => startInClaude(rid(String(id || ''))));
 // Notes → a Claude Code session on the web, in the One Focus repo, with the
 // notes as the prompt (claude.ai/code takes prompt + repositories).
-ipcMain.handle('notes:claude', () => {
+function notesToClaude() {
   const text = String(state.notes || '').trim();
   if (!text) return { error: 'Nothing to send.' };
   const u = 'https://claude.ai/code?' + new URLSearchParams({ prompt: text.slice(0, 6000), repositories: '973lean/one-focus' }).toString();
   shell.openExternal(u);
   return { ok: true };
-});
+}
+ipcMain.handle('notes:claude', () => notesToClaude());
+// The send shortcut (Ctrl+Alt+U / Shift+F11): the notes go to Claude and then
+// to the archive, as Start in Claude does. No notes: check for an update.
+function shortcutToClaude() {
+  const text = String(state.notes || '').trim();
+  if (!text) return updateNow(true);
+  notesToClaude();
+  state.notesArchive = [{ at: new Date().toISOString(), text, sent: true }, ...(state.notesArchive || [])].slice(0, 30);
+  state.notes = '';
+  store.save(state);
+  push();
+}
 ipcMain.handle('link:open', (_e, u) => {
   if (typeof u === 'string' && /^https?:\/\/\S+$/i.test(u)) shell.openExternal(u);
 });
@@ -2478,8 +2490,13 @@ ipcMain.handle('session:edit', (_e, op, id, payload = {}) => {
   return { ok };
 });
 
+// Stop: the running task stops (it stays in the list, first in the queue);
+// time on it is logged up to now. A hold stays a hold: Back ends that.
 ipcMain.handle('current:stop', () => {
+  if (isHold(state.current)) return snapshot();
   tracker.setCurrent(null);
+  closeCheck();
+  store.save(state);
   push();
   return snapshot();
 });

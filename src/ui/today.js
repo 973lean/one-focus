@@ -45,6 +45,12 @@ function taskRow(t, { current, next, done, allView }) {
       later.addEventListener('click', () => run('unschedule'));
       acts.append(later);
     }
+    if (current) {
+      const stop = el('button', 'act', 'Stop');
+      stop.title = 'Stop: back in the queue, not done';
+      stop.addEventListener('click', async () => ((S = await api.stop()), render()));
+      acts.append(stop);
+    }
     if (!current) {
       const start = el('button', 'act', 'Start');
       start.title = 'Start this task now';

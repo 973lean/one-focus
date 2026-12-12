@@ -702,23 +702,70 @@ function fxUpNext() {
     .sort((a, b) => Date.parse(a.p.start) - Date.parse(b.p.start))
     .slice(0, fxOpts().upNext);
 }
+// Up next as one thing: a countdown to the next block (late once it's begun),
+// its title and times, and a bar that drains from when you got going to its
+// start. The ones after it sit quietly underneath. Built when the blocks
+// change; the countdown and bar update in place every second.
 function fxPaintUpNext() {
   const body = fxBox('upnext').querySelector('.fx-body');
-  const now = Date.now();
   const blocks = fxUpNext();
-  body.replaceChildren();
-  if (!blocks.length) return;
-  const ul = el('ul', 'fx-next');
-  for (const { t, p } of blocks) {
-    const li = el('li', 'fx-next__row' + (Date.parse(p.start) <= now ? ' is-late' : ''));
-    const name = titleWithSeries(el('span', 'fx-next__t', t.title), t);
-    const go = el('button', 'act fx-next__go', 'Start');
+  const sig = blocks.map(({ t, p }) => [t.id, t.title, p.start, p.mins].join('~')).join('|');
+  if (!blocks.length) return body.dataset.sig !== '' && ((body.dataset.sig = ''), body.replaceChildren());
+  if (body.dataset.sig !== sig) {
+    body.dataset.sig = sig;
+    const [{ t, p }, ...rest] = blocks;
+    const up = el('div', 'fx-up');
+    const when = el('div', 'fx-up__when');
+    when.append(el('span', 'k'), el('span', 'v'));
+    const go = el('button', 'pill fx-up__go', 'Start');
     go.addEventListener('click', () => startWithClaim(t.id));
-    li.append(el('span', 'fx-next__at', hm(p.start)), name, el('span', 'fx-next__d', lenLabel(p.mins)), go);
-    li.title = `${t.title}\n${hm(p.start)}–${hm(Date.parse(p.start) + p.mins * 60e3)} · ${hLen(p.mins)}`;
-    ul.append(li);
+    const meta = el('div', 'fx-up__meta');
+    meta.append(el('span', null, `${hm(p.start)} – ${hm(Date.parse(p.start) + p.mins * 60e3)} · ${lenLabel(p.mins)}`), go);
+    const bar = el('div', 'fx-up__bar');
+    bar.append(el('i'));
+    up.append(when, titleWithSeries(el('div', 'fx-up__t', t.title), t), meta, bar);
+    up.title = t.title;
+    if (rest.length) {
+      const then = el('ol', 'fx-up__then');
+      for (const x of rest) {
+        const li = el('li');
+        li.append(el('span', 'at', hm(x.p.start)), titleWithSeries(el('span', 't', x.t.title), x.t));
+        li.title = `${x.t.title}\n${hm(x.p.start)}–${hm(Date.parse(x.p.start) + x.p.mins * 60e3)} · ${hLen(x.p.mins)}`;
+        then.append(li);
+      }
+      up.append(then);
+    }
+    body.replaceChildren(up);
   }
-  body.append(ul);
+  fxTickUpNext(body, blocks[0]);
+}
+// Where the bar starts: when the running task began, else the end of the block
+// before this one, else an hour before it.
+function fxUpAnchor(p) {
+  const start = Date.parse(p.start);
+  const cur = S.current && !isHold(S.current) ? Date.parse(S.current.since) : 0;
+  if (cur && cur < start) return cur;
+  let prev = 0;
+  for (const k of Object.keys(S.plans || {})) {
+    const q = S.plans[k].plan;
+    const e = q ? Date.parse(q.start) + q.mins * 60e3 : 0;
+    if (e <= start && e > prev) prev = e;
+  }
+  return Math.min(prev && start - prev < 4 * 3600e3 ? prev : start - 3600e3, Date.now());
+}
+function fxTickUpNext(body, first) {
+  const up = body.querySelector('.fx-up');
+  if (!up || !first) return;
+  const start = Date.parse(first.p.start);
+  const left = start - Date.now();
+  const late = left <= 0;
+  up.classList.toggle('is-late', late);
+  up.classList.toggle('is-soon', !late && left <= 5 * 60e3);
+  up.querySelector('.fx-up__when .k').textContent = late ? 'late' : 'in';
+  up.querySelector('.fx-up__when .v').textContent = late ? dur(Math.max(60e3, -left)) : left < 60e3 ? '<1m' : dur(left + 59e3);
+  const a = fxUpAnchor(first.p);
+  const share = late ? 0 : Math.min(Math.max(left / Math.max(start - a, 60e3), 0), 1);
+  up.querySelector('.fx-up__bar i').style.width = (share * 100).toFixed(2) + '%';
 }
 
 // Time over, to the second: +12m 7s (+1h 04m 7s past an hour).
@@ -936,6 +983,7 @@ function fxBack(pill, loud) {
 // Live bits once a second: the ring, auto-hide, the break countdown.
 setInterval(() => {
   if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'ring')) fxPaintRing();
+  if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'upnext')) fxPaintUpNext();
   if (S) fxQuiet(), fxEmptyCheck();
   if (!S || setupMode || view !== 'now' || !Flex.has(fxTree(), 'insights')) return;
   const body = fxBoxes.insights && fxBoxes.insights.querySelector('.fx-body');

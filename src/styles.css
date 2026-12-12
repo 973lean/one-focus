@@ -1793,18 +1793,30 @@ button.fx-label:hover { color: var(--fg); }
 .fx-box { transition: opacity 600ms var(--ease); }
 .flex.is-multi.is-quiet .fx-box:not(.is-stay) { opacity: 0; pointer-events: none; }
 
-/* Up next: time · title · length; Start on hover takes the length's place. */
-#fx-upnext .fx-body { padding: 26px 16px 14px; overflow-y: auto; }
-.fx-next { list-style: none; display: flex; flex-direction: column; }
-.fx-next__row { display: flex; align-items: baseline; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--hairline); font-size: 14px; color: var(--fg); }
-.fx-next__at { flex: none; width: 62px; font-size: 12px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
-.fx-next__row.is-late .fx-next__at { color: #F2994A; }
-.fx-next__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-next__d { flex: none; font-size: 12px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
-.fx-next__go { display: none; flex: none; font-size: 12px; color: var(--fg-secondary); }
-.fx-next__go:hover { color: var(--fg); }
-.fx-next__row:hover .fx-next__go { display: block; }
-.fx-next__row:hover .fx-next__d { display: none; }
+/* Up next: one card. A countdown (small "in" + a big number), the title, its
+   times with Start on hover, a draining bar; the rest quiet underneath. */
+#fx-upnext .fx-body { display: flex; flex-direction: column; padding: 26px clamp(16px, 7cqw, 32px) 16px; overflow: hidden; }
+.fx-up { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.fx-up__when { display: flex; align-items: baseline; gap: 8px; color: var(--fg-secondary); transition: color var(--dur) var(--ease); }
+.fx-up__when .k { font-size: 13px; color: var(--fg-tertiary); }
+.fx-up__when .v { font-size: clamp(26px, min(16cqw, 20cqh), 64px); font-weight: 500; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.fx-up.is-soon .fx-up__when { color: var(--fg); }
+.fx-up.is-late .fx-up__when, .fx-up.is-late .fx-up__when .k { color: #F2994A; }
+.fx-up__t { margin-top: 4px; font-size: clamp(15px, min(6cqw, 8cqh), 20px); line-height: 1.3; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.fx-up__meta { position: relative; display: flex; align-items: center; min-height: 26px; font-size: 12.5px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.fx-up__meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-up__go { position: absolute; right: 0; top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
+.fx-box:hover .fx-up__go, .fx-up__go:focus-visible { opacity: 1; pointer-events: auto; }
+.fx-up.is-late .fx-up__go { color: var(--fg); border-color: var(--fg-tertiary); }
+.fx-up__bar { height: 3px; margin-top: 6px; border-radius: 2px; background: var(--hairline); overflow: hidden; }
+.fx-up__bar i { display: block; height: 100%; border-radius: inherit; background: var(--fg-tertiary); transition: width 900ms linear, background var(--dur) var(--ease); }
+.fx-up.is-soon .fx-up__bar i { background: var(--fg); }
+.fx-up__then { list-style: none; margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.fx-up__then li { display: flex; align-items: baseline; gap: 12px; min-width: 0; font-size: 12.5px; color: var(--fg-tertiary); }
+.fx-up__then .at { flex: none; min-width: 62px; font-variant-numeric: tabular-nums; }
+.fx-up__then .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-date); }
+@container (max-height: 230px) { .fx-up__then { display: none; } }
+@container (max-height: 150px) { .fx-up__bar { display: none; } .fx-up__t { -webkit-line-clamp: 1; } }
 
 /* Focus ring: one big ring, the time left in the middle. */
 #fx-ring .fx-body { display: grid; place-items: center; padding: 26px 12px 14px; }

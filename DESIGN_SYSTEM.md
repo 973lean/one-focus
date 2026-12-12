@@ -75,7 +75,12 @@ Window padding is `--space-5`. Major groups (clock → task) are separated by `-
 - No OS title bar. The window is frameless and the top 36px strip drags it.
 - Top left: the menu (Flex · View · Log), 12px text. Top right: minimize, maximize, close as thin 10px line glyphs. Bottom right: a 15px line gear for Settings.
 - All are hidden at rest. Each fades in over 400ms only when the pointer comes near it: the top 64px of the window (left half for the menu, right half for the controls), or the bottom-right corner (72 × 96px) for the gear. The gear stays visible while Settings is open. Inside a panel the menu stays visible so you can always get back.
-- On the Now screen, hairline buttons appear on hover in a row under the task. Hold and Done are 30px circles with 12px line icons: pause on the left (Hold), tick on the right (Done). Start (when a task is queued) and Back to stay as text pills. There is no Stop: a task ends with Done, a Hold, or by starting another. They never shift the layout.
+- On the Now screen, hairline buttons appear on hover in a row under the task. Hold and Done are 30px circles with 12px line icons: pause on the left (Hold), tick on the right (Done). Start (when a task is queued) and Back to stay as text pills. Stop (a rounded square, between Hold and Done) ends a running task without finishing it: it goes back in the queue. They never shift the layout.
+
+## Up next (Flex)
+
+- One card for the next planned block: a small tertiary "in" and a big countdown (secondary ink; primary within 5 minutes; amber "late" once it has begun), the title (up to two lines), "11:00 AM – 11:45 AM · 45m" in tertiary with Start on hover, and a 3px bar that drains from when the running task began (or the previous block ended) to the block's start.
+- The blocks after it sit underneath as quiet time · title lines; they drop out when the box is short.
 
 ## Panels (Log, Today, Settings)
 

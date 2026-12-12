@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.62', date: '12 Dec 2026', items: [
+    'Stop a running task: it goes back in the queue, not done (Now, Tasks, Today, Planner)',
+    'Up next redesigned: a countdown to the next block, its times and a draining bar; the rest quietly below',
+    'The Update shortcut (Shift+F11 / Ctrl+Alt+U) sends your notes to Claude; with no notes it checks for an update',
+  ]},
   { v: '0.61', date: '12 Dec 2026', items: [
     'Flex settings: Empty — containers with nothing in them stay, or fold away until they have something',
     'Settings: Changes opens this log',
