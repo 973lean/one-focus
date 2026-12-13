@@ -193,7 +193,45 @@
     return ok(o.list) ? o.list : main;
   }
 
-  const api = { activeList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  // One column: no two planned blocks of a day overlap.
+  // blocks: [{ id, a, b, fixed }] (any time unit; a = start, b = end) for one day.
+  // The block just placed (anchorId) keeps its time, unless it lands on a fixed
+  // one (running, done, pinned): then it takes the first free time after. Every
+  // other block in the way moves later, in order, just far enough (a block it
+  // pushes into is pushed on in turn). Nothing moves earlier; a block that would
+  // run past dayEnd stays where it was. Returns [{ id, a }] for the ones that moved.
+  function oneColumn(blocks, anchorId, dayEnd = Infinity) {
+    const busy = blocks.filter((x) => x.fixed && x.id !== anchorId && x.b > x.a).map((x) => [x.a, x.b]);
+    // The earliest start at or after t where len fits without touching busy.
+    const firstFree = (t, len) => {
+      for (let guard = 0; guard < 1000; guard++) {
+        const hit = busy.find(([x, y]) => t < y && t + len > x);
+        if (!hit) return t;
+        t = hit[1];
+      }
+      return t;
+    };
+    const out = [];
+    const anchor = blocks.find((x) => x.id === anchorId);
+    if (anchor) {
+      const len = anchor.b - anchor.a;
+      let t = firstFree(anchor.a, len);
+      if (t + len > dayEnd) t = anchor.a;
+      if (t !== anchor.a) out.push({ id: anchor.id, a: t });
+      busy.push([t, t + len]);
+    }
+    const rest = blocks.filter((x) => !x.fixed && x.id !== anchorId).sort((x, y) => x.a - y.a || x.b - y.b);
+    for (const x of rest) {
+      const len = x.b - x.a;
+      let t = firstFree(x.a, len);
+      if (t + len > dayEnd) t = x.a;
+      if (t !== x.a) out.push({ id: x.id, a: t });
+      busy.push([t, t + len]);
+    }
+    return out;
+  }
+
+  const api = { oneColumn, activeList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

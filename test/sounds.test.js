@@ -3,8 +3,8 @@ const assert = require('node:assert');
 const Snd = require('../src/sounds');
 
 test('defaults on at mid volume; bad values fall back', () => {
-  assert.deepEqual(Snd.clean(), { on: true, volume: 'mid', block: 'chime', over: 'pulse', break: 'bell', quality: 'drop' });
-  assert.deepEqual(Snd.clean({ on: false, volume: 'loud', block: 'off', over: 'kazoo', quality: 'lift' }), { on: false, volume: 'mid', block: 'off', over: 'pulse', break: 'bell', quality: 'lift' });
+  assert.deepEqual(Snd.clean(), { on: true, volume: 'mid', start: 'lift', done: 'glass', block: 'chime', over: 'pulse', break: 'bell', quality: 'drop' });
+  assert.deepEqual(Snd.clean({ on: false, volume: 'loud', block: 'off', over: 'kazoo', quality: 'lift' }), { on: false, volume: 'mid', start: 'lift', done: 'glass', block: 'off', over: 'pulse', break: 'bell', quality: 'lift' });
 });
 
 test('a reminder sounds only when sounds are on and its cue is not off', () => {

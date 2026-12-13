@@ -52,7 +52,7 @@ $('s-autoplan-every').append(
 );
 // Sounds: on/off, volume, and a sound for each kind of reminder (picking one plays it).
 const soundSet = (patch) => api.updateSettings({ sounds: patch }).then((s) => ((S = s), render()));
-const SOUND_CUES = [['block', 'A planned block starts'], ['over', 'Running over'], ['break', 'Break'], ['quality', 'Quality']];
+const SOUND_CUES = [['start', 'Task started'], ['done', 'Task done'], ['block', 'A planned block starts'], ['over', 'Running over'], ['break', 'Break'], ['quality', 'Quality']];
 const soundNow = () => Sounds.clean(S && S.settings.sounds);
 $('s-sound-on').addEventListener('change', () => soundSet({ on: $('s-sound-on').checked }));
 document.querySelectorAll('#s-sound-vol .tab').forEach((t) =>
@@ -120,6 +120,7 @@ const FEATURE_LIST = [
   ['clickCreate', 'Click to create', 'Click an empty spot in the Planner to add a task there.'],
   ['behind', 'Behind plan', '⚠️ marks and re-plan when the day slips.'],
   ['fit', 'Fit', 'Moves blocks up into free time in your work hours, keeping their order. Pin a task to keep it in place.'],
+  ['oneColumn', 'One column', 'Tasks never overlap: whatever a moved or longer block lands on moves later. Running, done and pinned ones stay.'],
   ['offHours', 'Off-hours marks', 'Blocks planned outside your work hours are marked.'],
   ['=colorTime', 'Colour time', 'Overrun fades to red; done under time stays green.'],
   ['reminders', 'Reminder popups', 'When a planned block starts or you run over.'],

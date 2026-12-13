@@ -580,6 +580,7 @@ async function doSync() {
         meta.goal = new Date(start.getTime() + mins * 60e3).toISOString();
       }
       state.taskMeta['g:' + created.id] = meta;
+      if (meta.plan) settleSoon.set(created.id, next);
     }
     if (spawn.length) {
       store.save(state);
@@ -598,6 +599,11 @@ async function doSync() {
     // Added here, not created in Google yet: keep showing them.
     const waiting = [...pendingAdd.values()].filter((t) => !open.some((x) => x.id === t.id));
     today = { open: [...open.map(withItems), ...waiting], done: done.map(withItems), recent: recent.map(withItems), syncedAt: new Date().toISOString(), error: null };
+    // One column: the first sync tidies today and later days; new repeat copies settle once listed.
+    let settled = 0;
+    if (!settledAtStart) (settledAtStart = true), (settled += settleAll());
+    for (const [id, day] of settleSoon) if (today.open.some((t) => t.id === id)) settleSoon.delete(id), (settled += settleDay(day, null));
+    if (settled) store.save(state);
     // Remember what was planned today, so past days in the Planner keep it.
     const planLog = planning.logPlans(state.planLog, [...today.open, ...today.done], state.taskMeta, localDate());
     if (JSON.stringify(planLog) !== JSON.stringify(state.planLog || {})) {
@@ -783,7 +789,7 @@ ipcMain.handle('review:open', () => {
 let setupWin = null;
 const light = () => state.settings.appMode === 'light';
 // Features you can switch off one by one (Settings → Features). On unless set false.
-const FEATURES = ['planner', 'log', 'hold', 'goals', 'items', 'reminders', 'behind', 'clickCreate', 'fit', 'offHours', 'autoNow', 'jolt', 'check', 'endOfDay', 'idleClaim', 'hopOff'];
+const FEATURES = ['planner', 'log', 'hold', 'goals', 'items', 'reminders', 'behind', 'clickCreate', 'fit', 'oneColumn', 'offHours', 'autoNow', 'jolt', 'check', 'endOfDay', 'idleClaim', 'hopOff'];
 const feat = (k) => !(state.settings.features && state.settings.features[k] === false);
 let quitting = false;
 
@@ -939,6 +945,52 @@ ipcMain.on('ui:ready', (e) => {
   if (w && !w.isVisible()) w === setupWin ? showPlanner() : fadeIn(w, false);
 });
 
+// One column (Features → One column, on unless switched off): a day's planned
+// blocks never overlap. After a block is placed it keeps its time and whatever
+// is in its way moves later (Plan.oneColumn). Running, done and pinned blocks
+// stay put. Plans are local, so this changes nothing in Google.
+function settleDay(day, anchorId) {
+  if (!feat('oneColumn') || !day) return 0;
+  const [y, mo, d] = day.split('-').map(Number);
+  const dayEnd = new Date(y, mo - 1, d + 1).getTime();
+  const curId = state.current && !isHold(state.current) ? state.current.googleId : null;
+  const doneIds = new Set((today.done || []).map((t) => t.id));
+  const seen = new Set();
+  const blocks = [];
+  for (const t of [...(today.open || []), ...(today.done || [])]) {
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    const m = state.taskMeta['g:' + t.id];
+    if (!m || !m.plan) continue;
+    const a = Date.parse(m.plan.start);
+    if (Number.isNaN(a) || localDate(new Date(a)) !== day) continue;
+    blocks.push({ id: t.id, a, b: a + m.plan.mins * 60e3, fixed: doneIds.has(t.id) || t.id === curId || !!m.pinned });
+  }
+  const moved = planning.oneColumn(blocks, anchorId, dayEnd);
+  for (const { id, a } of moved) {
+    const m = state.taskMeta['g:' + id];
+    m.plan = { ...m.plan, start: new Date(a).toISOString() };
+    m.goal = new Date(a + m.plan.mins * 60e3).toISOString();
+  }
+  return moved.length;
+}
+// Today and every later day with a plan (when One column is switched on, at start-up).
+function settleAll() {
+  const days = new Set();
+  for (const t of [...(today.open || []), ...(today.done || [])]) {
+    const m = state.taskMeta['g:' + t.id];
+    const day = m && m.plan && localDate(new Date(m.plan.start));
+    if (day && day >= localDate()) days.add(day);
+  }
+  let n = 0;
+  for (const day of days) n += settleDay(day, null);
+  return n;
+}
+// Plans made away from these paths (the next copy of a repeating task) settle
+// once the task is in the list: id -> day. settleAll waits for the first sync.
+const settleSoon = new Map();
+let settledAtStart = false;
+
 // Re-plan several blocks at once ([{ id, start, mins }]); dates follow in the background.
 ipcMain.handle('plan:many', async (_e, list) => {
   const moved = [];
@@ -951,6 +1003,7 @@ ipcMain.handle('plan:many', async (_e, list) => {
     meta.goal = new Date(Date.parse(it.start) + mins * 60e3).toISOString();
     moved.push({ id: it.id, day: localDate(new Date(it.start)) });
   }
+  for (const day of new Set(moved.map((m) => m.day))) settleDay(day, null);
   store.save(state);
   for (const m of moved) {
     editLocally(m.id, { due: m.day });
@@ -980,6 +1033,7 @@ ipcMain.handle('plan:shift', (_e, fromIso, raw) => {
     const s = Date.parse(b.start);
     if (s >= from && localDate(new Date(s)) === day) b.start = new Date(s + ms).toISOString();
   }
+  settleDay(day, null);
   store.save(state);
   push();
   return snapshot();
@@ -1446,6 +1500,7 @@ ipcMain.handle('task:detail', async (_e, rawId, patch) => {
     if (meta.plan) {
       meta.plan.mins = mins;
       meta.goal = new Date(Date.parse(meta.plan.start) + mins * 60e3).toISOString();
+      settleDay(localDate(new Date(meta.plan.start)), id);
     }
   }
   store.save(state);
@@ -1509,6 +1564,7 @@ ipcMain.handle('task:split', (_e, id, cutIso, resumeIso) => {
   m.plan = { ...m.plan, mins: first };
   m.goal = new Date(cut).toISOString();
   if (m.mins) m.mins = first;
+  settleDay(localDate(new Date(resume)), c.id);
   store.save(state);
   push();
   return { ok: true };
@@ -2276,8 +2332,9 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
     const mins = Math.min(Math.max(Math.round(+plan.mins / 5) * 5 || 30, 10), 12 * 60);
     meta.plan = { start: start.toISOString(), mins };
     meta.goal = new Date(start.getTime() + mins * 60e3).toISOString();
+    settleDay(localDate(start), id);
     store.save(state);
-    const due = localDate(start);
+    const due = localDate(new Date(meta.plan.start)); // it may have moved off a fixed block
     editLocally(id, { due });
     followDue(id);
     const lst = listFor(id);
@@ -2299,6 +2356,7 @@ ipcMain.handle('plan:add', async (_e, rawTitle, plan) => {
   const mins = Math.min(Math.max(Math.round(+plan.mins / 5) * 5 || 30, 10), 12 * 60);
   const t = addLocally({ title, due: localDate(start) });
   state.taskMeta['g:' + t.id] = { plan: { start: start.toISOString(), mins }, goal: new Date(start.getTime() + mins * 60e3).toISOString() };
+  settleDay(localDate(start), t.id);
   store.save(state);
   push();
   return snapshot();
@@ -2330,6 +2388,7 @@ function extendCurrent(rawMins) {
     tm.plan.start = new Date(st + shift).toISOString();
     tm.goal = new Date(st + shift + tm.plan.mins * 60e3).toISOString();
   }
+  settleDay(day, cur.googleId); // around pinned ones too
   store.save(state);
   push();
 }
@@ -2626,6 +2685,7 @@ function pullPlanToNow(id) {
   n.setSeconds(0, 0);
   m.plan.start = n.toISOString();
   m.goal = new Date(n.getTime() + m.plan.mins * 60e3).toISOString();
+  settleDay(localDate(n), id);
   store.save(state);
 }
 
@@ -2909,8 +2969,10 @@ ipcMain.handle('settings:update', async (_e, patch) => {
     if (k in patch) state.settings[k] = !!patch[k];
   if (patch.features && typeof patch.features === 'object') {
     const f = { ...(state.settings.features || {}) };
+    const wasOne = feat('oneColumn');
     for (const [k, v] of Object.entries(patch.features)) if (FEATURES.includes(k)) f[k] = !!v;
     state.settings.features = f;
+    if (!wasOne && feat('oneColumn')) settleAll(); // switched on: tidy what overlaps now
   }
   // Settings → Lists: the lists to show, main first.
   if (Array.isArray(patch.showLists)) {

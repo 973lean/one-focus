@@ -2,13 +2,13 @@
 // clean-up is pure (main uses it); play() needs a browser page (the reminder
 // popup, Settings for a preview).
 //
-// settings.sounds: { on, volume: 'low' | 'mid' | 'high', block, over, break, quality }
+// settings.sounds: { on, volume: 'low' | 'mid' | 'high', start, done, block, over, break, quality }
 // each cue: one of NAMES, or 'off'.
 (function (root) {
   const NAMES = ['chime', 'bell', 'glass', 'drop', 'pulse', 'lift'];
-  const CUES = ['block', 'over', 'break', 'quality']; // which reminders can sound
+  const CUES = ['start', 'done', 'block', 'over', 'break', 'quality']; // what can sound
   const VOLUME = { low: 0.3, mid: 0.55, high: 0.85 };
-  const DEFAULTS = { on: true, volume: 'mid', block: 'chime', over: 'pulse', break: 'bell', quality: 'drop' };
+  const DEFAULTS = { on: true, volume: 'mid', start: 'lift', done: 'glass', block: 'chime', over: 'pulse', break: 'bell', quality: 'drop' };
 
   function clean(s) {
     s = s && typeof s === 'object' ? s : {};

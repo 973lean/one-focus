@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.73', date: '13 Dec 2026', items: [
+    'One column: planned tasks never overlap; a block you move, lengthen or add keeps its time and whatever it lands on moves later, in order',
+    'One column: running, done and pinned blocks stay put (a block dropped on one goes just after it); +15m pushes the rest the same way',
+    'One column: on by default (Settings → Features); switching it on tidies today and later days',
+    'Settings → Sounds: Task started (Lift) and Task done (Glass)',
+  ]},
   { v: '0.72', date: '13 Dec 2026', items: [
     'Settings → Sounds: soft cues for reminders (Chime, Bell, Glass, Drop, Pulse, Lift), one per kind, with volume; picking one plays it',
     'Flex Tasks: a sort button beside its settings sorts the lists it shows by date',

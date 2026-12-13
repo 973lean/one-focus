@@ -116,3 +116,30 @@ test('activeList: picked list, schedule, a pick holds until the next scheduled t
   assert.equal(activeList({ sched, list: 'main', at: at(11) }, 'main', valid, at(18, 30)), 'home'); // 18:00 takes over
   assert.equal(activeList({ sched: [{ at: '09:00', list: 'gone' }], list: 'home' }, 'main', valid, at(10)), 'home');
 });
+
+// One column: blocks as minutes in a day.
+const B = (id, a, b, fixed) => ({ id, a, b, fixed: !!fixed });
+test('one column: the moved block keeps its time; what it lands on moves after it, in order', () => {
+  const day = [B('a', 540, 600), B('b', 600, 660), B('c', 660, 690), B('x', 600, 630)]; // x dropped at 10:00
+  assert.deepEqual(Plan.oneColumn(day, 'x'), [{ id: 'b', a: 630 }, { id: 'c', a: 690 }]);
+});
+test('one column: a block starting before the moved one but running into it moves after it', () => {
+  const day = [B('a', 540, 600), B('x', 570, 600)];
+  assert.deepEqual(Plan.oneColumn(day, 'x'), [{ id: 'a', a: 600 }]);
+});
+test('one column: nothing in the way, nothing moves; nothing ever moves earlier', () => {
+  assert.deepEqual(Plan.oneColumn([B('a', 540, 600), B('x', 600, 630), B('c', 700, 760)], 'x'), []);
+});
+test('one column: dropped on a fixed block (running, done, pinned), it takes the next free time; others flow round fixed ones', () => {
+  const day = [B('run', 540, 600, true), B('pin', 630, 660, true), B('b', 600, 630), B('x', 550, 580)];
+  // x can't sit on the running block: it goes to 10:00; b is pushed past x and past the pinned block.
+  assert.deepEqual(Plan.oneColumn(day, 'x'), [{ id: 'x', a: 600 }, { id: 'b', a: 660 }]);
+});
+test('one column: a push that would run past the end of the day leaves that block where it was', () => {
+  const day = [B('a', 1380, 1430), B('x', 1380, 1420)];
+  assert.deepEqual(Plan.oneColumn(day, 'x', 1440), []);
+});
+test('one column: with no anchor (several placed at once), overlaps resolve in time order', () => {
+  const day = [B('a', 540, 600), B('b', 570, 630), B('c', 630, 660)];
+  assert.deepEqual(Plan.oneColumn(day, null), [{ id: 'b', a: 600 }, { id: 'c', a: 660 }]);
+});

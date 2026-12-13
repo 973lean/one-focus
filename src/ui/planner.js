@@ -1041,10 +1041,16 @@ function dayCard(i, now, h0, h1, { wide }) {
       lanes[l] = it.b;
       it.lane = l;
     }
-    const n = lanes.length;
+    // One column (Features): never side by side. Plans don't overlap; where real
+    // work runs over into the next block, the later card sits on top.
+    const n = feat('oneColumn') ? 1 : lanes.length;
     const gutter = wide ? 14 : 0;
-    for (const it of group)
+    let reach = -1; // one column: how far the cards above reach
+    for (const it of group) {
+      const over = n === 1 && it.a < reach;
+      reach = Math.max(reach, it.b);
       for (const node of it.nodes) {
+        if (over && node.classList.contains('su-block')) node.classList.add('is-over'); // solid, so the one under doesn't show through
         if (n > 1) {
           node.style.left = `calc((100% - ${gutter}px) * ${it.lane / n})`;
           node.style.width = `calc((100% - ${gutter}px) / ${n} - 3px)`;
@@ -1052,6 +1058,7 @@ function dayCard(i, now, h0, h1, { wide }) {
         }
         if (!it.placed) col.append(node);
       }
+    }
     group = [];
   };
   for (const it of items) {

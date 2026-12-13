@@ -52,7 +52,27 @@ if (setupMode) {
 function featureClasses() {
   for (const [k] of FEATURE_LIST) if (!k.startsWith('=')) document.body.classList.toggle('no-' + k, !feat(k));
 }
+// Sounds (Settings → Sounds) when a task starts or is done, from anywhere
+// (Now, View, the Planner, a reminder, Claude). Only One Focus's own window
+// plays them, so the Planner window doesn't double up; the first state is quiet.
+let sndCur;
+let sndDone;
+function stateSounds(s) {
+  if (setupMode || !window.Sounds) return;
+  const cur = s.current && !isHold(s.current) ? s.current.key + '|' + s.current.since : null;
+  const done = new Set((s.today && s.today.done ? s.today.done : []).map((t) => t.id));
+  if (sndDone) {
+    const fresh = [...done].some((id) => !sndDone.has(id) && (s.today.done.find((t) => t.id === id) || {}).completed > new Date(Date.now() - 120e3).toISOString());
+    const snd = (k) => Sounds.forKind(s.settings.sounds, k);
+    const play = fresh ? snd('done') : cur && cur !== sndCur ? snd('start') : null; // Done & start: the done one
+    if (play) Sounds.play(play.name, play.volume);
+  }
+  sndCur = cur;
+  sndDone = done;
+}
+
 api.onState((s) => {
+  stateSounds(s);
   S = s;
   featureClasses();
   document.body.classList.toggle('is-light', s.settings.appMode === 'light');
@@ -61,6 +81,7 @@ api.onState((s) => {
 });
 
 api.getState().then((s) => {
+  stateSounds(s);
   S = s;
   featureClasses();
   document.body.classList.toggle('is-light', s.settings.appMode === 'light');
