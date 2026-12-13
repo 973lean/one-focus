@@ -3,12 +3,12 @@
 // Time is the old Now stage, moved in as is. Map, Tasks and Insights reuse
 // the Planner's and View's renderers; Subtasks and the break line are new.
 
-const FX_LABEL = { time: 'Time', map: 'Map', tasks: 'Tasks', subtasks: 'Subtasks', upnext: 'Up next', ring: 'Focus', insights: 'Insights' };
-const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
+const FX_LABEL = { time: 'Time', map: 'Map', tasks: 'Tasks', subtasks: 'Subtasks', upnext: 'Up next', ring: 'Focus', insights: 'Insights', quality: 'Quality' };
+const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights', 'quality'];
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) } };
+  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -65,6 +65,7 @@ function fxBox(c) {
     box.querySelector('.fx-body').classList.add('fx-scroll', 'vw-list');
     box.append(fxBoxOptsBtn('tasks'));
   }
+  if (c === 'quality') box.append(fxBoxOptsBtn('quality'));
   fxBoxes[c] = box;
   return box;
 }
@@ -108,11 +109,19 @@ function fxTonePill(c) {
   });
   return b;
 }
+// The box in the window's bottom-right corner: the last box down each split.
+function fxCornerBox() {
+  let n = fxShown();
+  while (n && !Flex.isLeaf(n)) n = n.k[n.k.length - 1];
+  return n ? n.c : null;
+}
 function fxPaintTones() {
+  const corner = fxOpts().cornerPill === 'hide' ? fxCornerBox() : null;
   for (const [c, box] of Object.entries(fxBoxes)) {
     const t = fxToneOf(c);
     if (t === 'default') delete box.dataset.tone;
     else box.dataset.tone = t;
+    box.classList.toggle('no-pill', c === corner);
     const pill = box.querySelector(':scope > .fx-tone');
     if (!pill) continue;
     const next = FX_TONES[(FX_TONES.indexOf(t) + 1) % FX_TONES.length];
@@ -494,6 +503,7 @@ function fxMenuPaint() {
     row('Active task', seg([['step', 'Subtask', 'The first unfinished subtask leads'], ['task', 'Task']], o.active, (v) => set({ active: v })), 'What the Time box shows for the running task'),
     row('Up next', seg([1, 2, 3, 4, 5].map((n) => [n, String(n)]), o.upNext, (v) => set({ upNext: v })), 'How many planned blocks Up next shows'),
     row('Empty', seg([['keep', 'Keep'], ['hide', 'Hide']], o.empty, (v) => set({ empty: v })), 'Containers with nothing in them: stay as an empty box, or fold away until there is something to show'),
+    row('Corner colour', seg([['show', 'Show'], ['hide', 'Hide']], o.cornerPill, (v) => set({ cornerPill: v })), 'The colour pill of the container in the bottom-right corner: hide it so the Settings gear under it stays reachable'),
     row('Auto-hide', seg([[false, 'Off'], [true, 'On']], o.autoHide, (v) => set({ autoHide: v })), 'While a task runs and the pointer is away, containers fade until you come back')
   );
   if (o.autoHide) {
@@ -589,6 +599,7 @@ function fxPaint(force) {
   if (Flex.has(tree, 'insights')) fxPaintInsights();
   if (Flex.has(tree, 'upnext')) fxPaintUpNext();
   if (Flex.has(tree, 'ring')) fxPaintRing();
+  if (Flex.has(tree, 'quality')) fxPaintQuality();
   fxNeedLog();
 }
 // Map and Insights read the time log; fetch it like the Planner does.
@@ -596,7 +607,7 @@ let fxLogAt = 0;
 let fxLogSig = '';
 function fxNeedLog() {
   const t = fxTree();
-  if (!Flex.has(t, 'map') && !Flex.has(t, 'insights') && !Flex.has(t, 'tasks')) return;
+  if (!Flex.has(t, 'map') && !Flex.has(t, 'insights') && !Flex.has(t, 'tasks') && !Flex.has(t, 'quality')) return;
   const sig = (S.current ? S.current.key + S.current.since : '') + '|' + S.today.done.length;
   if (Date.now() - fxLogAt < 30e3 && sig === fxLogSig) return;
   fxLogAt = Date.now();
@@ -654,7 +665,7 @@ function fxBoxOptsBtn(c) {
 const fxTMenuAway = (e) => fxTMenu && !fxTMenu.el.contains(e.target) && !e.target.closest('.fx-topts') && fxTMenuClose();
 const fxTMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), fxTMenuClose());
 function fxTMenuOpen(c) {
-  fxTMenu = { c, el: el('div', 'bl-mini fx-tmenu') };
+  fxTMenu = { c, el: el('div', 'bl-mini fx-tmenu is-' + c) };
   document.body.append(fxTMenu.el);
   fxBox(c).classList.add('is-opts');
   document.addEventListener('pointerdown', fxTMenuAway, true);
@@ -683,6 +694,7 @@ function fxTMenuPaint() {
     S.settings.flex.opts = opts;
     if (c === 'tasks') fxPaintTasks(true);
     else if (c === 'time') fxPaintList();
+    else if (c === 'quality') fxPaintQuality(true);
     else fxPaintMap(true);
     fxTMenuPaint();
     fxStore({ opts });
@@ -704,7 +716,13 @@ function fxTMenuPaint() {
     r.append(l, ctl);
     return r;
   };
-  if (c === 'map') {
+  if (c === 'quality') {
+    const q = o.quality;
+    menu.replaceChildren(row('Show as', seg([['bar', 'Bar'], ['ring', 'Circle']], q.style, (v) => set({ style: v })), 'How each reminder fills up'));
+    const every = [[0, 'Off'], ...Quality.EVERY.map((m) => [m, m < 60 ? m + 'm' : m === 60 ? '1h' : m + 'm'])];
+    for (const [id, name, , tip] of Quality.KINDS)
+      menu.append(row(name, seg(every, q.every[id], (v) => set({ every: { ...q.every, [id]: v } })), tip + ' · fills with time on tasks'));
+  } else if (c === 'map') {
     menu.replaceChildren(row('Work hours', seg([[false, 'Off'], [true, 'On']], o.map.hours, (v) => set({ hours: v })), 'Shade the time outside your work hours and mark your work blocks (Day structure)'));
   } else if (c === 'time') {
     const lists = S.shownLists || [];
@@ -960,6 +978,7 @@ function fxIsEmpty(c) {
   }
   if (c === 'upnext') return !fxUpNext().length;
   if (c === 'ring') return !S.current || isHold(S.current);
+  if (c === 'quality') return !Object.values(fxOpts().quality.every).some(Boolean);
   return false;
 }
 // Like auto-hide: an emptied box fades (240ms), then folds out while the others glide
@@ -1106,6 +1125,7 @@ function fxBack(pill, loud) {
 setInterval(() => {
   if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'ring')) fxPaintRing();
   if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'upnext')) fxPaintUpNext();
+  if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'quality')) fxPaintQuality();
   if (S) fxQuiet(), fxEmptyCheck();
   if (!S || setupMode || view !== 'now' || !Flex.has(fxTree(), 'insights')) return;
   const body = fxBoxes.insights && fxBoxes.insights.querySelector('.fx-body');
@@ -1113,3 +1133,61 @@ setInterval(() => {
   const fresh = fxBreakLine();
   if (old && fresh && old.textContent !== fresh.textContent) old.replaceWith(fresh);
 }, 1000);
+
+// Quality: small reminders (walk, posture…) filling up with time on tasks, as
+// bars or circles. Built when the set changes; the fill and time left update
+// in place every second. Full = due: it lights up and the time jolts once.
+// Click one to mark it done (any time), which starts it again.
+let fxQDue = null; // ids due last paint
+function fxQStatus() {
+  const log = logData || { sessions: [], open: null };
+  return Quality.status({ opts: fxOpts().quality, done: (S.settings.flex && S.settings.flex.qdone) || {}, sessions: log.sessions, open: log.open, now: Date.now() });
+}
+function fxPaintQuality(force) {
+  const body = fxBox('quality').querySelector('.fx-body');
+  const style = fxOpts().quality.style;
+  const list = fxQStatus();
+  const sig = style + '|' + list.map((x) => x.id + x.mins).join();
+  if (force || body.dataset.sig !== sig) {
+    body.dataset.sig = sig;
+    const wrap = el('div', 'fx-q is-' + style);
+    for (const x of list) {
+      const b = el('button', 'fx-q__i');
+      b.dataset.id = x.id;
+      if (style === 'ring') {
+        const r = el('div', 'fx-q__ring');
+        r.innerHTML = '<svg viewBox="0 0 40 40"><circle class="tr" cx="20" cy="20" r="17"/><circle class="fi" cx="20" cy="20" r="17" pathLength="100"/></svg><span class="v"></span>';
+        b.append(r, el('span', 'n', x.name));
+      } else {
+        const top = el('div', 'fx-q__top');
+        top.append(el('span', 'n', x.name), el('span', 'v'));
+        const bar = el('div', 'fx-q__bar');
+        bar.append(el('i'));
+        b.append(top, bar);
+      }
+      b.addEventListener('click', () => {
+        const qdone = { ...((S.settings.flex && S.settings.flex.qdone) || {}), [x.id]: new Date().toISOString() };
+        S.settings.flex = { ...(S.settings.flex || {}), qdone };
+        fxPaintQuality();
+        fxStore({ qdone });
+      });
+      wrap.append(b);
+    }
+    body.replaceChildren(wrap);
+  }
+  const due = [];
+  for (const x of list) {
+    const b = body.querySelector(`.fx-q__i[data-id="${x.id}"]`);
+    if (!b) continue;
+    if (x.due) due.push(x.id);
+    b.classList.toggle('is-due', x.due);
+    b.title = `${x.tip}\nEvery ${lenLabel(x.mins)} on tasks · ${x.due ? 'due now' : dur(x.leftMs + 59e3) + ' to go'} · click when done`;
+    const v = x.due ? 'now' : dur(x.leftMs + 59e3);
+    b.querySelector('.v').textContent = v;
+    const pct = (x.pct * 100).toFixed(2);
+    if (style === 'ring') b.querySelector('.fi').style.strokeDasharray = `${pct} 100`;
+    else b.querySelector('.fx-q__bar i').style.width = pct + '%';
+  }
+  if (fxQDue && due.some((id) => !fxQDue.includes(id))) jolt();
+  fxQDue = due;
+}
