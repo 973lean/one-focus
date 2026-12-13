@@ -1963,3 +1963,13 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .fx-tsort:hover { color: var(--fg); background: var(--fill); }
 /* One column: a card drawn over the end of the one before is solid, with a soft edge on top. */
 .su-block.is-over { background: linear-gradient(var(--fill), var(--fill)), var(--fx-surface, var(--bg)); box-shadow: 0 -4px 10px rgba(0, 0, 0, 0.28); }
+/* Flex · Time: beside other boxes its buttons come out only with the pointer inside the Time box. */
+.flex.is-multi #fx-time .pill:not(.is-loud) { opacity: 0; pointer-events: none; }
+.flex.is-multi #fx-time:hover .pill, .flex.is-multi #fx-time .pill:focus-visible { opacity: 1; pointer-events: auto; }
+/* Time settings → Buttons: Large. Bigger, softly filled, more room between them. */
+#fx-time.is-big .task__acts { gap: 14px; top: calc(100% + 18px); }
+#fx-time.is-big .pill { font-size: 15px; padding: 7px 18px; background: var(--fill); border-color: var(--hairline); transition: opacity 400ms var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+#fx-time.is-big .pill:hover { background: var(--hairline); border-color: var(--fg-tertiary); }
+#fx-time.is-big .pill:active { transform: scale(0.96); }
+#fx-time.is-big .pill--icon { width: 44px; height: 44px; padding: 0; }
+#fx-time.is-big .pill--icon svg { width: 16px; height: 16px; stroke-width: 1.5; }

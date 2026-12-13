@@ -161,12 +161,13 @@ function fxPaintList() {
   if (!S) return;
   const lists = S.shownLists || [];
   const cur = S.nowList;
+  fxBoxes.time.classList.toggle('is-big', !!fxOpts().time.big);
   const t = $('list-title');
   t.textContent = cur ? cur.name : '';
   t.hidden = !(cur && fxOpts().time.title);
   const i = lists.findIndex((l) => cur && l.id === cur.id);
   const nx = lists[(i + 1) % (lists.length || 1)];
-  fxListBtn.hidden = lists.length < 2;
+  fxListBtn.hidden = lists.length < 2 || S.nowFrom === 'tasks'; // the Tasks box's lists lead
   fxListBtn.title = nx ? 'List: ' + (cur ? cur.name : '') + ' · click for ' + nx.name : '';
   fxListBtn.setAttribute('aria-label', fxListBtn.title);
 }
@@ -843,13 +844,17 @@ function fxTMenuPaint() {
     sched.addEventListener('click', () => (fxTMenuClose(), fxSchedOpen()));
     const schedSeg = el('div', 'tabs st-seg');
     schedSeg.append(sched);
-    menu.replaceChildren(row('Active task', seg([['step', 'Subtask'], ['task', 'Task']], o.active, (v) => setTop({ active: v })), 'What the time shows for the running task: its first unfinished subtask, or the task'));
-    if (lists.length > 1)
+    menu.replaceChildren(
+      row('Active task', seg([['step', 'Subtask'], ['task', 'Task']], o.active, (v) => setTop({ active: v })), 'What the time shows for the running task: its first unfinished subtask, or the task'),
+      row('Buttons', seg([[false, 'Normal'], [true, 'Large']], !!o.time.big, (v) => set({ big: v })), 'Start, pause, stop and done: larger, with more room between them')
+    );
+    // Its own list (and schedule) only while the Tasks box isn't choosing the lists.
+    if (lists.length > 1 && S.nowFrom !== 'tasks')
       menu.append(
         row('List', chips, 'Which list Now takes its next task from (Settings → Google Tasks → Lists adds more)'),
-        row('Title', seg([[false, 'Off'], [true, 'On']], !!o.time.title, (v) => set({ title: v })), 'The list’s name above the time'),
         row('Schedule', schedSeg, 'Switch to a list at a set time each day; picking one by hand holds until the next time')
       );
+    if (lists.length > 1) menu.append(row('Title', seg([[false, 'Off'], [true, 'On']], !!o.time.title, (v) => set({ title: v })), 'The list’s name above the time'));
   } else if (c === 'upnext') {
     menu.replaceChildren(row('Blocks', seg([1, 2, 3, 4, 5].map((n) => [n, String(n)]), o.upNext, (v) => setTop({ upNext: v })), 'How many planned blocks Up next shows'));
   } else if (c === 'subtasks') {

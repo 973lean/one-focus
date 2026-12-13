@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.74', date: '13 Dec 2026', items: [
+    'Now\'s next task comes from the lists picked in the Tasks box (on Follow Now, the Time box\'s own list and schedule as before)',
+    'Time settings → Buttons: Large, for bigger, softly filled buttons with more room between them',
+    'Flex: the Time box\'s buttons come out only with the pointer inside the Time box',
+  ]},
   { v: '0.73', date: '13 Dec 2026', items: [
     'One column: planned tasks never overlap; a block you move, lengthen or add keeps its time and whatever it lands on moves later, in order',
     'One column: running, done and pinned blocks stay put (a block dropped on one goes just after it); +15m pushes the rest the same way',

@@ -52,11 +52,14 @@ function makeClient() {
 function snapshot() {
   const cur = state.current;
   const held = state.held;
-  // Now's next task: the top of the Time box's list, in your own list order.
-  const nowList = timeList();
-  const next = today.open.find((t) => (t.list || state.google.listId) === nowList && (!cur || t.id !== cur.googleId) && (!held || t.id !== held.googleId)) || null;
+  // Now's next task: the top of its list(s), in your own list order.
+  const nl = nowLists();
+  const nowList = nl.ids[0] || null;
+  const next = today.open.find((t) => nl.ids.includes(t.list || state.google.listId) && (!cur || t.id !== cur.googleId) && (!held || t.id !== held.googleId)) || null;
+  const names = Object.fromEntries(shownLists().map((l) => [l.id, l.name]));
   return {
-    nowList: nowList ? { id: nowList, name: (shownLists().find((l) => l.id === nowList) || {}).name || '' } : null,
+    nowList: nowList ? { id: nowList, name: nl.ids.map((id) => names[id] || '').filter(Boolean).join(' · ') } : null,
+    nowFrom: nl.from, // 'tasks': the Tasks box's lists lead; 'time': the Time box's own list (and schedule)
     shownLists: shownLists(),
     settings: state.settings,
     connected: !!client,
@@ -381,6 +384,20 @@ const timeList = () => {
   const lists = shownLists().map((l) => l.id);
   return lists.length ? planning.activeList(((state.settings.flex || {}).opts || {}).time, lists[0], lists) : null;
 };
+// The list(s) Now takes its next task from: the ones picked in the Tasks box
+// when it's on screen and not on Follow Now; otherwise the Time box's own list.
+function nowLists() {
+  const all = shownLists().map((l) => l.id);
+  const f = state.settings.flex || {};
+  const v = ((f.opts || {}).tasks || {}).lists;
+  const onScreen = JSON.stringify(f.tree || {}).includes('"tasks"');
+  if (onScreen && all.length > 1 && v && v !== 'now') {
+    const ids = v === 'all' ? all : all.filter((id) => Array.isArray(v) && v.includes(id));
+    if (ids.length) return { ids, from: 'tasks' };
+  }
+  const t = timeList();
+  return { ids: t ? [t] : [], from: 'time' };
+}
 const isShownList = (id) => typeof id === 'string' && shownLists().some((l) => l.id === id);
 
 // Move a task to another shown list: here at once, Google in the queue.
@@ -1213,6 +1230,7 @@ function cleanFlex(f) {
       const u = (o.time && typeof o.time === 'object' && o.time) || {};
       const id = (x) => typeof x === 'string' && x.length < 200;
       return {
+        big: !!u.big, // larger buttons, more room between them
         list: id(u.list) ? u.list : null,
         at: Number.isFinite(+u.at) && +u.at > 0 ? +u.at : 0,
         title: !!u.title,
