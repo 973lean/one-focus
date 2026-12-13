@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights', 'qual
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
+  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, backlog: false, ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -629,7 +629,8 @@ function fxPaintMap(force) {
   } else body.scrollTop = keep;
 }
 
-// Tasks: View's plain list (no lanes, tabs or corner switches).
+// Tasks: View's plain list (no tabs or corner switches), or with Backlog on,
+// View's Active / Queued for every list shown, one under another.
 function fxPaintTasks(force) {
   const body = fxBox('tasks').querySelector('.fx-body');
   const a = document.activeElement;
@@ -639,12 +640,27 @@ function fxPaintTasks(force) {
   const keep = body.scrollTop;
   const to = fxOpts().tasks;
   fxBox('tasks').classList.toggle('is-num', !!to.num);
-  body.replaceChildren(tasksList({ inMain: true, flex: true, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
+  fxBox('tasks').classList.toggle('is-backlog', !!to.backlog);
+  body.replaceChildren(to.backlog && S.backlog ? fxBacklog(to.day) : tasksList({ inMain: true, flex: true, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
   if (typing) {
     const f = body.querySelector('.su-tasks__add');
     if (f) f.focus();
   }
   body.scrollTop = keep;
+}
+
+function fxBacklog(day) {
+  const ls = shownLists();
+  const wrap = el('div', 'fx-bl');
+  ls.forEach((l, i) => {
+    const part = backlogList(l.id, { day, root: '#fx-tasks', fixed: i === 0 });
+    if (ls.length > 1) {
+      const h = el('div', 'fx-bl__list', l.name);
+      part.prepend(h);
+    }
+    wrap.append(part);
+  });
+  return wrap;
 }
 
 // A box's own settings (Map, Tasks): a small button at its bottom-left (with the
@@ -740,10 +756,11 @@ function fxTMenuPaint() {
   } else {
     const t = o.tasks;
     menu.replaceChildren(
+      row('Backlog', seg([[false, 'Off'], [true, 'On']], !!t.backlog, (v) => set({ backlog: v })), 'Active and Queued, as in View: what is in flight, what needs you, what waits'),
       row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'),
-      row('Numbers', seg([[false, 'Off'], [true, 'On']], !!t.num, (v) => set({ num: v })), 'Each task’s place in its list')
+      ...(t.backlog ? [] : [row('Numbers', seg([[false, 'Off'], [true, 'On']], !!t.num, (v) => set({ num: v })), 'Each task’s place in its list')])
     );
-    if (feat('items'))
+    if (feat('items') && !t.backlog)
       menu.append(
         row('Steps', seg([[0, 'None'], [1, '1'], ['all', 'All']], t.steps, (v) => set({ steps: v })), 'How many of a task’s next steps show under it'),
         row('Done steps', seg([['hide', 'Hide'], ['strike', 'Cross out']], t.done, (v) => set({ done: v })))

@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.67', date: '13 Dec 2026', items: [
+    'Flex Tasks settings → Backlog: the Tasks box shows View\'s Active / Queued for every list, so what\'s running and what needs you is in view',
+  ]},
   { v: '0.66', date: '13 Dec 2026', items: [
     'Flex: Quality container: walk, posture, eyes, stretch and water reminders that fill with time on tasks, as bars or circles; click one when done',
     'Flex settings: Corner colour hides the colour pill of the bottom-right container, so the Settings gear is reachable',

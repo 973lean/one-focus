@@ -64,8 +64,9 @@ function timeLabel(kind, iso) {
   return ago(iso);
 }
 function paintBacklogTimes() {
-  if (view !== 'view' || !backlogOn()) return;
-  for (const n of document.querySelectorAll('#vw-list [data-at]')) n.textContent = timeLabel(n.dataset.kind, n.dataset.at);
+  const root = view === 'view' && backlogOn() ? '#vw-list' : view === 'now' ? '#fx-tasks .bl' : null;
+  if (!root) return;
+  for (const n of document.querySelectorAll(root + ' [data-at]')) n.textContent = timeLabel(n.dataset.kind, n.dataset.at);
 }
 
 async function blItem(id, patch) {
@@ -175,7 +176,9 @@ const aiAddOn = () => {
   return !!(aiAdd && S.backlog && S.backlog.auto);
 };
 
-function backlogList(gid) {
+// o.day: All / Today / Tomorrow (else View's); o.root: where it is drawn;
+// o.fixed: false leaves out today's fixed commitments (Flex shows them once).
+function backlogList(gid, o = {}) {
   closeBlMenu();
   if (typeof paintNowColor === 'function') paintNowColor();
   const L0 = backlogLanes();
@@ -183,6 +186,7 @@ function backlogList(gid) {
   const mine = (r) => r.group === gInfo.id;
   const L = { ...L0, active: L0.active.filter(mine), queued: L0.queued.filter(mine), groups: [gInfo] };
   const box = el('div', 'su-tasks bl');
+  const tab = DAY_TABS.includes(o.day) ? o.day : dayTab();
   // Now: the task you started (it's running) is the one thing to do; it sits
   // on its own above the lanes. Without one, the oldest request is marked.
   const nowId = S.current && S.current.googleId;
@@ -445,7 +449,7 @@ function backlogList(gid) {
       // Shown at once; Google catches up in its own time.
       const tmp = 'tmp-' + Date.now().toString(36);
       // On Today / Tomorrow, it takes that day, so it stays in view.
-      const tb = dayTab();
+      const tb = tab;
       const day = tb === 'today' ? todayKey() : tb === 'tomorrow' ? tomorrowKey() : null;
       S = {
         ...S,
@@ -457,7 +461,7 @@ function backlogList(gid) {
       if (r && r.backlog) S = r;
       render();
       setTimeout(() => {
-        const again = document.querySelector(`#vw-list .bl-group[data-group="${CSS.escape(g.id)}"] .su-tasks__add`);
+        const again = document.querySelector(`${o.root || '#vw-list'} .bl-group[data-group="${CSS.escape(g.id)}"] .su-tasks__add`);
         if (again) again.focus();
       }, 60);
     });
@@ -483,7 +487,6 @@ function backlogList(gid) {
     return wrap;
   };
 
-  const tab = dayTab();
   const cur = gInfo.id;
   if (nowRow) {
     const sec = el('section', 'bl-group bl-nowsec');
@@ -493,7 +496,7 @@ function backlogList(gid) {
     sec.append(head('Now', ''), ul);
     box.append(sec);
   }
-  if (tab === 'all' || tab === 'today') {
+  if (o.fixed !== false && (tab === 'all' || tab === 'today')) {
     const fx = fixedToday();
     if (fx) box.append(fx);
   }

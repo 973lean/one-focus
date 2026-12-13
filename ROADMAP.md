@@ -307,6 +307,9 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] The colour pill shows only with the pointer near a container's bottom-right corner.
 - [x] Auto-hide → After: 30s, 1m (default), 2m, 5m or Custom (1–60 minutes).
 
+## v0.67 — Backlog in Flex Tasks
+- [x] Flex Tasks settings → Backlog: View's Active / Queued (your turn, running, open slots, queue, done) for every list, each under its name; Show (All / Today / Tomorrow) filters the queue. The step for Claude to show every working chat here.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 
