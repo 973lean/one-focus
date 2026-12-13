@@ -1180,7 +1180,16 @@ const fxTouch = () => {
   fxTouched = Date.now();
   if (fxHost.classList.contains('is-quiet')) fxQuiet();
 };
-for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, fxTouch, { passive: true, capture: true });
+// Only real movement counts: Chromium can send a "move" when the page redraws
+// under a still pointer (Up next, Quality and the ring redraw every second).
+let fxLastXY = '';
+document.addEventListener('pointermove', (e) => {
+  const xy = e.screenX + ',' + e.screenY;
+  if (xy === fxLastXY) return;
+  fxLastXY = xy;
+  fxTouch();
+}, { passive: true, capture: true });
+for (const ev of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, fxTouch, { passive: true, capture: true });
 api.onHover((inside) => inside && fxTouch());
 // Away: the others fade (600ms), then fold out so Time and the kept ones take their room.
 // Back: they unfold to their places at once and fade in while the rest glide back.
@@ -1288,17 +1297,31 @@ function fxBack(pill, loud) {
   });
 }
 
-// Live bits once a second: the ring, auto-hide, the break countdown.
+// Live bits once a second: auto-hide first, then the ring, Up next, Quality and
+// the break countdown, each on its own so one failing can't stop the others.
+const fxSafe = (fn) => {
+  try {
+    fn();
+  } catch (e) {
+    console.error(e);
+  }
+};
 setInterval(() => {
-  if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'ring')) fxPaintRing();
-  if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'upnext')) fxPaintUpNext();
-  if (S && !setupMode && view === 'now' && Flex.has(fxTree(), 'quality')) fxPaintQuality();
-  if (S) fxQuiet(), fxEmptyCheck();
-  if (!S || setupMode || view !== 'now' || !Flex.has(fxTree(), 'insights')) return;
-  const body = fxBoxes.insights && fxBoxes.insights.querySelector('.fx-body');
-  const old = body && body.querySelector('.fx-break');
-  const fresh = fxBreakLine();
-  if (old && fresh && old.textContent !== fresh.textContent) old.replaceWith(fresh);
+  if (!S) return;
+  fxSafe(fxQuiet);
+  fxSafe(fxEmptyCheck);
+  if (setupMode || view !== 'now') return;
+  const t = fxTree();
+  if (Flex.has(t, 'ring')) fxSafe(fxPaintRing);
+  if (Flex.has(t, 'upnext')) fxSafe(fxPaintUpNext);
+  if (Flex.has(t, 'quality')) fxSafe(() => fxPaintQuality());
+  if (!Flex.has(t, 'insights')) return;
+  fxSafe(() => {
+    const body = fxBoxes.insights && fxBoxes.insights.querySelector('.fx-body');
+    const old = body && body.querySelector('.fx-break');
+    const fresh = fxBreakLine();
+    if (old && fresh && old.textContent !== fresh.textContent) old.replaceWith(fresh);
+  });
 }, 1000);
 
 // Quality: small reminders (walk, posture…) filling up with time on tasks, as

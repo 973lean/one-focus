@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.76', date: '13 Dec 2026', items: [
+    'Flex auto-hide: only real pointer movement keeps the containers up (redraws under a still pointer no longer count)',
+    'Flex auto-hide runs first each second, so a container that fails to redraw can\'t stop it',
+  ]},
   { v: '0.75', date: '13 Dec 2026', items: [
     'One column: a task finished early no longer blocks the rest of its planned time; only the time really worked on it holds its place',
   ]},
