@@ -1930,3 +1930,13 @@ input[type="number"].fx-menu__min { width: 40px; padding: 2px 0; font-size: 12px
 .fx-dock { z-index: 5; }
 /* Subtasks: its settings button sits bottom-left, so the time left starts after it. */
 #fx-subtasks .fx-steps__foot { padding-left: 26px; }
+/* Quality settings: your own reminders (a name, how often, ×); + Custom quieter than the picks. */
+.fx-q__own { gap: 10px; }
+input[type="text"].fx-q__name { flex: 1; min-width: 0; max-width: 130px; height: 26px; padding: 0 8px; font: inherit; font-size: 12px; color: var(--fg); background: var(--fill); border: 1px solid var(--hairline); border-radius: 6px; outline: none; }
+input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
+.fx-q__name::placeholder { color: var(--fg-tertiary); }
+.fx-q__del { flex: none; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border-radius: 6px; color: var(--fg-tertiary); }
+.fx-q__del:hover { color: var(--fg); background: var(--fill); }
+.fx-q__del svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
+.fx-chip--add { box-shadow: inset 0 0 0 1px var(--hairline); border-style: dashed; }
+.fx-q__own .fx-menu__after { flex-direction: row; align-items: center; gap: 6px; }

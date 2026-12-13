@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.70', date: '13 Dec 2026', items: [
+    'Quality: pick the reminders first, then set how often each comes round',
+    'Quality: Caffeine reminder, and + Custom for reminders you name yourself',
+    'Quality wording: one short line, said a few different ways through the day',
+    'Quality popup: "Time for a walk"; the top bar shows just that',
+  ]},
   { v: '0.69', date: '13 Dec 2026', items: [
     'Flex settings keep only Flex-wide options (Empty, Corner colour, Auto-hide); each container\'s options moved to its own settings',
     'Time settings: Active task joins List, Title and Schedule',

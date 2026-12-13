@@ -696,6 +696,8 @@ function fxTMenuOpen(c) {
 }
 function fxTMenuClose() {
   if (!fxTMenu) return;
+  const typing = fxTMenu.el.querySelector('input:focus');
+  if (typing) typing.dispatchEvent(new Event('change')); // a name or minutes typed, then the card closed
   const { c } = fxTMenu;
   fxTMenu.el.remove();
   fxTMenu = null;
@@ -743,32 +745,78 @@ function fxTMenuPaint() {
   if (c === 'quality') {
     const q = o.quality;
     menu.replaceChildren(row('Show as', seg([['bar', 'Bar'], ['ring', 'Circle']], q.style, (v) => set({ style: v })), 'How each reminder fills up'));
-    // Each: Off, 30m, 1h, or Custom (whole minutes typed in).
-    for (const [id, name, , tip] of Quality.KINDS) {
-      const v = q.every[id];
-      const custom = fxQCustom.has(id) || (v !== 0 && !Quality.EVERY.includes(v));
+    // First which reminders (and your own, named), then how often each.
+    const chips = el('div', 'fx-menu__chips');
+    for (const k of Quality.KINDS) {
+      const on = !!q.every[k.id];
+      const b = el('button', 'fx-chip', k.name);
+      b.setAttribute('aria-pressed', String(on));
+      b.addEventListener('click', () => set({ every: { ...q.every, [k.id]: on ? 0 : k.mins } }));
+      chips.append(b);
+    }
+    if (q.custom.length < Quality.MAX_CUSTOM) {
+      const add = el('button', 'fx-chip fx-chip--add', '+ Custom');
+      add.title = 'A reminder of your own';
+      add.addEventListener('click', () => {
+        const id = 'x' + Date.now().toString(36);
+        fxQFocus = id;
+        set({ custom: [...q.custom, { id, name: '', mins: 30 }] });
+      });
+      chips.append(add);
+    }
+    menu.append(row('Reminders', chips, 'Pick the reminders, then set how often each comes round'));
+    // How often: 30m, 1h, or Custom (whole minutes typed in).
+    const every = (key, v, put) => {
+      const custom = fxQCustom.has(key) || !Quality.EVERY.includes(v);
       const ctl = el('div', 'fx-menu__after');
       ctl.append(
-        seg([[0, 'Off'], [30, '30m'], [60, '1h'], ['custom', 'Custom']], custom ? 'custom' : v, (x) => {
-          if (x === 'custom') return fxQCustom.add(id), fxTMenuPaint();
-          fxQCustom.delete(id);
-          set({ every: { ...q.every, [id]: x } });
+        seg([[30, '30m'], [60, '1h'], ['custom', 'Custom']], custom ? 'custom' : v, (x) => {
+          if (x === 'custom') return fxQCustom.add(key), fxTMenuPaint();
+          fxQCustom.delete(key);
+          put(x);
         })
       );
       if (custom) {
         const inp = el('input', 'fx-menu__min');
-        Object.assign(inp, { type: 'number', min: String(Quality.MIN), max: String(Quality.MAX), step: '1', value: String(v || 45) });
-        inp.setAttribute('aria-label', name + ' every (minutes)');
+        Object.assign(inp, { type: 'number', min: String(Quality.MIN), max: String(Quality.MAX), step: '1', value: String(v) });
+        inp.setAttribute('aria-label', 'Every (minutes)');
         const commit = () => {
-          const m = Math.min(Quality.MAX, Math.max(Quality.MIN, Math.round(+inp.value || 45)));
+          const m = Math.min(Quality.MAX, Math.max(Quality.MIN, Math.round(+inp.value || v)));
           inp.value = String(m);
-          if (m !== v) set({ every: { ...q.every, [id]: m } });
+          if (m !== v) put(m);
         };
         inp.addEventListener('change', commit);
         inp.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), inp.blur()));
         ctl.append(inp, el('span', 'fx-menu__unit', 'm'));
       }
-      menu.append(row(name, ctl, tip + ' · fills with time on tasks'));
+      return ctl;
+    };
+    for (const k of Quality.KINDS)
+      if (q.every[k.id]) menu.append(row(k.name, every(k.id, q.every[k.id], (m) => set({ every: { ...q.every, [k.id]: m } })), k.say[0] + ' · fills with time on tasks'));
+    // Your own: a name, how often, and × to remove it.
+    for (const cu of q.custom) {
+      const put = (patch) => set({ custom: q.custom.map((x) => (x.id === cu.id ? { ...x, ...patch } : x)) });
+      const r = el('div', 'bl-mini__row fx-q__own');
+      const nm = el('input', 'fx-q__name');
+      Object.assign(nm, { type: 'text', value: cu.name, maxLength: 24, spellcheck: false, placeholder: 'Name' });
+      nm.dataset.id = cu.id;
+      nm.setAttribute('aria-label', 'Reminder name');
+      nm.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && nm.blur()));
+      nm.addEventListener('change', () => nm.value.trim() !== cu.name && put({ name: nm.value.trim() }));
+      const x = el('button', 'fx-q__del');
+      x.setAttribute('aria-label', 'Remove');
+      x.title = 'Remove';
+      x.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
+      x.addEventListener('click', () => set({ custom: q.custom.filter((y) => y.id !== cu.id) }));
+      const ctl = every(cu.id, cu.mins, (m) => put({ mins: m }));
+      ctl.append(x);
+      r.append(nm, ctl);
+      menu.append(r);
+    }
+    if (fxQFocus) {
+      const f = menu.querySelector(`.fx-q__name[data-id="${fxQFocus}"]`);
+      fxQFocus = null;
+      if (f) setTimeout(() => f.focus(), 0);
     }
   } else if (c === 'map') {
     menu.replaceChildren(row('Work hours', seg([[false, 'Off'], [true, 'On']], o.map.hours, (v) => set({ hours: v })), 'Shade the time outside your work hours and mark your work blocks (Day structure)'));
@@ -1241,6 +1289,7 @@ setInterval(() => {
 // Click one to mark it done (any time), which starts it again.
 let fxQDue = null; // ids due last paint
 const fxQCustom = new Set(); // Custom picked in Quality settings, before minutes are typed
+let fxQFocus = null; // a new reminder of your own: its name field takes focus
 function fxQStatus() {
   const log = logData || { sessions: [], open: null };
   return Quality.status({ opts: fxOpts().quality, done: (S.settings.flex && S.settings.flex.qdone) || {}, sessions: log.sessions, open: log.open, now: Date.now() });
@@ -1249,7 +1298,7 @@ function fxPaintQuality(force) {
   const body = fxBox('quality').querySelector('.fx-body');
   const style = fxOpts().quality.style;
   const list = fxQStatus();
-  const sig = style + '|' + list.map((x) => x.id + x.mins).join();
+  const sig = style + '|' + list.map((x) => x.id + x.mins + x.name).join();
   if (force || body.dataset.sig !== sig) {
     body.dataset.sig = sig;
     const wrap = el('div', 'fx-q is-' + style);

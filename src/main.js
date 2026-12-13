@@ -1222,7 +1222,8 @@ function checkQuality() {
     if (!x.due) continue;
     const id = `quality:${x.id}:${done[x.id] || localDate()}:${Math.floor(now / (15 * 60e3))}`;
     if (remindFired(id)) continue;
-    return setReminder({ id, kind: 'quality', qid: x.id, name: x.name, mins: x.mins, title: x.tip });
+    // "Time for a walk"; below it (not on the top bar) one short way of saying it.
+    return setReminder({ id, kind: 'quality', qid: x.id, title: 'Time for ' + x.thing, line: Quality.isCustomId(x.id) ? '' : x.tip });
   }
 }
 

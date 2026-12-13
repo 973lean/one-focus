@@ -13,7 +13,7 @@ const nudged = (x) => !!x && x.kind === 'over' && x.added > 0 && (x.added >= 30 
 function kindText() {
   if (!r) return '';
   if (r.kind === 'break') return 'Time for a break';
-  if (r.kind === 'quality') return `${r.name} · every ${dur(r.mins * 60e3)} on tasks`;
+  if (r.kind === 'quality') return r.style === 'bar' ? '' : r.line || '';
   if (r.kind === 'block') return r.curTitle ? `Planned now · you're on “${r.curTitle}”` : 'Planned to start now';
   if (nudged(r)) return `+${dur(r.added * 60e3)} added already · good enough to ship?`;
   const over = Date.now() - Date.parse(r.goal);
