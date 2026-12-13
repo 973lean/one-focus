@@ -79,7 +79,7 @@
       const from = Math.max(sod, d[x.id] ? Date.parse(d[x.id]) : 0);
       const worked = workedBetween(sessions, open, from, now);
       const need = x.mins * 60e3;
-      return { ...x, worked, leftMs: Math.max(0, need - worked), pct: Math.min(worked / need, 1), due: worked >= need };
+      return { ...x, worked, leftMs: Math.max(0, need - worked), overMs: Math.max(0, worked - need), pct: Math.min(worked / need, 1), due: worked >= need };
     });
   }
 

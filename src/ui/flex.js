@@ -1307,11 +1307,13 @@ function fxPaintQuality(force) {
       b.dataset.id = x.id;
       if (style === 'ring') {
         const r = el('div', 'fx-q__ring');
-        r.innerHTML = '<svg viewBox="0 0 40 40"><circle class="tr" cx="20" cy="20" r="17"/><circle class="fi" cx="20" cy="20" r="17" pathLength="100"/></svg><span class="v"></span>';
-        b.append(r, el('span', 'n', x.name));
+        r.innerHTML = '<svg viewBox="0 0 40 40"><circle class="tr" cx="20" cy="20" r="17"/><circle class="fi" cx="20" cy="20" r="17" pathLength="100"/><circle class="disc" cx="20" cy="20" r="18.25"/></svg><span class="m"><span class="v"></span><span class="o"></span></span>';
+        b.append(el('span', 'n', x.name), r);
       } else {
         const top = el('div', 'fx-q__top');
-        top.append(el('span', 'n', x.name), el('span', 'v'));
+        const end = el('span', 'fx-q__end');
+        end.append(el('span', 'o'), el('span', 'v'));
+        top.append(el('span', 'n', x.name), end);
         const bar = el('div', 'fx-q__bar');
         bar.append(el('i'));
         b.append(top, bar);
@@ -1332,9 +1334,11 @@ function fxPaintQuality(force) {
     if (!b) continue;
     if (x.due) due.push(x.id);
     b.classList.toggle('is-due', x.due);
-    b.title = `${x.tip}\nEvery ${lenLabel(x.mins)} on tasks · ${x.due ? 'due now' : dur(x.leftMs + 59e3) + ' to go'} · click when done`;
-    const v = x.due ? 'now' : dur(x.leftMs + 59e3);
-    b.querySelector('.v').textContent = v;
+    // Due: GO, and how long it's waited (+12m, in time on tasks).
+    const over = x.due && x.overMs >= 60e3 ? '+' + dur(x.overMs) : '';
+    b.title = `${x.tip}\nEvery ${lenLabel(x.mins)} on tasks · ${x.due ? 'due' + (over ? ' ' + over + ' ago' : ' now') + ' · press when done' : dur(x.leftMs + 59e3) + ' to go · press if done early'}`;
+    b.querySelector('.v').textContent = x.due ? 'GO' : dur(x.leftMs + 59e3);
+    b.querySelector('.o').textContent = over;
     const pct = (x.pct * 100).toFixed(2);
     if (style === 'ring') b.querySelector('.fi').style.strokeDasharray = `${pct} 100`;
     else b.querySelector('.fx-q__bar i').style.width = pct + '%';

@@ -1920,7 +1920,9 @@ input[type="number"].fx-menu__min { width: 40px; padding: 2px 0; font-size: 12px
 .fx-q__ring circle { fill: none; stroke-width: 2.5; }
 .fx-q__ring .tr { stroke: var(--fg-tertiary); opacity: 0.45; }
 .fx-q__ring .fi { stroke: var(--fg-secondary); stroke-linecap: round; transition: stroke-dasharray 900ms linear, stroke var(--dur) var(--ease); }
-.fx-q__ring .v { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(11px, min(5cqw, 9cqh), 15px); font-variant-numeric: tabular-nums; }
+.fx-q__ring .m { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-variant-numeric: tabular-nums; }
+.fx-q__ring .v { font-size: clamp(11px, min(5cqw, 9cqh), 15px); }
+.fx-q__ring .o:empty { display: none; }
 .fx-q.is-ring .n { font-size: 12px; color: var(--fg-secondary); }
 .fx-q__i.is-due .fx-q__ring .fi { stroke: var(--fg); }
 
@@ -1940,3 +1942,17 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .fx-q__del svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
 .fx-chip--add { box-shadow: inset 0 0 0 1px var(--hairline); border-style: dashed; }
 .fx-q__own .fx-menu__after { flex-direction: row; align-items: center; gap: 6px; }
+/* Quality, due: press it. A circle fills solid with GO (and +12m waited) in the surface's
+   own colour; a bar gets a small solid GO pill. Names sit small on top either way. */
+.fx-q__ring .disc { fill: var(--fg); stroke: none; opacity: 0; transform: scale(0.82); transform-origin: 20px 20px; transition: opacity 360ms var(--ease), transform 360ms var(--ease); }
+.fx-q__i.is-due .fx-q__ring .disc { opacity: 1; transform: none; }
+.fx-q__i.is-due .fx-q__ring .v { color: var(--fx-surface); font-weight: 600; letter-spacing: 0.1em; font-size: clamp(11px, min(4.6cqw, 8cqh), 14px); }
+.fx-q__i.is-due .fx-q__ring .o { color: var(--fx-surface); opacity: 0.62; font-size: clamp(9.5px, min(3.4cqw, 6cqh), 11px); }
+.fx-q.is-ring .fx-q__i { gap: 8px; }
+.fx-q.is-ring .n { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-tertiary); }
+.fx-q.is-ring .fx-q__i.is-due .n { color: var(--fg-secondary); }
+.fx-q__i.is-due:hover .fx-q__ring .disc { transform: scale(1.04); }
+.fx-q__end { display: flex; align-items: baseline; gap: 8px; }
+.fx-q__end .o { font-size: 11.5px; color: var(--fg-secondary); font-variant-numeric: tabular-nums; }
+.fx-q__end .o:empty { display: none; }
+.fx-q__i.is-due .fx-q__top .v { align-self: center; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; color: var(--fx-surface); background: var(--fg); }

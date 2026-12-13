@@ -27,6 +27,7 @@ test('fills with time on tasks only, from the start of the day', () => {
   assert.deepEqual(r.map((x) => x.id), ['walk', 'posture']);
   assert.equal(r[1].worked, 30 * 60e3);
   assert.equal(r[1].due, true);
+  assert.equal(r[1].overMs, 0);
   assert.equal(r[0].due, false);
   assert.equal(r[0].leftMs, 30 * 60e3);
   assert.equal(r[0].pct, 0.5);
@@ -47,6 +48,7 @@ test('the running task counts up to now; yesterday does not count', () => {
   const r = Q.status({ opts: {}, done: {}, sessions, open, now: T(10, 45) });
   assert.equal(r[0].worked, 45 * 60e3);
   assert.equal(r[1].due, true);
+  assert.equal(r[1].overMs, 15 * 60e3); // due 15m of task time ago
 });
 
 test('done starts it again', () => {
