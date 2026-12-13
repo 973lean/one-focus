@@ -981,6 +981,18 @@ function settleDay(day, anchorId) {
     if (!m || !m.plan) continue;
     const a = Date.parse(m.plan.start);
     if (Number.isNaN(a) || localDate(new Date(a)) !== day) continue;
+    // Done: only the time really worked on it holds its place, as the Planner draws
+    // it (finished early, the rest of its plan is free). No time logged: its plan.
+    if (doneIds.has(t.id)) {
+      const worked = [...state.sessions, ...(state.open ? [{ ...state.open, end: new Date().toISOString() }] : [])]
+        .filter((x) => x.key === 'g:' + t.id && localDate(new Date(x.start)) === day)
+        .map((x) => [Date.parse(x.start), Date.parse(x.end)])
+        .filter(([x, y]) => y > x);
+      if (worked.length) {
+        worked.forEach(([x, y], k) => blocks.push({ id: t.id + '#' + k, a: x, b: y, fixed: true }));
+        continue;
+      }
+    }
     blocks.push({ id: t.id, a, b: a + m.plan.mins * 60e3, fixed: doneIds.has(t.id) || t.id === curId || !!m.pinned });
   }
   const moved = planning.oneColumn(blocks, anchorId, dayEnd);

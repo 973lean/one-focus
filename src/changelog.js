@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.75', date: '13 Dec 2026', items: [
+    'One column: a task finished early no longer blocks the rest of its planned time; only the time really worked on it holds its place',
+  ]},
   { v: '0.74', date: '13 Dec 2026', items: [
     'Now\'s next task comes from the lists picked in the Tasks box (on Follow Now, the Time box\'s own list and schedule as before)',
     'Time settings → Buttons: Large, for bigger, softly filled buttons with more room between them',
