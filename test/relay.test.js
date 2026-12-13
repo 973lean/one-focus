@@ -93,7 +93,7 @@ test('the bundle is one ES module that loads without the repo beside it', async 
   const path = require('path');
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'of-relay-')), 'worker.mjs');
   fs.writeFileSync(f, code);
-  const m = await import(f);
+  const m = await import(require('url').pathToFileURL(f).href); // a file:// URL: a bare C:\ path fails on Windows
   assert.equal(typeof m.default.fetch, 'function');
   assert.equal(typeof m.Relay, 'function');
   const res = await m.default.fetch(new Request('https://x/mcp/wrong'), { CONNECTOR_KEY: 'right', APP_KEY: 'k' });
