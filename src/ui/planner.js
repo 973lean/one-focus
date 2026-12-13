@@ -1395,7 +1395,7 @@ function tasksList(opts = {}) {
     // Several Google lists: one plain section per list, each with its own add field.
     const names = Object.fromEntries((S.googleLists || []).map((l) => [l.id, l.title]));
     const inList = (t, id) => (t.list || S.mainListId) === id;
-    for (const id of [S.mainListId, ...extra]) {
+    for (const id of [S.mainListId, ...extra].filter((x) => !opts.lists || opts.lists.includes(x))) { // Flex Tasks: the lists picked
       ul.append(el('li', 'su-tasks__sec', id === S.mainListId ? S.settings.listName || names[id] || 'Tasks' : names[id] || 'List'));
       for (const t of S.today.open.filter((x) => inList(x, id) && notRun(x) && inTab(x))) ul.append(row(t, false));
       const li = el('li', 'su-tasks__addrow');

@@ -1928,3 +1928,5 @@ input[type="number"].fx-menu__min { width: 40px; padding: 2px 0; font-size: 12px
 .fx-box > .is-dodge { transform: translateY(-36px); }
 /* The dock (and its settings card) sits above the boxes' own bottom controls. */
 .fx-dock { z-index: 5; }
+/* Subtasks: its settings button sits bottom-left, so the time left starts after it. */
+#fx-subtasks .fx-steps__foot { padding-left: 26px; }

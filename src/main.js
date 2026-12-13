@@ -1144,7 +1144,12 @@ function cleanFlex(f) {
     // Tasks container's own settings: which days show, how many steps, done steps.
     tasks: (() => {
       const u = (o.tasks && typeof o.tasks === 'object' && o.tasks) || {};
-      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide', num: !!u.num, backlog: !!u.backlog, lists: u.lists === 'all' ? 'all' : 'now' };
+      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide', num: !!u.num, backlog: !!u.backlog, lists: (() => {
+        // Follow Now's list ('now'), every list ('all'), or the lists picked.
+        if (u.lists === 'all') return 'all';
+        const ids = Array.isArray(u.lists) ? u.lists.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 20) : [];
+        return ids.length ? ids : 'now';
+      })() };
     })(),
     // Map container's own settings: work hours (Day structure) shown as bands.
     map: { hours: !!(o.map && typeof o.map === 'object' && o.map.hours) },

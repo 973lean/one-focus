@@ -65,7 +65,7 @@ function fxBox(c) {
     box.querySelector('.fx-body').classList.add('fx-scroll', 'vw-list');
     box.append(fxBoxOptsBtn('tasks'));
   }
-  if (c === 'quality') box.append(fxBoxOptsBtn('quality'));
+  if (c === 'quality' || c === 'upnext' || c === 'subtasks') box.append(fxBoxOptsBtn(c));
   fxBoxes[c] = box;
   return box;
 }
@@ -452,6 +452,7 @@ let fxHideCustom = false; // Custom picked for the auto-hide delay, before a num
 const fxMenuAway = (e) => fxMenu && !fxMenu.contains(e.target) && e.target !== fxOptsBtn && !fxOptsBtn.contains(e.target) && fxMenuClose();
 const fxMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), fxMenuClose(), fxOptsBtn.blur());
 function fxMenuOpen() {
+  fxTMenuClose(); // one settings card at a time
   fxMenu = el('div', 'bl-mini fx-menu');
   fxDock.append(fxMenu);
   fxDock.classList.add('is-open');
@@ -473,7 +474,6 @@ function fxMenuClose() {
 function fxMenuPaint() {
   if (!fxMenu) return;
   const o = fxOpts();
-  const sub = (patch) => set({ sub: { ...o.sub, ...patch } });
   const set = (patch) => {
     const opts = { ...o, ...patch };
     fxStore({ opts });
@@ -499,9 +499,8 @@ function fxMenuPaint() {
     r.append(l, ctl);
     return r;
   };
+  // Flex-wide only; each container's own settings sit on its box (bottom-left).
   fxMenu.replaceChildren(
-    row('Active task', seg([['step', 'Subtask', 'The first unfinished subtask leads'], ['task', 'Task']], o.active, (v) => set({ active: v })), 'What the Time box shows for the running task'),
-    row('Up next', seg([1, 2, 3, 4, 5].map((n) => [n, String(n)]), o.upNext, (v) => set({ upNext: v })), 'How many planned blocks Up next shows'),
     row('Empty', seg([['keep', 'Keep'], ['hide', 'Hide']], o.empty, (v) => set({ empty: v })), 'Containers with nothing in them: stay as an empty box, or fold away until there is something to show'),
     row('Corner colour', seg([['show', 'Show'], ['hide', 'Hide']], o.cornerPill, (v) => set({ cornerPill: v })), 'The colour pill of the container in the bottom-right corner: hide it so the Settings gear under it stays reachable'),
     row('Auto-hide', seg([[false, 'Off'], [true, 'On']], o.autoHide, (v) => set({ autoHide: v })), 'While a task runs and the pointer is away, containers fade until you come back')
@@ -547,31 +546,6 @@ function fxMenuPaint() {
     }
     fxMenu.append(row('Stays', chips, 'These never fade'));
   }
-  // Lists: which one Now (and the Tasks box, on Current) is on, and when it switches.
-  const lists = S.shownLists || [];
-  if (lists.length > 1) {
-    const chips = seg(lists.map((l) => [l.id, l.name]), S.nowList && S.nowList.id, (v) => (fxPickList(v), fxMenuPaint()));
-    chips.classList.add('fx-tmenu__lists');
-    const n = o.time.sched.length;
-    const sched = el('button', 'tab', n ? n + (n === 1 ? ' time' : ' times') : 'Set');
-    sched.title = 'Switch to a list at a set time each day';
-    sched.addEventListener('click', () => (fxMenuClose(), fxSchedOpen()));
-    const sw = el('div', 'tabs st-seg');
-    sw.append(sched);
-    fxMenu.append(
-      el('div', 'fx-menu__sec', 'Lists'),
-      row('Now', chips, 'The list Now takes its next task from; picking one holds until the next scheduled time'),
-      row('Schedule', sw, 'Switch to a list at set times each day'),
-      row('Tasks box', seg([['now', 'Current'], ['all', 'All']], o.tasks.lists, (v) => set({ tasks: { ...o.tasks, lists: v } })), 'Current: the Tasks box shows only the list Now is on')
-    );
-  }
-  fxMenu.append(
-    el('div', 'fx-menu__sec', 'Subtasks'),
-    row('Heading', seg([[false, 'Off'], [true, 'On']], o.sub.head, (v) => sub({ head: v })), 'The active subtask as a title above the list'),
-    row('Done', seg([['show', 'Strike'], ['hide', 'Hide']], o.sub.done, (v) => sub({ done: v })), 'Finished subtasks: struck through, or hidden')
-  );
-  if (o.sub.done === 'show') fxMenu.append(row('Done last', seg([[false, 'Off'], [true, 'On']], o.sub.last, (v) => sub({ last: v })), 'Finished subtasks sink to the bottom'));
-  fxMenu.append(row('Numbers', seg([[false, 'Off'], [true, 'On']], o.sub.num, (v) => sub({ num: v })), 'Number subtasks 1 to n in their order'));
 }
 function paintDock() {
   const show = !setupMode && view === 'now' && S && S.settings.appMode !== 'light' && !(S.check && S.current);
@@ -660,9 +634,12 @@ function fxPaintTasks(force) {
   const to = fxOpts().tasks;
   fxBox('tasks').classList.toggle('is-num', !!to.num);
   fxBox('tasks').classList.toggle('is-backlog', !!to.backlog);
-  // Lists: Current shows only the list Now is on (which follows the list schedule).
-  const only = to.lists === 'now' && (S.shownLists || []).length > 1 && S.nowList ? S.nowList.id : null;
-  body.replaceChildren(to.backlog && S.backlog ? fxBacklog(to.day, only) : tasksList({ inMain: true, flex: true, only, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
+  // Its lists: the one Now is on (Follow Now, by the list schedule), all, or the ones picked.
+  const ids = fxTaskLists();
+  const all = (S.shownLists || []).map((l) => l.id);
+  const only = all.length > 1 && ids.length === 1 ? ids[0] : null;
+  const lists = only || ids.length === all.length ? null : ids;
+  body.replaceChildren(to.backlog && S.backlog ? fxBacklog(to.day, ids) : tasksList({ inMain: true, flex: true, only, lists, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
   if (typing) {
     const f = body.querySelector('.su-tasks__add');
     if (f) f.focus();
@@ -670,8 +647,15 @@ function fxPaintTasks(force) {
   body.scrollTop = keep;
 }
 
-function fxBacklog(day, only) {
-  const ls = shownLists().filter((l) => !only || l.id === only);
+// The list ids the Tasks box shows (never none).
+function fxTaskLists() {
+  const all = (S.shownLists || []).map((l) => l.id);
+  const v = fxOpts().tasks.lists;
+  const ids = v === 'now' ? (S.nowList ? [S.nowList.id] : all) : v === 'all' ? all : (Array.isArray(v) ? v : []).filter((x) => all.includes(x));
+  return ids.length ? ids : all;
+}
+function fxBacklog(day, ids) {
+  const ls = shownLists().filter((l) => ids.includes(l.id));
   const wrap = el('div', 'fx-bl');
   ls.forEach((l, i) => {
     const part = backlogList(l.id, { day, root: '#fx-tasks', fixed: i === 0 });
@@ -702,6 +686,7 @@ function fxBoxOptsBtn(c) {
 const fxTMenuAway = (e) => fxTMenu && !fxTMenu.el.contains(e.target) && !e.target.closest('.fx-topts') && fxTMenuClose();
 const fxTMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), fxTMenuClose());
 function fxTMenuOpen(c) {
+  fxMenuClose(); // one settings card at a time
   fxTMenu = { c, el: el('div', 'bl-mini fx-tmenu is-' + c) };
   document.body.append(fxTMenu.el);
   fxBox(c).classList.add('is-opts');
@@ -726,16 +711,18 @@ function fxTMenuPaint() {
   const btn = fxBox(c).querySelector('.fx-topts');
   if (!btn || !btn.isConnected) return fxTMenuClose();
   const o = fxOpts();
-  const set = (patch) => {
-    const opts = { ...o, [c]: { ...o[c], ...patch } };
+  // A box's settings live under its own key (Subtasks: sub); a few sit at the top (active, upNext).
+  const key = c === 'subtasks' ? 'sub' : c;
+  const put = (opts) => {
     S.settings.flex.opts = opts;
-    if (c === 'tasks') fxPaintTasks(true);
-    else if (c === 'time') fxPaintList();
-    else if (c === 'quality') fxPaintQuality(true);
-    else fxPaintMap(true);
+    render();
+    fxPaint(true);
+    fxPaintList();
     fxTMenuPaint();
     fxStore({ opts });
   };
+  const set = (patch) => put({ ...o, [key]: { ...o[key], ...patch } });
+  const setTop = (patch) => put({ ...o, ...patch });
   const seg = (choices, cur, pick) => {
     const w = el('div', 'tabs st-seg');
     for (const [v, label] of choices) {
@@ -793,16 +780,52 @@ function fxTMenuPaint() {
     const sched = el('button', 'tab', o.time.sched.length ? o.time.sched.length + (o.time.sched.length === 1 ? ' time' : ' times') : 'Set');
     sched.title = 'Switch to a list at a set time each day';
     sched.addEventListener('click', () => (fxTMenuClose(), fxSchedOpen()));
+    const schedSeg = el('div', 'tabs st-seg');
+    schedSeg.append(sched);
+    menu.replaceChildren(row('Active task', seg([['step', 'Subtask'], ['task', 'Task']], o.active, (v) => setTop({ active: v })), 'What the time shows for the running task: its first unfinished subtask, or the task'));
+    if (lists.length > 1)
+      menu.append(
+        row('List', chips, 'Which list Now takes its next task from (Settings → Google Tasks → Lists adds more)'),
+        row('Title', seg([[false, 'Off'], [true, 'On']], !!o.time.title, (v) => set({ title: v })), 'The list’s name above the time'),
+        row('Schedule', schedSeg, 'Switch to a list at a set time each day; picking one by hand holds until the next time')
+      );
+  } else if (c === 'upnext') {
+    menu.replaceChildren(row('Blocks', seg([1, 2, 3, 4, 5].map((n) => [n, String(n)]), o.upNext, (v) => setTop({ upNext: v })), 'How many planned blocks Up next shows'));
+  } else if (c === 'subtasks') {
+    const u = o.sub;
     menu.replaceChildren(
-      row('List', chips, 'Which list Now takes its next task from (Settings → Google Tasks → Lists adds more)'),
-      row('Title', seg([[false, 'Off'], [true, 'On']], !!o.time.title, (v) => set({ title: v })), 'The list’s name above the time'),
-      row('Schedule', sched, 'Switch to a list at a set time each day; picking one by hand holds until the next time')
+      row('Heading', seg([[false, 'Off'], [true, 'On']], u.head, (v) => set({ head: v })), 'The active subtask as a title above the list'),
+      row('Done', seg([['show', 'Strike'], ['hide', 'Hide']], u.done, (v) => set({ done: v })), 'Finished subtasks: struck through, or hidden')
     );
+    if (u.done === 'show') menu.append(row('Done last', seg([[false, 'Off'], [true, 'On']], u.last, (v) => set({ last: v })), 'Finished subtasks sink to the bottom'));
+    menu.append(row('Numbers', seg([[false, 'Off'], [true, 'On']], u.num, (v) => set({ num: v })), 'Number subtasks 1 to n in their order'));
   } else {
     const t = o.tasks;
-    const multi = (S.shownLists || []).length > 1;
+    // Lists: Follow Now (the list Now is on, by the Time box's schedule), or any of them.
+    const all = (S.shownLists || []).map((l) => l.id);
+    const listRow = [];
+    if (all.length > 1) {
+      const chips = el('div', 'fx-menu__chips');
+      const chip = (label, on, tip, fn) => {
+        const b = el('button', 'fx-chip', label);
+        b.setAttribute('aria-pressed', String(on));
+        if (tip) b.title = tip;
+        b.addEventListener('click', fn);
+        chips.append(b);
+      };
+      const picked = t.lists === 'now' ? [] : t.lists === 'all' ? all : t.lists.filter((x) => all.includes(x));
+      chip('Follow Now', t.lists === 'now', 'The list Now is on; it changes with the Time box’s list schedule', () => set({ lists: 'now' }));
+      for (const l of S.shownLists) {
+        const on = picked.includes(l.id);
+        chip(l.name, on, null, () => {
+          const next = on ? picked.filter((x) => x !== l.id) : [...picked, l.id];
+          set({ lists: !next.length ? 'now' : next.length === all.length ? 'all' : all.filter((x) => next.includes(x)) });
+        });
+      }
+      listRow.push(row('Lists', chips, 'Which lists this box shows'));
+    }
     menu.replaceChildren(
-      ...(multi ? [row('Lists', seg([['now', 'Current'], ['all', 'All']], t.lists, (v) => set({ lists: v })), 'Current: only the list Now is on, which follows the list schedule (Flex settings → Lists)')] : []),
+      ...listRow,
       row('Backlog', seg([[false, 'Off'], [true, 'On']], !!t.backlog, (v) => set({ backlog: v })), 'Active and Queued, as in View: what is in flight, what needs you, what waits'),
       row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'),
       ...(t.backlog ? [] : [row('Numbers', seg([[false, 'Off'], [true, 'On']], !!t.num, (v) => set({ num: v })), 'Each task’s place in its list')])

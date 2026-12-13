@@ -1,6 +1,13 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.69', date: '13 Dec 2026', items: [
+    'Flex settings keep only Flex-wide options (Empty, Corner colour, Auto-hide); each container\'s options moved to its own settings',
+    'Time settings: Active task joins List, Title and Schedule',
+    'Up next and Subtasks get their own settings (how many blocks; heading, done, numbers)',
+    'Tasks settings → Lists: Follow Now, or any mix of your lists by name',
+    'One settings card open at a time',
+  ]},
   { v: '0.68', date: '13 Dec 2026', items: [
     'Quality reminders also pop up when due, in your reminder popup style (Done, or again in 15 minutes)',
     'Quality settings: Off, 30m, 1h or Custom minutes for each reminder; bars and circles easier to see',
