@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.64', date: '13 Dec 2026', items: [
+    'Map: Work hours on keeps the container\'s own colour (a dashed line marks where the day starts and ends)',
+    'Day structure: several edits before you click off all keep (hours, work blocks, breaks, fixed)',
+    'Edit time: changing a stretch\'s start and end together keeps both',
+  ]},
   { v: '0.63', date: '12 Dec 2026', items: [
     'Claude in the cloud: Settings → Claude → Cloud puts a small relay on your free Cloudflare account; claude.ai, the Claude apps and cloud Claude Code add it as a custom connector',
     'Claude can delete tasks (only when you ask)',

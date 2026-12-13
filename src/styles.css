@@ -1759,11 +1759,12 @@ button.fx-label:hover { color: var(--fg); }
 /* Map: the day sits straight on the container's colour (whichever the pill picked):
    no darker off-hours or lighter work-hours bands. */
 #fx-map .su-off, #fx-map .su-work { background: none; box-shadow: none; }
-/* Unless its Work hours setting is on: off hours dimmed, work blocks marked at the left. */
-#fx-map.is-hours .su-off { background: rgba(0, 0, 0, 0.32); }
-#fx-map.is-hours .su-work { background: rgba(245, 245, 244, 0.025); box-shadow: inset 2px 0 0 rgba(245, 245, 244, 0.16); }
-.flex.is-multi #fx-map.is-hours[data-tone="white"] .su-off { background: rgba(11, 11, 12, 0.06); }
-.flex.is-multi #fx-map.is-hours[data-tone="white"] .su-work { background: none; box-shadow: inset 2px 0 0 rgba(11, 11, 12, 0.22); }
+/* Unless its Work hours setting is on. Still no fill, so the container's colour shows
+   through everywhere: a dashed line where the work day starts and ends, and a stripe
+   at the left of each work block. Ink follows the tone. */
+#fx-map.is-hours .su-off.is-before { border-bottom: 1px dashed var(--fg-tertiary); }
+#fx-map.is-hours .su-off.is-after { border-top: 1px dashed var(--fg-tertiary); }
+#fx-map.is-hours .su-work { box-shadow: inset 2px 0 0 var(--fg-tertiary); }
 /* A white container: solid cards keep light ink; outlines, stripes and hovers go dark. */
 .flex.is-multi .fx-box[data-tone="white"] .su-block.is-real { --fg: #F5F5F4; --fg-secondary: rgba(245, 245, 244, 0.66); --fg-tertiary: rgba(245, 245, 244, 0.4); color: #F5F5F4; }
 .flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan { background: rgba(11, 11, 12, 0.03); border-color: rgba(11, 11, 12, 0.3); }

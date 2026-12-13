@@ -185,6 +185,7 @@ function replanFromNow(b) {
 }
 
 let dsType = 'base'; // the day type open in the Day structure sheet
+let dsChain = Promise.resolve(); // Day structure saves, one after another
 // The day structure that applies on a date (its type, or off); null = none set.
 const dayOn = (d) => window.Plan.structureOn(S.settings.dayStructure, d);
 // Work windows for a day in minutes ([[from, to]]), from the day structure.
@@ -543,10 +544,14 @@ function timeEditor(t) {
     const li = el('li');
     const a = timeIn(Date.parse(x.start));
     const b = timeIn(Date.parse(x.end));
+    // Start then end edited before the redraw: the second save finds the stretch by its new start.
+    let at = x.start;
     const save = async () => {
       if (!a.value || !b.value) return;
-      const ok = await api.editSession('edit', { key: x.key, start: x.start }, { start: onDay(x.start, a.value), end: onDay(x.start, b.value) });
+      const start = onDay(x.start, a.value);
+      const ok = await api.editSession('edit', { key: x.key, start: at }, { start, end: onDay(x.start, b.value) });
       if (ok && ok.ok === false) li.classList.add('is-bad');
+      else (at = start), li.classList.remove('is-bad');
       after();
     };
     onCommit(a, save);
@@ -817,7 +822,7 @@ function dayCard(i, now, h0, h1, { wide }) {
   if (day) {
     if (day.off) col.append(span('su-off', h0 * 60, h1 * 60));
     else {
-      col.append(span('su-off', h0 * 60, toMin(day.start)), span('su-off', toMin(day.end), h1 * 60));
+      col.append(span('su-off is-before', h0 * 60, toMin(day.start)), span('su-off is-after', toMin(day.end), h1 * 60));
       for (const [a, b] of day.work) col.append(span('su-work', toMin(a), toMin(b)));
       for (const [a, b] of day.breaks) col.append(span('su-sbreak', toMin(a), toMin(b), 'break'));
       for (const [a, b, n] of day.fixed || []) col.append(span('su-sbreak su-sfixed', toMin(a), toMin(b), n || 'fixed'));
@@ -2044,17 +2049,38 @@ function renderSheet() {
   // Day structure: day types (Workday, Weekend…), each with its hours, work
   // blocks and breaks; which weekdays use which type; dates set apart. Off is
   // a type too (no hours). Shown as faint bands; plan anything anywhere.
-  const ds = S.settings.dayStructure || { start: '09:00', end: '17:30', work: [['09:00', '12:00'], ['13:00', '17:30']], breaks: [['12:00', '13:00']], weekends: false };
-  const save = async (next) => ((S = await api.updateSettings({ dayStructure: next })), render());
-  if (!S.settings.dayStructure) save(ds);
-  const types = ds.types || [];
-  const week = Array.isArray(ds.week) && ds.week.length === 7 ? ds.week : [0, 1, 2, 3, 4, 5, 6].map((i) => (i === 0 || i === 6 ? (ds.weekends ? 'base' : 'off') : 'base'));
-  const dates = ds.dates || {};
+  // Every change is worked out from the structure as saved at that moment, in
+  // turn, so several edits made before the pane closes all keep.
+  const DS0 = { start: '09:00', end: '17:30', work: [['09:00', '12:00'], ['13:00', '17:30']], breaks: [['12:00', '13:00']], weekends: false };
+  const read = () => {
+    const ds = (S && S.settings.dayStructure) || DS0;
+    const types = ds.types || [];
+    const week = Array.isArray(ds.week) && ds.week.length === 7 ? ds.week : [0, 1, 2, 3, 4, 5, 6].map((i) => (i === 0 || i === 6 ? (ds.weekends ? 'base' : 'off') : 'base'));
+    return { ds, types, week, dates: ds.dates || {} };
+  };
+  const save = (fn) =>
+    (dsChain = dsChain
+      .then(async () => {
+        const r = read();
+        const next = fn(r);
+        if (next) S = await api.updateSettings({ dayStructure: { ...r.ds, week: r.week, dates: r.dates, ...next } });
+      })
+      .catch(() => {})
+      .then(() => render()));
+  if (!S.settings.dayStructure) save(() => ({}));
+  const { ds, types, week, dates } = read();
   const cur = dsType === 'off' || dsType === 'base' || types.some((t) => t.id === dsType) ? dsType : 'base';
   const editT = cur === 'base' ? ds : types.find((t) => t.id === cur);
-  // Write the type being edited back (the base type is the structure itself).
+  // The type being edited, as saved now (the base type is the structure itself).
+  const typeOf = (r) => (cur === 'base' ? r.ds : r.types.find((t) => t.id === cur));
+  // Write the type being edited back; patch may be a function of that type.
   const saveT = (patch) =>
-    save(cur === 'base' ? { ...ds, ...patch, week, dates } : { ...ds, week, dates, types: types.map((t) => (t.id === cur ? { ...t, ...patch } : t)) });
+    save((r) => {
+      const t = typeOf(r);
+      if (!t) return null;
+      const p = typeof patch === 'function' ? patch(t) : patch;
+      return cur === 'base' ? p : { types: r.types.map((x) => (x.id === cur ? { ...x, ...p } : x)) };
+    });
   const timeIn = (v, onChange) => {
     const i = el('input');
     i.type = 'time';
@@ -2066,15 +2092,14 @@ function renderSheet() {
     const rm = el('button', 'act', '×');
     rm.title = 'Remove';
     rm.addEventListener('click', onRemove);
-    const rest = pair.slice(2);
     if (named) {
       const nm = el('input', 'ds-fixname');
       Object.assign(nm, { type: 'text', value: pair[2] || '', maxLength: 30, spellcheck: false, placeholder: 'Name' });
       nm.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && nm.blur()));
-      nm.addEventListener('change', () => onChange([pair[0], pair[1], nm.value.trim()]));
+      nm.addEventListener('change', () => onChange((q) => [q[0], q[1], nm.value.trim()]));
       r.append(nm);
     }
-    r.append(timeIn(pair[0], (v) => onChange([v, pair[1], ...rest])), el('span', null, '–'), timeIn(pair[1], (v) => onChange([pair[0], v, ...rest])), rm);
+    r.append(timeIn(pair[0], (v) => onChange((q) => [v, ...q.slice(1)])), el('span', null, '–'), timeIn(pair[1], (v) => onChange((q) => [q[0], v, ...q.slice(2)])), rm);
     return r;
   };
   const list = (field, label, fallback, named) => {
@@ -2082,10 +2107,17 @@ function renderSheet() {
     wrapEl.append(el('span', 'label', label));
     const arr = editT[field] || [];
     arr.forEach((pair, i) =>
-      wrapEl.append(rangeRow(pair, (np) => saveT({ [field]: arr.map((x, j) => (j === i ? np : x)) }), () => saveT({ [field]: arr.filter((_, j) => j !== i) }), named))
+      wrapEl.append(
+        rangeRow(
+          pair,
+          (edit) => saveT((t) => ({ [field]: (t[field] || []).map((x, j) => (j === i ? edit(x) : x)) })),
+          () => saveT((t) => ({ [field]: (t[field] || []).filter((_, j) => j !== i) })),
+          named
+        )
+      )
     );
     const add = el('button', 'act', '+ Add');
-    add.addEventListener('click', () => saveT({ [field]: [...arr, fallback] }));
+    add.addEventListener('click', () => saveT((t) => ({ [field]: [...(t[field] || []), fallback] })));
     wrapEl.append(add);
     return wrapEl;
   };
@@ -2106,7 +2138,7 @@ function renderSheet() {
       const id = 't' + Date.now().toString(36);
       dsType = id;
       const name = types.some((t) => t.name === 'Weekend') ? 'Day ' + (types.length + 2) : 'Weekend';
-      save({ ...ds, week, dates, types: [...types, { id, name, start: '10:00', end: '15:00', work: [], breaks: [] }] });
+      save((r) => ({ types: [...r.types, { id, name, start: '10:00', end: '15:00', work: [], breaks: [] }] }));
     });
     chips.append(plus);
   }
@@ -2119,11 +2151,13 @@ function renderSheet() {
     b.title = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i] + ' · ' + (week[i] === 'off' ? 'Off' : week[i] === 'base' ? 'Workday' : (types.find((t) => t.id === week[i]) || {}).name || 'Workday');
     b.setAttribute('aria-pressed', String(week[i] === cur));
     if (week[i] !== cur && week[i] !== 'off') b.classList.add('is-other');
-    b.addEventListener('click', () => {
-      const next = week.slice();
-      next[i] = week[i] === cur ? (cur === 'off' ? 'base' : 'off') : cur;
-      save({ ...ds, week: next, dates });
-    });
+    b.addEventListener('click', () =>
+      save((r) => {
+        const next = r.week.slice();
+        next[i] = r.week[i] === cur ? (cur === 'off' ? 'base' : 'off') : cur;
+        return { week: next };
+      })
+    );
     days.append(b);
   }
 
@@ -2135,11 +2169,13 @@ function renderSheet() {
     c.append(el('span', null, new Date(k + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })));
     const x = el('button', 'act', '×');
     x.title = 'Remove date';
-    x.addEventListener('click', () => {
-      const next = { ...dates };
-      delete next[k];
-      save({ ...ds, week, dates: next });
-    });
+    x.addEventListener('click', () =>
+      save((r) => {
+        const next = { ...r.dates };
+        delete next[k];
+        return { dates: next };
+      })
+    );
     c.append(x);
     dateBox.append(c);
   }
@@ -2151,7 +2187,7 @@ function renderSheet() {
     const v = pick.value;
     if (!v) return;
     pick.blur();
-    save({ ...ds, week, dates: { ...dates, [v]: cur } });
+    save((r) => ({ dates: { ...r.dates, [v]: cur } }));
   });
   dateBox.append(pick);
 
@@ -2174,17 +2210,18 @@ function renderSheet() {
     const del = el('button', 'act', 'Remove ' + editT.name);
     del.addEventListener('click', () => {
       dsType = 'base';
-      const nd = {};
-      for (const [k, r] of Object.entries(dates)) if (r !== cur) nd[k] = r;
-      save({ ...ds, types: types.filter((t) => t.id !== cur), week: week.map((r) => (r === cur ? 'off' : r)), dates: nd });
+      save((r) => {
+        const nd = {};
+        for (const [k, v] of Object.entries(r.dates)) if (v !== cur) nd[k] = v;
+        return { types: r.types.filter((t) => t.id !== cur), week: r.week.map((v) => (v === cur ? 'off' : v)), dates: nd };
+      });
     });
     acts.append(del);
   }
   const clear = el('button', 'act', 'Clear day structure');
-  clear.addEventListener('click', async () => {
+  clear.addEventListener('click', () => {
     suSheet = null;
-    S = await api.updateSettings({ dayStructure: null });
-    render();
+    dsChain = dsChain.then(async () => (S = await api.updateSettings({ dayStructure: null }))).catch(() => {}).then(() => render());
   });
   acts.append(clear);
   parts.push(acts);
