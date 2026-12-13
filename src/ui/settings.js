@@ -50,6 +50,33 @@ $('s-autoplan-every').append(
     return b;
   })
 );
+// Sounds: on/off, volume, and a sound for each kind of reminder (picking one plays it).
+const soundSet = (patch) => api.updateSettings({ sounds: patch }).then((s) => ((S = s), render()));
+const SOUND_CUES = [['block', 'A planned block starts'], ['over', 'Running over'], ['break', 'Break'], ['quality', 'Quality']];
+const soundNow = () => Sounds.clean(S && S.settings.sounds);
+$('s-sound-on').addEventListener('change', () => soundSet({ on: $('s-sound-on').checked }));
+document.querySelectorAll('#s-sound-vol .tab').forEach((t) =>
+  t.addEventListener('click', () => (Sounds.play(soundNow().block === 'off' ? 'chime' : soundNow().block, Sounds.VOLUME[t.dataset.v]), soundSet({ volume: t.dataset.v })))
+);
+for (const [cue, label] of SOUND_CUES) {
+  const row = el('div', 'st-row st-row--wrap');
+  const l = el('div', 'st-l');
+  l.append(el('span', 'st-name', label));
+  const seg = el('div', 'tabs st-seg st-sounds');
+  seg.dataset.cue = cue;
+  for (const v of ['off', ...Sounds.NAMES]) {
+    const b = el('button', 'tab', v[0].toUpperCase() + v.slice(1));
+    b.dataset.v = v;
+    b.addEventListener('click', () => {
+      if (v !== 'off') Sounds.play(v, Sounds.VOLUME[soundNow().volume]);
+      soundSet({ [cue]: v });
+    });
+    seg.append(b);
+  }
+  row.append(l, seg);
+  $('s-sound-cues').append(row);
+}
+
 // Breaks: on/off, how long to work, how long a break is.
 const breakSet = (patch) => api.updateSettings({ breaks: patch }).then((s) => ((S = s), render()));
 $('s-breaks-on').addEventListener('change', () => breakSet({ on: $('s-breaks-on').checked }));
@@ -191,6 +218,16 @@ function renderSettings() {
   for (const [id, key] of Object.entries(toggles)) $(id).checked = !!s[key];
   document.querySelectorAll('#s-jolt .tab').forEach((t) => t.setAttribute('aria-selected', String(+t.dataset.min === (s.joltMinutes || 0))));
   document.querySelectorAll('#s-goal-display .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.goalDisplay || 'ring'))));
+  {
+    const so = Sounds.clean(s.sounds);
+    $('s-sound-on').checked = so.on;
+    document.querySelectorAll('#s-sound-vol .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === so.volume)));
+    document.querySelectorAll('#s-sound-cues .st-sounds').forEach((g) => {
+      for (const t of g.children) t.setAttribute('aria-selected', String(t.dataset.v === so[g.dataset.cue]));
+      g.closest('.st-row').classList.toggle('is-off', !so.on);
+    });
+    $('s-sound-vol').closest('.st-row').classList.toggle('is-off', !so.on);
+  }
   {
     const b = s.breaks || {};
     $('s-breaks-on').checked = !!b.on;

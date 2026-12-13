@@ -8,6 +8,7 @@ const planning = require('./plan');
 const Breaks = require('./breaks');
 const Flex = require('./flex');
 const Quality = require('./quality');
+const Sounds = require('./sounds');
 const Backlog = require('./backlog');
 const Claude = require('./claude');
 const http = require('http');
@@ -1243,7 +1244,7 @@ function setReminder(r) {
   const x = style === 'corner' ? wa.x + wa.width - W - 16 : wa.x + Math.round((wa.width - W) / 2);
   const y = style === 'corner' ? wa.y + wa.height - H - 16 : style === 'bar' ? wa.y + 14 : wa.y + Math.round((wa.height - H) / 2.4);
   const bounds = { x, y, width: W, height: H };
-  r = { ...r, style };
+  r = { ...r, style, sound: Sounds.forKind(state.settings.sounds, r.kind) }; // Settings → Sounds
   const send = () => {
     if (!toastWin || toastWin.isDestroyed()) return;
     toastWin.webContents.send('toast', r);
@@ -2966,6 +2967,7 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   if ('logView' in patch) state.settings.logView = patch.logView === 'sessions' ? 'sessions' : 'summary';
   if ('mapGoals' in patch) state.settings.mapGoals = !!patch.mapGoals;
   if ('flex' in patch) state.settings.flex = cleanFlex(patch.flex);
+  if ('sounds' in patch) state.settings.sounds = Sounds.clean({ ...(state.settings.sounds || {}), ...(patch.sounds || {}) });
   if ('breaks' in patch) state.settings.breaks = Breaks.clean({ ...(state.settings.breaks || {}), ...(patch.breaks || {}) });
   if ('reviewUrl' in patch) {
     const u = String(patch.reviewUrl || '').trim();

@@ -21,7 +21,9 @@ function kindText() {
 }
 
 function show(next) {
+  const fresh = !r || r.id !== next.id;
   r = next;
+  if (fresh && r.sound && window.Sounds) window.Sounds.play(r.sound.name, r.sound.volume);
   document.getElementById('kind').textContent = kindText();
   document.getElementById('title').textContent = r.title;
   const acts = document.getElementById('acts');

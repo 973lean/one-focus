@@ -63,7 +63,7 @@ function fxBox(c) {
   }
   if (c === 'tasks') {
     box.querySelector('.fx-body').classList.add('fx-scroll', 'vw-list');
-    box.append(fxBoxOptsBtn('tasks'));
+    box.append(fxBoxOptsBtn('tasks'), fxSortBtn());
   }
   if (c === 'quality' || c === 'upnext' || c === 'subtasks') box.append(fxBoxOptsBtn(c));
   fxBoxes[c] = box;
@@ -668,6 +668,19 @@ function fxBacklog(day, ids) {
   return wrap;
 }
 
+// Tasks: sort by date, as View's corner button does, for each list the box shows.
+function fxSortBtn() {
+  const b = el('button', 'fx-tsort');
+  b.title = 'Sort by date';
+  b.setAttribute('aria-label', b.title);
+  b.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 3h5M2 6h3.5M2 9h2M9 2.5v7M7.5 8l1.5 1.5L10.5 8"/></svg>';
+  b.addEventListener('click', async () => {
+    for (const id of fxTaskLists()) await api.task('sort', id);
+    b.blur();
+  });
+  return b;
+}
+
 // A box's own settings (Map, Tasks): a small button at its bottom-left (with the
 // pointer near), opening a card above it.
 let fxTMenu = null; // { c, el }
@@ -1104,7 +1117,7 @@ document.addEventListener('pointermove', (e) => {
 function fxDodge() {
   const d = fxDock.hidden ? null : fxDock.getBoundingClientRect();
   for (const b of Object.values(fxBoxes))
-    for (const c of b.querySelectorAll(':scope > .fx-topts, :scope > .fx-tone, :scope > .fx-lists')) {
+    for (const c of b.querySelectorAll(':scope > .fx-topts, :scope > .fx-tsort, :scope > .fx-tone, :scope > .fx-lists')) {
       const r = c.getBoundingClientRect();
       const lift = c.classList.contains('is-dodge') ? FX_DODGE : 0;
       const hit = d && r.width && r.right > d.left - 6 && r.left < d.right + 6 && r.bottom + lift > d.top - 6 && r.top + lift < d.bottom + 6;

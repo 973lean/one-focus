@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.72', date: '13 Dec 2026', items: [
+    'Settings → Sounds: soft cues for reminders (Chime, Bell, Glass, Drop, Pulse, Lift), one per kind, with volume; picking one plays it',
+    'Flex Tasks: a sort button beside its settings sorts the lists it shows by date',
+  ]},
   { v: '0.71', date: '13 Dec 2026', items: [
     'Quality: a due reminder fills solid with GO and how long it has waited (+12m); bars get a small GO pill',
     'Quality circles: the name sits small on top',
