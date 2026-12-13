@@ -1680,6 +1680,10 @@ button.fx-label:hover { color: var(--fg); }
 /* Tasks: View's list. */
 #fx-tasks .fx-body { padding: 22px 12px 8px; }
 #fx-tasks .su-tasks { padding: 0 0 12px; }
+/* Backlog on: each list's Active / Queued, under its name when there are several. */
+.fx-bl__list { padding: 4px 6px 0; font-size: 14px; color: var(--fg-secondary); }
+.fx-bl > .bl + .bl { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--hairline); }
+#fx-tasks .bl > .bl-group:first-child > .bl-head, #fx-tasks .bl > .fx-bl__list + .bl-group > .bl-head { padding-top: 10px; }
 
 /* Subtasks: the running task's steps. */
 #fx-subtasks .fx-body { padding: 24px 16px 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
