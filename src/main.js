@@ -50,9 +50,12 @@ function makeClient() {
 function snapshot() {
   const cur = state.current;
   const held = state.held;
-  // Only tasks scheduled for today (or overdue) queue up on Now.
-  const next = planning.orderTasks(today.open, state.taskMeta).find((t) => isScheduled(t) && (!cur || t.id !== cur.googleId) && (!held || t.id !== held.googleId)) || null;
+  // Now's next task: the top of the Time box's list, in your own list order.
+  const nowList = timeList();
+  const next = today.open.find((t) => (t.list || state.google.listId) === nowList && (!cur || t.id !== cur.googleId) && (!held || t.id !== held.googleId)) || null;
   return {
+    nowList: nowList ? { id: nowList, name: (shownLists().find((l) => l.id === nowList) || {}).name || '' } : null,
+    shownLists: shownLists(),
     settings: state.settings,
     connected: !!client,
     current: cur, // the started task, or null when idle
@@ -371,6 +374,11 @@ function shownLists() {
   const extra = (state.settings.extraLists || []).filter((x) => x && x !== id);
   return [{ id, name: names[id] || state.settings.listName || 'Tasks' }, ...extra.map((x) => ({ id: x, name: names[x] || 'List' }))];
 }
+// The Time box's list right now (picked, or by its schedule).
+const timeList = () => {
+  const lists = shownLists().map((l) => l.id);
+  return lists.length ? planning.activeList(((state.settings.flex || {}).opts || {}).time, lists[0], lists) : null;
+};
 const isShownList = (id) => typeof id === 'string' && shownLists().some((l) => l.id === id);
 
 // Move a task to another shown list: here at once, Google in the queue.
@@ -1135,10 +1143,21 @@ function cleanFlex(f) {
     // Tasks container's own settings: which days show, how many steps, done steps.
     tasks: (() => {
       const u = (o.tasks && typeof o.tasks === 'object' && o.tasks) || {};
-      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide' };
+      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide', num: !!u.num };
     })(),
     // Map container's own settings: work hours (Day structure) shown as bands.
     map: { hours: !!(o.map && typeof o.map === 'object' && o.map.hours) },
+    // Time box: its list (picked at `at`), the list's name on top, lists by time of day.
+    time: (() => {
+      const u = (o.time && typeof o.time === 'object' && o.time) || {};
+      const id = (x) => typeof x === 'string' && x.length < 200;
+      return {
+        list: id(u.list) ? u.list : null,
+        at: Number.isFinite(+u.at) && +u.at > 0 ? +u.at : 0,
+        title: !!u.title,
+        sched: (Array.isArray(u.sched) ? u.sched : []).filter((x) => x && /^\d{2}:\d{2}$/.test(x.at) && id(x.list)).slice(0, 12).map((x) => ({ at: x.at, list: x.list })),
+      };
+    })(),
   };
   return { tree, tones, opts };
 }
@@ -2144,6 +2163,15 @@ function startClaudeCode(dirRaw, msg, label, failed) {
   p.on('error', (e) => failed && failed(e));
   p.on('exit', (code) => code && failed && failed(new Error('Couldn’t open a terminal (exit ' + code + ').')));
 }
+// The Time box's schedule: when its list changes, Now follows.
+let lastTimeList = null;
+setInterval(() => {
+  if (!state) return;
+  const l = timeList();
+  if (l !== lastTimeList && lastTimeList !== null) push();
+  lastTimeList = l;
+}, 20e3);
+
 // Each minute: holds that ran out give their slot back (auto fill), then any starts due.
 setInterval(() => {
   if (!state || !state.backlog || !state.backlog.on) return;

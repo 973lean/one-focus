@@ -71,7 +71,7 @@ function renderMeta() {
   if (isHold(S.current)) return (metaText.textContent = dur(S.open && S.open.key === S.current.key ? live() : 0));
   const cur = S.current;
   if (!cur) {
-    if (S.connected && !S.next && S.today.done.length && !S.today.open.some(scheduled))
+    if (S.connected && !S.next && S.today.done.length)
       return (metaText.textContent = `${S.today.done.length} done today`);
     const g = S.next && goalOf('g:' + S.next.id);
     metaText.textContent = [S.open && S.open.key === 'idle' ? 'Idle ' + dur(live()) : '', g ? 'by ' + hm(g) : ''].filter(Boolean).join(' · ');
@@ -113,8 +113,8 @@ function renderNow() {
   const next = S.connected ? S.next : null;
   const hold = isHold(cur);
   for (const p of [startEl, doneEl, holdEl, stopEl, goalEl, backEl, confirmEl, eodDoneEl, eodTomorrowEl, hopEl]) p.hidden = true;
-  // Everything scheduled for today is done: time to hop off.
-  const allDone = S.connected && !cur && !next && S.today.done.length > 0 && !S.today.open.some(scheduled) && !wrap;
+  // The list's done and nothing waits: time to hop off.
+  const allDone = S.connected && !cur && !next && S.today.done.length > 0 && !wrap;
   taskEl.classList.toggle('is-finished', !!wrap);
   taskEl.classList.toggle('is-hold', hold);
   if (wrap) {
@@ -138,8 +138,6 @@ function renderNow() {
       ? 'What are you doing?'
       : S.today.error
       ? 'Can’t reach Google Tasks'
-      : S.today.open.length
-      ? 'Nothing scheduled today'
       : 'Your list is empty';
   if (!activeStep()) taskEl.title = S.connected ? 'Open today’s list' : 'Click to type what you’re doing';
   // Reminders pop up on the main monitor; here they only jolt.

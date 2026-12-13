@@ -1868,3 +1868,26 @@ input[type="number"].fx-menu__min { width: 40px; padding: 2px 0; font-size: 12px
 .flex.is-multi .fx-box.is-low > .fx-topts, .fx-box.is-opts > .fx-topts, .fx-topts:focus-visible { opacity: 1; pointer-events: auto; }
 .fx-topts:hover, .fx-box.is-opts > .fx-topts { color: var(--fg); background: var(--fill); }
 .bl-mini.fx-tmenu { position: fixed; left: 0; bottom: 0; z-index: 90; width: 300px; }
+/* Time box: the list's name at the top (Time settings → Title). */
+.list-title { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 120px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-secondary); pointer-events: none; }
+/* Time box: the list switch sits left of the colour pill, out only with the pointer near that corner. */
+.fx-lists { position: absolute; right: 36px; bottom: 3px; z-index: 4; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border-radius: 6px; color: var(--fg-tertiary); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.fx-lists svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.fx-lists:hover { color: var(--fg); background: var(--fill); }
+.fx-box.is-corner > .fx-lists, .fx-lists:focus-visible { opacity: 1; pointer-events: auto; }
+.fx-lists[hidden] { display: none; }
+/* The Time box's settings button also comes out in a single-box layout. */
+#fx-time.is-low > .fx-topts { opacity: 1; pointer-events: auto; }
+/* Tasks: numbers on (Tasks settings → Numbers), off hides them at any width. */
+#fx-tasks:not(.is-num) .su-tasks__n { display: none; }
+@container (max-width: 340px) { #fx-tasks.is-num .su-tasks__n { display: inline; } }
+/* List schedule pop-up. */
+.fx-sched__box { width: min(480px, calc(100vw - 40px)); }
+.fx-sched__list { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 0 22px; }
+.fx-sched__list:empty { display: none; }
+.fx-sched__add { align-self: flex-start; margin: 14px 22px 18px; }
+.fx-sched__row { display: flex; align-items: center; gap: 10px; }
+.fx-sched__at { flex: none; width: 96px; height: 28px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--fg); background: var(--fill); border: 1px solid var(--hairline); border-radius: 6px; color-scheme: dark; }
+.fx-sched__lists { flex: 1; min-width: 0; flex-wrap: wrap; }
+.fx-sched__del { flex: none; }
+.fx-tmenu__lists { flex-wrap: wrap; justify-content: flex-end; max-width: 200px; }

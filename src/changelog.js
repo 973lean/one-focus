@@ -1,6 +1,13 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.65', date: '13 Dec 2026', items: [
+    'Now shows the top task of its list in your own order (no more jumping to timed or dated tasks)',
+    'Task lists: the Time box\'s settings pick which list Now follows; the small switch beside the colour pill rotates through them',
+    'Time settings → Title: the list\'s name above the time',
+    'Time settings → Schedule: switch to a list at set times each day (a list picked by hand holds until the next time)',
+    'Flex Tasks settings → Numbers: each task\'s place in its list',
+  ]},
   { v: '0.64', date: '13 Dec 2026', items: [
     'Map: Work hours on keeps the container\'s own colour (a dashed line marks where the day starts and ends)',
     'Day structure: several edits before you click off all keep (hours, work blocks, breaks, fixed)',

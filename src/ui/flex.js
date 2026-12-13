@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) } };
+  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) } };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -122,9 +122,112 @@ function fxPaintTones() {
   }
 }
 
-// The Time box keeps the stage it was given in index.html; add its header and pill.
+// The Time box keeps the stage it was given in index.html; add its header and pill,
+// its settings (lists) and the list switch beside the pill.
 fxBoxes.time.prepend(fxHead('time'));
 fxBoxes.time.append(fxTonePill('time'));
+const fxListBtn = el('button', 'fx-lists');
+fxListBtn.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2.5 3.5h5M2.5 6h5M2.5 8.5h3"/><path d="M8.5 7.5l1.5 1.5-1.5 1.5"/></svg>';
+fxListBtn.addEventListener('click', () => {
+  const lists = S.shownLists || [];
+  const i = lists.findIndex((l) => S.nowList && l.id === S.nowList.id);
+  if (lists.length > 1) fxPickList(lists[(i + 1) % lists.length].id);
+});
+fxBoxes.time.append(fxListBtn);
+fxBoxes.time.append(fxBoxOptsBtn('time'));
+
+// Pick the Time box's list by hand: it holds until the next scheduled switch.
+function fxPickList(id) {
+  const o = fxOpts();
+  const opts = { ...o, time: { ...o.time, list: id, at: Date.now() } };
+  const l = (S.shownLists || []).find((x) => x.id === id);
+  S.settings.flex = { ...(S.settings.flex || {}), opts };
+  if (l) S.nowList = { id, name: l.name };
+  fxPaintList();
+  fxTMenuPaint();
+  fxStore({ opts });
+}
+// The list's name above the time (Title on); the switch's tooltip names the next list.
+function fxPaintList() {
+  if (!S) return;
+  const lists = S.shownLists || [];
+  const cur = S.nowList;
+  const t = $('list-title');
+  t.textContent = cur ? cur.name : '';
+  t.hidden = !(cur && fxOpts().time.title);
+  const i = lists.findIndex((l) => cur && l.id === cur.id);
+  const nx = lists[(i + 1) % (lists.length || 1)];
+  fxListBtn.hidden = lists.length < 2;
+  fxListBtn.title = nx ? 'List: ' + (cur ? cur.name : '') + ' · click for ' + nx.name : '';
+  fxListBtn.setAttribute('aria-label', fxListBtn.title);
+}
+
+// Schedule: lists by time of day, in a pop-up.
+function fxSchedOpen() {
+  document.querySelectorAll('.fx-sched').forEach((m) => m.remove());
+  const back = el('div', 'su-modal fx-sched');
+  const box = el('div', 'su-modal__box cl-box fx-sched__box');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'List schedule');
+  const close = () => (back.remove(), document.removeEventListener('keydown', key, true));
+  const key = (e) => e.key === 'Escape' && (e.stopPropagation(), close());
+  const lists = S.shownLists || [];
+  let rows = fxOpts().time.sched.map((x) => ({ ...x }));
+  const save = () => {
+    const o = fxOpts();
+    const sched = rows.filter((r) => /^\d{2}:\d{2}$/.test(r.at) && r.list).sort((a, b) => a.at.localeCompare(b.at));
+    const opts = { ...o, time: { ...o.time, sched } };
+    S.settings.flex = { ...(S.settings.flex || {}), opts };
+    fxStore({ opts });
+  };
+  const top = el('div', 'cl-top');
+  const x = el('button', 'cl-x');
+  x.setAttribute('aria-label', 'Close');
+  x.title = 'Close';
+  x.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
+  x.addEventListener('click', close);
+  top.append(el('h2', null, 'List schedule'), x);
+  const list = el('div', 'fx-sched__list');
+  const paint = () => {
+    list.replaceChildren();
+    rows.forEach((r, i) => {
+      const line = el('div', 'fx-sched__row');
+      const t = el('input', 'fx-sched__at');
+      Object.assign(t, { type: 'time', value: r.at });
+      t.setAttribute('aria-label', 'Time');
+      t.addEventListener('change', () => ((r.at = t.value), save()));
+      const pick = el('div', 'tabs st-seg fx-sched__lists');
+      for (const l of lists) {
+        const b = el('button', 'tab', l.name);
+        b.setAttribute('aria-selected', String(r.list === l.id));
+        b.addEventListener('click', () => ((r.list = l.id), save(), paint()));
+        pick.append(b);
+      }
+      const del = el('button', 'cl-x fx-sched__del');
+      del.setAttribute('aria-label', 'Remove');
+      del.title = 'Remove';
+      del.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
+      del.addEventListener('click', () => (rows.splice(i, 1), save(), paint()));
+      line.append(t, pick, del);
+      list.append(line);
+    });
+  };
+  const add = el('button', 'tab fx-sched__add', 'Add a time');
+  add.addEventListener('click', () => {
+    const last = rows[rows.length - 1];
+    const h = last ? Math.min(+last.at.slice(0, 2) + 1, 23) : 9;
+    rows.push({ at: String(h).padStart(2, '0') + ':00', list: (lists[rows.length % (lists.length || 1)] || {}).id || null });
+    save();
+    paint();
+  });
+  paint();
+  box.append(top, list, add);
+  back.append(box);
+  back.addEventListener('pointerdown', (e) => e.target === back && close());
+  document.addEventListener('keydown', key, true);
+  document.body.append(back);
+  add.focus();
+}
 
 // ---------- layout ----------
 
@@ -472,6 +575,7 @@ function renderFlex() {
   if (fxWasMulti !== null && fxWasMulti !== fxMulti()) fxWindow();
   fxWasMulti = fxMulti();
   fxPaintTones();
+  fxPaintList();
   paintDock();
   if (fxTMenu && !(view === 'now' && fxBoxes[fxTMenu.c] && fxBoxes[fxTMenu.c].isConnected)) fxTMenuClose();
   if (view !== 'now' || fxDrag) return;
@@ -523,6 +627,7 @@ function fxPaintTasks(force) {
   if (typing && !(a.matches('.su-tasks__add') && !a.value)) return;
   const keep = body.scrollTop;
   const to = fxOpts().tasks;
+  fxBox('tasks').classList.toggle('is-num', !!to.num);
   body.replaceChildren(tasksList({ inMain: true, flex: true, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
   if (typing) {
     const f = body.querySelector('.su-tasks__add');
@@ -577,6 +682,7 @@ function fxTMenuPaint() {
     const opts = { ...o, [c]: { ...o[c], ...patch } };
     S.settings.flex.opts = opts;
     if (c === 'tasks') fxPaintTasks(true);
+    else if (c === 'time') fxPaintList();
     else fxPaintMap(true);
     fxTMenuPaint();
     fxStore({ opts });
@@ -600,9 +706,25 @@ function fxTMenuPaint() {
   };
   if (c === 'map') {
     menu.replaceChildren(row('Work hours', seg([[false, 'Off'], [true, 'On']], o.map.hours, (v) => set({ hours: v })), 'Shade the time outside your work hours and mark your work blocks (Day structure)'));
+  } else if (c === 'time') {
+    const lists = S.shownLists || [];
+    const cur = S.nowList && S.nowList.id;
+    const chips = seg(lists.map((l) => [l.id, l.name]), cur, fxPickList);
+    chips.classList.add('fx-tmenu__lists');
+    const sched = el('button', 'tab', o.time.sched.length ? o.time.sched.length + (o.time.sched.length === 1 ? ' time' : ' times') : 'Set');
+    sched.title = 'Switch to a list at a set time each day';
+    sched.addEventListener('click', () => (fxTMenuClose(), fxSchedOpen()));
+    menu.replaceChildren(
+      row('List', chips, 'Which list Now takes its next task from (Settings → Google Tasks → Lists adds more)'),
+      row('Title', seg([[false, 'Off'], [true, 'On']], !!o.time.title, (v) => set({ title: v })), 'The list’s name above the time'),
+      row('Schedule', sched, 'Switch to a list at a set time each day; picking one by hand holds until the next time')
+    );
   } else {
     const t = o.tasks;
-    menu.replaceChildren(row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'));
+    menu.replaceChildren(
+      row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'),
+      row('Numbers', seg([[false, 'Off'], [true, 'On']], !!t.num, (v) => set({ num: v })), 'Each task’s place in its list')
+    );
     if (feat('items'))
       menu.append(
         row('Steps', seg([[0, 'None'], [1, '1'], ['all', 'All']], t.steps, (v) => set({ steps: v })), 'How many of a task’s next steps show under it'),

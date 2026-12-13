@@ -100,3 +100,19 @@ test('movesFor: fewest moves, and applying them gives the target order', () => {
     assert.deepEqual(apply(from, m), to);
   }
 });
+
+test('activeList: picked list, schedule, a pick holds until the next scheduled time', () => {
+  const { activeList } = Plan;
+  const at = (h, m = 0) => new Date(2026, 11, 13, h, m).getTime();
+  const valid = ['main', 'work', 'home'];
+  assert.equal(activeList({}, 'main', valid, at(10)), 'main');
+  assert.equal(activeList({ list: 'work' }, 'main', valid, at(10)), 'work');
+  assert.equal(activeList({ list: 'gone' }, 'main', valid, at(10)), 'main');
+  const sched = [{ at: '09:00', list: 'work' }, { at: '18:00', list: 'home' }];
+  assert.equal(activeList({ sched }, 'main', valid, at(10)), 'work');
+  assert.equal(activeList({ sched }, 'main', valid, at(19)), 'home');
+  assert.equal(activeList({ sched }, 'main', valid, at(7)), 'home'); // yesterday's 18:00 still holds
+  assert.equal(activeList({ sched, list: 'main', at: at(11) }, 'main', valid, at(12)), 'main'); // picked after 09:00
+  assert.equal(activeList({ sched, list: 'main', at: at(11) }, 'main', valid, at(18, 30)), 'home'); // 18:00 takes over
+  assert.equal(activeList({ sched: [{ at: '09:00', list: 'gone' }], list: 'home' }, 'main', valid, at(10)), 'home');
+});

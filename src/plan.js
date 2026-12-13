@@ -173,7 +173,27 @@
     return to.flatMap((id, i) => (keep.has(id) ? [] : [{ id, previous: i ? to[i - 1] : null }]));
   }
 
-  const api = { timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  // The Time box's list. A schedule ([{ at: 'HH:MM', list }]) switches list at
+  // those times each day; a list picked by hand (o.list, picked at o.at) holds
+  // until the next scheduled time. Lists not in `valid` are skipped; the main
+  // list is the fallback.
+  function activeList(o, main, valid, now = Date.now()) {
+    o = o || {};
+    const ok = (id) => typeof id === 'string' && valid.includes(id);
+    let best = null;
+    const d = new Date(now);
+    for (const s of o.sched || []) {
+      if (!ok(s.list) || !/^\d{2}:\d{2}$/.test(s.at || '')) continue;
+      const [h, m] = s.at.split(':').map(Number);
+      let t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
+      if (t > now) t -= 864e5; // not yet today: yesterday's
+      if (!best || t > best.t) best = { t, list: s.list };
+    }
+    if (best && !(o.at && o.at >= best.t && ok(o.list))) return best.list;
+    return ok(o.list) ? o.list : main;
+  }
+
+  const api = { activeList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;
