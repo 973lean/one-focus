@@ -1144,7 +1144,7 @@ function cleanFlex(f) {
     // Tasks container's own settings: which days show, how many steps, done steps.
     tasks: (() => {
       const u = (o.tasks && typeof o.tasks === 'object' && o.tasks) || {};
-      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide', num: !!u.num };
+      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide', num: !!u.num, backlog: !!u.backlog, lists: u.lists === 'all' ? 'all' : 'now' };
     })(),
     // Map container's own settings: work hours (Day structure) shown as bands.
     map: { hours: !!(o.map && typeof o.map === 'object' && o.map.hours) },
@@ -1205,6 +1205,22 @@ function checkBreak() {
   setReminder({ id, kind: 'break', title: 'Take a break' });
 }
 
+// Quality reminders (Flex's Quality box): when one is due, the reminder popup
+// asks too, in the style picked for reminders. Again every 15 minutes until done.
+function checkQuality() {
+  if (light() || !feat('reminders') || reminder || check || tracker.away || tracker.pauses.size) return;
+  const f = state.settings.flex || {};
+  if (!JSON.stringify(f.tree || {}).includes('"quality"')) return;
+  const now = Date.now();
+  const done = f.qdone || {};
+  for (const x of Quality.status({ opts: (f.opts || {}).quality, done, sessions: state.sessions, open: state.open, now })) {
+    if (!x.due) continue;
+    const id = `quality:${x.id}:${done[x.id] || localDate()}:${Math.floor(now / (15 * 60e3))}`;
+    if (remindFired(id)) continue;
+    return setReminder({ id, kind: 'quality', qid: x.id, name: x.name, mins: x.mins, title: x.tip });
+  }
+}
+
 // ---------- reminders: a planned block starts / the running task runs over ----------
 
 let reminder = null; // { id, kind: 'block' | 'over', taskId, title, goal, overMs }
@@ -1225,7 +1241,9 @@ function setReminder(r) {
   const send = () => {
     if (!toastWin || toastWin.isDestroyed()) return;
     toastWin.webContents.send('toast', r);
-    if (!toastWin.isVisible()) setTimeout(() => fadeIn(toastWin, false), 30);
+    // Shown as is: fading the window's opacity breaks its see-through corners on
+    // Windows (a black box round the pill); the page animates itself in instead.
+    if (!toastWin.isVisible()) setTimeout(() => !toastWin.isDestroyed() && toastWin.showInactive(), 30);
   };
   if (toastWin && !toastWin.isDestroyed()) {
     toastWin.setBounds(bounds);
@@ -1293,6 +1311,16 @@ async function answerReminder(action) {
   remindFired(r.id);
   state.remindFired.ids.push(r.id);
   store.save(state);
+  if (r.kind === 'quality') {
+    // Done: it starts filling again (as a click on it in the Quality box does).
+    if (action === 'done') {
+      const f = state.settings.flex || {};
+      state.settings.flex = { ...f, qdone: { ...(f.qdone || {}), [r.qid]: new Date().toISOString() } };
+      store.save(state);
+    }
+    push();
+    return snapshot();
+  }
   if (r.kind === 'break') {
     if (action === 'start') takeBreak();
     else if (action === 'extend') state.breakTimer = Breaks.snooze(state.breakTimer, Date.now());
@@ -1414,6 +1442,8 @@ ipcMain.handle('task:detail', async (_e, rawId, patch) => {
     }
   }
   store.save(state);
+  // Another list (only between the lists shown).
+  if (typeof patch.list === 'string' && isShownList(patch.list)) moveToList(rawId, patch.list);
   const body = {};
   if (typeof patch.title === 'string' && patch.title.trim()) body.title = patch.title.trim().slice(0, 1024);
   if (typeof patch.notes === 'string') body.notes = patch.notes.slice(0, 8000);
@@ -3045,6 +3075,7 @@ app.whenReady().then(() => {
     checkDue();
     checkBreak();
     checkReminders();
+    checkQuality();
     checkAutoPlan();
     push();
   }, HEARTBEAT_MS);

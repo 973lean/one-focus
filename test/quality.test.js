@@ -8,7 +8,8 @@ const s = (key, a, b) => ({ key, title: key, start: iso(a), end: iso(b) });
 
 test('defaults: walk hourly, posture every 30m, the rest off; bad values fall back', () => {
   assert.deepEqual(Q.clean(), { style: 'bar', every: { walk: 60, posture: 30, eyes: 0, stretch: 0, water: 0 } });
-  assert.deepEqual(Q.clean({ style: 'ring', every: { walk: 0, eyes: 20, water: 7 } }), { style: 'ring', every: { walk: 0, posture: 30, eyes: 20, stretch: 0, water: 0 } });
+  assert.deepEqual(Q.clean({ style: 'ring', every: { walk: 0, eyes: 20, water: 7, stretch: 4, posture: 241 } }), { style: 'ring', every: { walk: 0, posture: 30, eyes: 20, stretch: 0, water: 7 } });
+  assert.equal(Q.clean({ every: { walk: 12.5 } }).every.walk, 60);
 });
 
 test('done keeps known reminders with real times only', () => {

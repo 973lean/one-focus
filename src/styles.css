@@ -1910,16 +1910,21 @@ input[type="number"].fx-menu__min { width: 40px; padding: 2px 0; font-size: 12px
 .fx-q__top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; }
 .fx-q__top .n { color: var(--fg-secondary); }
 .fx-q__top .v { font-variant-numeric: tabular-nums; }
-.fx-q__bar { height: 3px; border-radius: 2px; background: var(--hairline); overflow: hidden; }
-.fx-q__bar i { display: block; height: 100%; border-radius: inherit; background: var(--fg-tertiary); transition: width 900ms linear, background var(--dur) var(--ease); }
+.fx-q__bar { height: 4px; border-radius: 2px; background: var(--hairline); box-shadow: inset 0 0 0 1px var(--hairline); overflow: hidden; }
+.fx-q__bar i { display: block; height: 100%; min-width: 4px; border-radius: inherit; background: var(--fg-secondary); transition: width 900ms linear, background var(--dur) var(--ease); }
 .fx-q__i.is-due, .fx-q__i.is-due .n { color: var(--fg); }
 .fx-q__i.is-due .fx-q__bar i { background: var(--fg); }
 .fx-q.is-ring .fx-q__i { width: auto; align-items: center; margin: 0; padding: 6px; }
 .fx-q__ring { position: relative; width: clamp(44px, min(22cqw, 42cqh), 92px); aspect-ratio: 1; }
 .fx-q__ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .fx-q__ring circle { fill: none; stroke-width: 2.5; }
-.fx-q__ring .tr { stroke: var(--hairline); }
-.fx-q__ring .fi { stroke: var(--fg-tertiary); stroke-linecap: round; transition: stroke-dasharray 900ms linear, stroke var(--dur) var(--ease); }
+.fx-q__ring .tr { stroke: var(--fg-tertiary); opacity: 0.45; }
+.fx-q__ring .fi { stroke: var(--fg-secondary); stroke-linecap: round; transition: stroke-dasharray 900ms linear, stroke var(--dur) var(--ease); }
 .fx-q__ring .v { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(11px, min(5cqw, 9cqh), 15px); font-variant-numeric: tabular-nums; }
 .fx-q.is-ring .n { font-size: 12px; color: var(--fg-secondary); }
 .fx-q__i.is-due .fx-q__ring .fi { stroke: var(--fg); }
+
+/* A box's bottom control that would sit under the dock moves up above it. */
+.fx-box > .is-dodge { transform: translateY(-36px); }
+/* The dock (and its settings card) sits above the boxes' own bottom controls. */
+.fx-dock { z-index: 5; }

@@ -1,6 +1,15 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.68', date: '13 Dec 2026', items: [
+    'Quality reminders also pop up when due, in your reminder popup style (Done, or again in 15 minutes)',
+    'Quality settings: Off, 30m, 1h or Custom minutes for each reminder; bars and circles easier to see',
+    'Reminder popup: the top bar keeps its rounded ends (no black box behind it on Windows)',
+    'Flex settings → Lists: which list Now is on, the list schedule, and whether the Tasks box shows just that list',
+    'Flex Tasks settings → Lists: Current (the list Now is on) or All; Backlog now stays switched on',
+    'Planner details: a List row moves a task to another list (with more than one list on)',
+    'Flex: a box\'s settings and colour buttons move up out of the dock\'s way',
+  ]},
   { v: '0.67', date: '13 Dec 2026', items: [
     'Flex Tasks settings → Backlog: the Tasks box shows View\'s Active / Queued for every list, so what\'s running and what needs you is in view',
   ]},

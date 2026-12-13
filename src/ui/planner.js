@@ -1938,7 +1938,20 @@ function renderSheet() {
     acts.append(del);
     const repLabel = el('span', 'label', 'Repeat');
     repLabel.title = 'Repeats live in One Focus: finishing it adds the next one to Google Tasks. A repeat set in the Google Tasks app can’t be seen here.';
-    sheet.append(sheetTop(name), notes, el('span', 'label', 'When'), when, el('span', 'label', 'Length'), length, repLabel, repeat);
+    sheet.append(sheetTop(name), notes);
+    // List: which Google list it's in; another one moves it there. Only with several lists on.
+    const lists = S.shownLists || [];
+    if (lists.length > 1) {
+      const inList = t.list || S.mainListId;
+      const pickList = tabsRow(lists.map((l) => [l.id, l.name]), inList, async (v) => {
+        if (v === inList) return;
+        S = await api.taskDetail(t.id, { list: v });
+        render();
+      });
+      pickList.classList.add('su-lists');
+      sheet.append(el('span', 'label', 'List'), pickList);
+    }
+    sheet.append(el('span', 'label', 'When'), when, el('span', 'label', 'Length'), length, repLabel, repeat);
     if (isCustom) sheet.append(custom);
     // Fit: by default a block moves up into free time; pinned ones stay put.
     if (feat('fit')) {

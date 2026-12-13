@@ -13,6 +13,7 @@ const nudged = (x) => !!x && x.kind === 'over' && x.added > 0 && (x.added >= 30 
 function kindText() {
   if (!r) return '';
   if (r.kind === 'break') return 'Time for a break';
+  if (r.kind === 'quality') return `${r.name} · every ${dur(r.mins * 60e3)} on tasks`;
   if (r.kind === 'block') return r.curTitle ? `Planned now · you're on “${r.curTitle}”` : 'Planned to start now';
   if (nudged(r)) return `+${dur(r.added * 60e3)} added already · good enough to ship?`;
   const over = Date.now() - Date.parse(r.goal);
@@ -32,7 +33,8 @@ function show(next) {
     b.addEventListener('click', () => api.reminderAct(action));
     acts.append(b);
   };
-  if (r.kind === 'break') {
+  if (r.kind === 'quality') btn('Done', 'done', 'main');
+  else if (r.kind === 'break') {
     btn('Start', 'start', 'main');
     btn('+15m', 'extend');
   } else if (r.kind === 'block' && r.curTitle) {
@@ -49,7 +51,7 @@ function show(next) {
     btn('+15m', 'extend');
     btn('+30m', 'extend30');
   }
-  if (r.kind !== 'break') btn('Open Today', 'plan');
+  if (r.kind !== 'break' && r.kind !== 'quality') btn('Open Today', 'plan');
   btn('×', 'dismiss', 'x');
   document.body.className = 'is-' + (r.style || 'corner');
   void document.body.offsetWidth;

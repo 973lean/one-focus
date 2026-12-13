@@ -5,7 +5,7 @@
 // while you're away or on a hold), from the start of the day or from when you
 // last marked it done. Full = due. Done starts it again.
 //
-// opts: { style: 'bar' | 'ring', every: { walk: mins | 0, … } }   0 = off
+// opts: { style: 'bar' | 'ring', every: { walk: mins | 0, … } }   0 = off, else 5–240
 // done: { walk: iso, … }   when each was last marked done
 (function (root) {
   // [id, name, default minutes (0 = off), what to do]
@@ -16,7 +16,9 @@
     ['stretch', 'Stretch', 0, 'Stand and stretch your neck, back and wrists'],
     ['water', 'Water', 0, 'Have a glass of water'],
   ];
-  const EVERY = [20, 30, 45, 60, 90];
+  const EVERY = [30, 60]; // the presets; Custom takes any whole minutes in MIN–MAX
+  const MIN = 5;
+  const MAX = 240;
   const IDS = KINDS.map((k) => k[0]);
 
   function clean(o) {
@@ -25,7 +27,7 @@
     const every = {};
     for (const [id, , def] of KINDS) {
       const v = e[id] === undefined ? def : +e[id];
-      every[id] = v === 0 || EVERY.includes(v) ? v : def;
+      every[id] = v === 0 || (Number.isInteger(v) && v >= MIN && v <= MAX) ? v : def;
     }
     return { style: o.style === 'ring' ? 'ring' : 'bar', every };
   }
@@ -66,7 +68,7 @@
     return out;
   }
 
-  const api = { KINDS, EVERY, IDS, clean, cleanDone, status, workedBetween };
+  const api = { KINDS, EVERY, MIN, MAX, IDS, clean, cleanDone, status, workedBetween };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Quality = api;
 })(this);

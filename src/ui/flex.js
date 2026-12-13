@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights', 'qual
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, backlog: false, ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
+  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, backlog: false, lists: 'now', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -547,6 +547,24 @@ function fxMenuPaint() {
     }
     fxMenu.append(row('Stays', chips, 'These never fade'));
   }
+  // Lists: which one Now (and the Tasks box, on Current) is on, and when it switches.
+  const lists = S.shownLists || [];
+  if (lists.length > 1) {
+    const chips = seg(lists.map((l) => [l.id, l.name]), S.nowList && S.nowList.id, (v) => (fxPickList(v), fxMenuPaint()));
+    chips.classList.add('fx-tmenu__lists');
+    const n = o.time.sched.length;
+    const sched = el('button', 'tab', n ? n + (n === 1 ? ' time' : ' times') : 'Set');
+    sched.title = 'Switch to a list at a set time each day';
+    sched.addEventListener('click', () => (fxMenuClose(), fxSchedOpen()));
+    const sw = el('div', 'tabs st-seg');
+    sw.append(sched);
+    fxMenu.append(
+      el('div', 'fx-menu__sec', 'Lists'),
+      row('Now', chips, 'The list Now takes its next task from; picking one holds until the next scheduled time'),
+      row('Schedule', sw, 'Switch to a list at set times each day'),
+      row('Tasks box', seg([['now', 'Current'], ['all', 'All']], o.tasks.lists, (v) => set({ tasks: { ...o.tasks, lists: v } })), 'Current: the Tasks box shows only the list Now is on')
+    );
+  }
   fxMenu.append(
     el('div', 'fx-menu__sec', 'Subtasks'),
     row('Heading', seg([[false, 'Off'], [true, 'On']], o.sub.head, (v) => sub({ head: v })), 'The active subtask as a title above the list'),
@@ -587,6 +605,7 @@ function renderFlex() {
   fxPaintTones();
   fxPaintList();
   paintDock();
+  fxDodge();
   if (fxTMenu && !(view === 'now' && fxBoxes[fxTMenu.c] && fxBoxes[fxTMenu.c].isConnected)) fxTMenuClose();
   if (view !== 'now' || fxDrag) return;
   fxPaint(false);
@@ -641,7 +660,9 @@ function fxPaintTasks(force) {
   const to = fxOpts().tasks;
   fxBox('tasks').classList.toggle('is-num', !!to.num);
   fxBox('tasks').classList.toggle('is-backlog', !!to.backlog);
-  body.replaceChildren(to.backlog && S.backlog ? fxBacklog(to.day) : tasksList({ inMain: true, flex: true, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
+  // Lists: Current shows only the list Now is on (which follows the list schedule).
+  const only = to.lists === 'now' && (S.shownLists || []).length > 1 && S.nowList ? S.nowList.id : null;
+  body.replaceChildren(to.backlog && S.backlog ? fxBacklog(to.day, only) : tasksList({ inMain: true, flex: true, only, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
   if (typing) {
     const f = body.querySelector('.su-tasks__add');
     if (f) f.focus();
@@ -649,8 +670,8 @@ function fxPaintTasks(force) {
   body.scrollTop = keep;
 }
 
-function fxBacklog(day) {
-  const ls = shownLists();
+function fxBacklog(day, only) {
+  const ls = shownLists().filter((l) => !only || l.id === only);
   const wrap = el('div', 'fx-bl');
   ls.forEach((l, i) => {
     const part = backlogList(l.id, { day, root: '#fx-tasks', fixed: i === 0 });
@@ -735,9 +756,33 @@ function fxTMenuPaint() {
   if (c === 'quality') {
     const q = o.quality;
     menu.replaceChildren(row('Show as', seg([['bar', 'Bar'], ['ring', 'Circle']], q.style, (v) => set({ style: v })), 'How each reminder fills up'));
-    const every = [[0, 'Off'], ...Quality.EVERY.map((m) => [m, m < 60 ? m + 'm' : m === 60 ? '1h' : m + 'm'])];
-    for (const [id, name, , tip] of Quality.KINDS)
-      menu.append(row(name, seg(every, q.every[id], (v) => set({ every: { ...q.every, [id]: v } })), tip + ' · fills with time on tasks'));
+    // Each: Off, 30m, 1h, or Custom (whole minutes typed in).
+    for (const [id, name, , tip] of Quality.KINDS) {
+      const v = q.every[id];
+      const custom = fxQCustom.has(id) || (v !== 0 && !Quality.EVERY.includes(v));
+      const ctl = el('div', 'fx-menu__after');
+      ctl.append(
+        seg([[0, 'Off'], [30, '30m'], [60, '1h'], ['custom', 'Custom']], custom ? 'custom' : v, (x) => {
+          if (x === 'custom') return fxQCustom.add(id), fxTMenuPaint();
+          fxQCustom.delete(id);
+          set({ every: { ...q.every, [id]: x } });
+        })
+      );
+      if (custom) {
+        const inp = el('input', 'fx-menu__min');
+        Object.assign(inp, { type: 'number', min: String(Quality.MIN), max: String(Quality.MAX), step: '1', value: String(v || 45) });
+        inp.setAttribute('aria-label', name + ' every (minutes)');
+        const commit = () => {
+          const m = Math.min(Quality.MAX, Math.max(Quality.MIN, Math.round(+inp.value || 45)));
+          inp.value = String(m);
+          if (m !== v) set({ every: { ...q.every, [id]: m } });
+        };
+        inp.addEventListener('change', commit);
+        inp.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), inp.blur()));
+        ctl.append(inp, el('span', 'fx-menu__unit', 'm'));
+      }
+      menu.append(row(name, ctl, tip + ' · fills with time on tasks'));
+    }
   } else if (c === 'map') {
     menu.replaceChildren(row('Work hours', seg([[false, 'Off'], [true, 'On']], o.map.hours, (v) => set({ hours: v })), 'Shade the time outside your work hours and mark your work blocks (Day structure)'));
   } else if (c === 'time') {
@@ -755,7 +800,9 @@ function fxTMenuPaint() {
     );
   } else {
     const t = o.tasks;
+    const multi = (S.shownLists || []).length > 1;
     menu.replaceChildren(
+      ...(multi ? [row('Lists', seg([['now', 'Current'], ['all', 'All']], t.lists, (v) => set({ lists: v })), 'Current: only the list Now is on, which follows the list schedule (Flex settings → Lists)')] : []),
       row('Backlog', seg([[false, 'Off'], [true, 'On']], !!t.backlog, (v) => set({ backlog: v })), 'Active and Queued, as in View: what is in flight, what needs you, what waits'),
       row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'),
       ...(t.backlog ? [] : [row('Numbers', seg([[false, 'Off'], [true, 'On']], !!t.num, (v) => set({ num: v })), 'Each task’s place in its list')])
@@ -979,7 +1026,21 @@ document.addEventListener('pointermove', (e) => {
     b.classList.toggle('is-low', low);
     b.classList.toggle('is-corner', low && e.clientX >= r.right - 80); // the colour pill's corner
   }
+  fxDodge();
 }, { passive: true });
+// A box's bottom controls (settings, colour, list switch) that would sit under
+// the dock move up above it, so both can be clicked.
+function fxDodge() {
+  const d = fxDock.hidden ? null : fxDock.getBoundingClientRect();
+  for (const b of Object.values(fxBoxes))
+    for (const c of b.querySelectorAll(':scope > .fx-topts, :scope > .fx-tone, :scope > .fx-lists')) {
+      const r = c.getBoundingClientRect();
+      const lift = c.classList.contains('is-dodge') ? FX_DODGE : 0;
+      const hit = d && r.width && r.right > d.left - 6 && r.left < d.right + 6 && r.bottom + lift > d.top - 6 && r.top + lift < d.bottom + 6;
+      c.classList.toggle('is-dodge', !!hit);
+    }
+}
+const FX_DODGE = 36;
 document.documentElement.addEventListener('mouseleave', () => {
   for (const b of Object.values(fxBoxes)) b.classList.remove('is-low', 'is-corner');
 });
@@ -1156,6 +1217,7 @@ setInterval(() => {
 // in place every second. Full = due: it lights up and the time jolts once.
 // Click one to mark it done (any time), which starts it again.
 let fxQDue = null; // ids due last paint
+const fxQCustom = new Set(); // Custom picked in Quality settings, before minutes are typed
 function fxQStatus() {
   const log = logData || { sessions: [], open: null };
   return Quality.status({ opts: fxOpts().quality, done: (S.settings.flex && S.settings.flex.qdone) || {}, sessions: log.sessions, open: log.open, now: Date.now() });
