@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.65', date: '13 Dec 2026', items: [
+    'Flex: Quality container: walk, posture, eyes, stretch and water reminders that fill with time on tasks, as bars or circles; click one when done',
+    'Flex · Tasks: Numbers setting shows each task\'s place in the list, also in a narrow box',
+    'Flex settings: Corner colour hides the colour pill of the bottom-right container, so the Settings gear is reachable',
+  ]},
   { v: '0.64', date: '13 Dec 2026', items: [
     'Map: Work hours on keeps the container\'s own colour (a dashed line marks where the day starts and ends)',
     'Day structure: several edits before you click off all keep (hours, work blocks, breaks, fixed)',

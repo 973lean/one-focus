@@ -1,10 +1,10 @@
 // Flex layout: a split tree, like VS Code or Notion columns. Pure, no DOM.
 //
-// A node is a container { c: 'time' | 'map' | 'tasks' | 'subtasks' | 'insights' }
+// A node is a container { c: 'time' | 'map' | 'tasks' | 'subtasks' | 'upnext' | 'ring' | 'insights' | 'quality' }
 // or a split { s: 'row' | 'col', k: [nodes], f: [fractions summing to 1] }.
 // Time is always there; every other container is on when it's in the tree.
 (function (root) {
-  const KINDS = ['time', 'map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
+  const KINDS = ['time', 'map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights', 'quality'];
   // Where a container goes when it's added: [anchor, side, share of the new one].
   const SPOT = {
     map: ['time', 'below-all', 0.55], // under Time, full width
@@ -13,6 +13,7 @@
     insights: ['time', 'right', 0.38],
     upnext: ['time', 'right', 0.34],
     ring: ['time', 'left', 0.3],
+    quality: ['time', 'right', 0.3],
   };
 
   const leaf = (c) => ({ c });

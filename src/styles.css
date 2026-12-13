@@ -1705,7 +1705,7 @@ button.fx-label:hover { color: var(--fg); }
 .fx-break .act:hover { color: var(--fg); }
 /* A narrow Tasks box: titles first; the time pill and the minutes step aside. */
 @container (max-width: 340px) {
-  #fx-tasks .time-pill, #fx-tasks .su-tasks__list li > .d, #fx-tasks .su-tasks__n { display: none; }
+  #fx-tasks .time-pill, #fx-tasks .su-tasks__list li > .d { display: none; }
   #fx-tasks .su-tasks__addwrap, #fx-tasks .su-tasks__addrow { --add-in: 42px; }
 }
 /* Beside other boxes the time scales with the box's height too, so the task and
@@ -1868,3 +1868,33 @@ input[type="number"].fx-menu__min { width: 40px; padding: 2px 0; font-size: 12px
 .flex.is-multi .fx-box.is-low > .fx-topts, .fx-box.is-opts > .fx-topts, .fx-topts:focus-visible { opacity: 1; pointer-events: auto; }
 .fx-topts:hover, .fx-box.is-opts > .fx-topts { color: var(--fg); background: var(--fill); }
 .bl-mini.fx-tmenu { position: fixed; left: 0; bottom: 0; z-index: 90; width: 300px; }
+.bl-mini.fx-tmenu.is-quality { width: 380px; max-width: calc(100vw - 20px); }
+
+/* Flex · Tasks: list numbers only with its Numbers setting on. */
+#fx-tasks:not(.is-num) .su-tasks__n { display: none; }
+/* The bottom-right box's colour pill steps aside for the Settings gear (Flex settings → Corner colour). */
+.flex.is-multi .fx-box.no-pill > .fx-tone { display: none; }
+
+/* Quality: small reminders filling up with time on tasks. Bars stack; circles sit in a row.
+   Due: full and bright. Click one when done. */
+#fx-quality .fx-body { display: flex; flex-direction: column; justify-content: center; padding: 26px clamp(14px, 6cqw, 28px) 16px; overflow: hidden; }
+.fx-q.is-bar { display: flex; flex-direction: column; gap: clamp(8px, 4cqh, 16px); }
+.fx-q.is-ring { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: clamp(10px, 5cqw, 22px); }
+.fx-q__i { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 4px 6px; margin: -4px -6px; border-radius: 8px; text-align: left; color: var(--fg-tertiary); transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
+.fx-q__i:hover { background: var(--fill); }
+.fx-q__top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.fx-q__top .n { color: var(--fg-secondary); }
+.fx-q__top .v { font-variant-numeric: tabular-nums; }
+.fx-q__bar { height: 3px; border-radius: 2px; background: var(--hairline); overflow: hidden; }
+.fx-q__bar i { display: block; height: 100%; border-radius: inherit; background: var(--fg-tertiary); transition: width 900ms linear, background var(--dur) var(--ease); }
+.fx-q__i.is-due, .fx-q__i.is-due .n { color: var(--fg); }
+.fx-q__i.is-due .fx-q__bar i { background: var(--fg); }
+.fx-q.is-ring .fx-q__i { width: auto; align-items: center; margin: 0; padding: 6px; }
+.fx-q__ring { position: relative; width: clamp(44px, min(22cqw, 42cqh), 92px); aspect-ratio: 1; }
+.fx-q__ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.fx-q__ring circle { fill: none; stroke-width: 2.5; }
+.fx-q__ring .tr { stroke: var(--hairline); }
+.fx-q__ring .fi { stroke: var(--fg-tertiary); stroke-linecap: round; transition: stroke-dasharray 900ms linear, stroke var(--dur) var(--ease); }
+.fx-q__ring .v { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(11px, min(5cqw, 9cqh), 15px); font-variant-numeric: tabular-nums; }
+.fx-q.is-ring .n { font-size: 12px; color: var(--fg-secondary); }
+.fx-q__i.is-due .fx-q__ring .fi { stroke: var(--fg); }

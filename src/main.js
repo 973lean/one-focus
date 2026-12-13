@@ -7,6 +7,7 @@ const google = require('./google');
 const planning = require('./plan');
 const Breaks = require('./breaks');
 const Flex = require('./flex');
+const Quality = require('./quality');
 const Backlog = require('./backlog');
 const Claude = require('./claude');
 const http = require('http');
@@ -1089,7 +1090,7 @@ function checkAutoPlan() {
 
 // ---------- Flex layout (renderer-owned; only checked here) ----------
 
-const FLEX_KINDS = ['time', 'map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights'];
+const FLEX_KINDS = ['time', 'map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights', 'quality'];
 // { tree, on }: tree is a container { c } or a split { s: 'row' | 'col', k: [nodes], f: [fractions] }.
 function cleanFlex(f) {
   f = f && typeof f === 'object' ? f : {};
@@ -1135,12 +1136,18 @@ function cleanFlex(f) {
     // Tasks container's own settings: which days show, how many steps, done steps.
     tasks: (() => {
       const u = (o.tasks && typeof o.tasks === 'object' && o.tasks) || {};
-      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide' };
+      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide', num: u.num !== false };
     })(),
     // Map container's own settings: work hours (Day structure) shown as bands.
     map: { hours: !!(o.map && typeof o.map === 'object' && o.map.hours) },
+    // Quality container: which reminders, how often, bar or circle (src/quality.js).
+    quality: Quality.clean(o.quality),
+    // The colour pill of the box in the window's bottom-right corner: hidden by
+    // default, so the Settings gear under it stays reachable.
+    cornerPill: o.cornerPill === 'show' ? 'show' : 'hide',
   };
-  return { tree, tones, opts };
+  // When each Quality reminder was last marked done.
+  return { tree, tones, opts, qdone: Quality.cleanDone(f.qdone) };
 }
 
 // ---------- breaks: after so long working, a break ----------
