@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   claudeSet: (on) => ipcRenderer.invoke('claude:set', on),
   claudeDesktop: () => ipcRenderer.invoke('claude:desktop'),
   claudeCode: () => ipcRenderer.invoke('claude:code'),
+  claudeAuto: (on) => ipcRenderer.invoke('claude:auto', on),
   backlogTest: (group) => ipcRenderer.invoke('backlog:test', group),
   backlogAdd: (title, group, opts) => ipcRenderer.invoke('backlog:add', title, group, opts),
   claudeStart: (id) => ipcRenderer.invoke('claude:start', id),

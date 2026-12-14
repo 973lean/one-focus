@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.81', date: '14 Dec 2026', items: [
+    'Claude: every Claude Code session adds itself (running, named after its folder and first message), turns to your turn when Claude stops, and is done when the session ends',
+    'Settings → Claude → Every session: On (default) or Off',
+    'Claude chats add themselves when they start real work and keep their turn up to date',
+    'Claude can read your tasks for today (one_focus_today), here and through the cloud relay',
+  ]},
   { v: '0.80', date: '14 Dec 2026', items: [
     'Planner → Tasks: make a new Google list from the left column (New list, Enter); it shows straight away, ready for its first task',
   ]},

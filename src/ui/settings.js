@@ -307,6 +307,7 @@ function renderSettings() {
   $('cl-step-add').classList.toggle('is-locked', !live);
   $('cl-step-add').classList.toggle('is-done', live && !!(cl.desktop || cl.last));
   $('cl-step-ask').classList.toggle('is-locked', !live);
+  document.querySelectorAll('#cl-auto .tab').forEach((t) => t.setAttribute('aria-selected', String((t.dataset.v === 'on') === (cl.autoTrack !== false))));
   $('cl-step-ask').classList.toggle('is-done', !!cl.last);
   $('cl-desktop').disabled = $('cl-code').disabled = !live;
   if (!$('cl-desktop').dataset.busy) $('cl-desktop').textContent = cl.desktop ? 'Claude Desktop ✓' : 'Claude Desktop';
@@ -800,3 +801,5 @@ function openChangelog() {
   x.focus();
 }
 $('st-changes').addEventListener('click', openChangelog);
+
+document.querySelectorAll('#cl-auto .tab').forEach((t) => t.addEventListener('click', async () => ((S = await api.claudeAuto(t.dataset.v === 'on')), renderSettings())));

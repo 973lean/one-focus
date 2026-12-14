@@ -54,11 +54,11 @@ test('initialize, tools/list, notifications and unknown methods', async () => {
   const init = await Claude.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-03-26' } }, app.deps);
   assert.equal(init.result.protocolVersion, '2025-03-26');
   assert.ok(init.result.capabilities.tools);
-  assert.match(init.result.instructions, /one task per chat/);
+  assert.match(init.result.instructions, /Every chat or session that does real work is one task/);
   assert.ok(JSON.stringify(list0()).length < 3500, 'tool list stays small');
   assert.equal(await Claude.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }, app.deps), null);
   const list = await Claude.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, app.deps);
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['one_focus_backlog', 'one_focus_add_task', 'one_focus_update_task', 'one_focus_delete_task']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['one_focus_today', 'one_focus_backlog', 'one_focus_add_task', 'one_focus_update_task', 'one_focus_delete_task']);
   const bad = await Claude.handle({ jsonrpc: '2.0', id: 3, method: 'resources/list' }, app.deps);
   assert.equal(bad.error.code, -32601);
 });
@@ -174,7 +174,7 @@ test('bridge forwards to the app with the token; without the app it still starts
   });
   const byId = Object.fromEntries(closed.map((m) => [m.id, m]));
   assert.equal(byId[1].result.serverInfo.name, 'one-focus');
-  assert.equal(byId[2].result.tools.length, 4);
+  assert.equal(byId[2].result.tools.length, 5);
   assert.equal(byId[3].result.isError, true);
   assert.match(byId[3].result.content[0].text, /not running/);
 });
@@ -228,4 +228,14 @@ test('adding a chat that is already on the list links it instead of duplicating'
   assert.match(textOf(r), /Roblox: jump animation/);
   // Unrelated titles don't merge.
   assert.ok(Claude.likeness('Tax return 2026', 'Landing page: hero copy') < 0.6);
+});
+
+test("one_focus_today: planned in time order, due, running and done", async () => {
+  const app = fakeApp();
+  const v = app.deps.view;
+  app.deps.view = () => ({ ...v(), today: { date: '2026-12-14', tz: 'UTC', tasks: [{ id: 'a', title: 'Roblox: jump', at: '2026-12-14T09:00:00Z', mins: 45, running: true }, { id: 'b', title: 'Copy: hooks', overdue: true }], done: ['Inbox zero'] } });
+  const r = await call(app, 'one_focus_today', {});
+  assert.match(textOf(r), /9:00 AM \(45m\) Roblox: jump \(id a\) \[running now\]/);
+  assert.match(textOf(r), /Copy: hooks \(id b\) \[overdue\]/);
+  assert.match(textOf(r), /Done today \(1\): Inbox zero/);
 });

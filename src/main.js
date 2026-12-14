@@ -76,7 +76,7 @@ function snapshot() {
     googleLists: (state.google.lists || []).map((l) => ({ id: l.id, title: l.title })),
     mainListId: state.google.listId || null,
     backlog: backlogSnap(),
-    claude: { on: !!(state.claude && state.claude.on), port: claudePort, error: claudeError, desktop: claudeDesktopOn, last: state.claude && state.claude.last },
+    claude: { on: !!(state.claude && state.claude.on), port: claudePort, error: claudeError, desktop: claudeDesktopOn, last: state.claude && state.claude.last, autoTrack: !(state.claude && state.claude.autoTrack === false) },
     relay: { on: !!(state.relay && state.relay.url), error: relayError, seen: relaySeen, last: state.relay && state.relay.last, waiting: (state.claudeMsgs || []).length },
     launches: launchLog,
     notesArchive: state.notesArchive || [],
@@ -1765,7 +1765,28 @@ const claudeApiFile = () => path.join(claudeDir(), 'api.json');
 
 function claudeView() {
   const b = Backlog.normalize(state.backlog);
-  return { on: b.on, auto: b.auto, ...Backlog.lanes(b, today.open), open: today.open };
+  return { on: b.on, auto: b.auto, ...Backlog.lanes(b, today.open), open: today.open, today: todayForClaude(b) };
+}
+// Today for Claude (one_focus_today): planned today in time order, then due
+// or set for today; what's running; what's done. Sent with the view, so the
+// cloud relay has it too.
+function todayForClaude(b) {
+  const key = localDate();
+  const planOf = (id) => (state.taskMeta['g:' + id] || {}).plan;
+  const names = Object.fromEntries((b.groups || []).map((g) => [g.id, g.name]));
+  const tasks = today.open
+    .filter((t) => {
+      const p = planOf(t.id);
+      const it = b.items[t.id];
+      return (p && localDate(new Date(p.start)) === key) || (t.due && t.due <= key) || (it && it.day && it.day <= key) || (state.current && state.current.googleId === t.id);
+    })
+    .map((t) => {
+      const p = planOf(t.id);
+      const today0 = p && localDate(new Date(p.start)) === key;
+      return { id: t.id, title: t.title, at: today0 ? p.start : null, mins: today0 ? p.mins : null, overdue: !!(t.due && t.due < key), running: !!(state.current && state.current.googleId === t.id), list: (b.groups || []).length > 1 ? names[t.list] || null : null };
+    })
+    .sort((x, y) => (x.at && y.at ? Date.parse(x.at) - Date.parse(y.at) : x.at ? -1 : y.at ? 1 : 0));
+  return { date: key, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, tasks, done: today.done.map((t) => t.title) };
 }
 
 // Put a task in the lane/turn Claude asked for. Active only if a slot is free.
@@ -1823,14 +1844,38 @@ function codeHook(route, raw) {
   if (!/^[\w-]{6,80}$/.test(sid)) return false;
   const b = Backlog.normalize(state.backlog);
   const id = Object.keys(b.items).find((k) => b.items[k].session === sid && b.items[k].lane === 'active');
+  // The session ended (closed, /exit, cleared): its task is done.
+  if (route === '/hook/end') return id ? completeNow(id) : false;
   if (!id) {
-    if (route === '/hook/prompt' && /one\s*focus/i.test(String(h.prompt || ''))) pendingSession = { sid, at: Date.now() };
+    if (route !== '/hook/prompt') return false;
+    // Every Claude Code session tracks itself (Settings → Claude → Every
+    // session): its first real message adds it as running, titled from the
+    // message and its project folder.
+    if (state.claude && state.claude.autoTrack !== false) return void trackSession(sid, h);
+    if (/one\s*focus/i.test(String(h.prompt || ''))) pendingSession = { sid, at: Date.now() };
     return false;
   }
   state.backlog = Backlog.setTurn(b, id, route === '/hook/stop' ? 'you' : 'agent');
   store.save(state);
   push();
   return true;
+}
+
+// A new Claude Code session: a task named "<project>: <first message>",
+// running, tied to the session so its hooks keep the turn exact. Once per
+// session (quick repeat prompts don't add twice); slash commands don't count.
+const tracking = new Set();
+async function trackSession(sid, h) {
+  const prompt = String(h.prompt || '').replace(/\s+/g, ' ').trim();
+  if (prompt.length < 3 || prompt.startsWith('/') || tracking.has(sid) || !client || !state.google.listId) return;
+  tracking.add(sid);
+  try {
+    const project = String(h.cwd || '').split(/[\\/]+/).filter(Boolean).pop() || 'Claude Code'; // the folder, whichever slashes
+    const text = prompt.length > 70 ? prompt.slice(0, 69).replace(/\s+\S*$/, '') + '…' : prompt;
+    await claudeDeps({ session: sid, headers: {} }).add({ title: `${project}: ${text}`, status: 'running', group: project });
+  } catch {
+    tracking.delete(sid); // try again on the next message
+  }
 }
 
 const groupOfTask = (id) => listFor(id);
@@ -1847,6 +1892,7 @@ function lanesFor(b, gid) {
 // just asked for One Focus (seen by the prompt hook) is tied to the task it
 // adds or links, so its hooks can set the turn exactly from then on.
 const codeSession = (req) => {
+  if (req && req.session) return req.session; // a session tracking itself (hooks)
   if (!req || req.headers['x-one-focus-client'] === 'desktop' || !pendingSession) return null;
   if (Date.now() - pendingSession.at > 5 * 60e3) return (pendingSession = null);
   const sid = pendingSession.sid;
@@ -2087,7 +2133,7 @@ function startClaude() {
     };
     const host = String(req.headers.host || '');
     const route = req.url.split('?')[0];
-    if (route !== '/mcp' && route !== '/hook/prompt' && route !== '/hook/stop') return send(404);
+    if (route !== '/mcp' && route !== '/hook/prompt' && route !== '/hook/stop' && route !== '/hook/end') return send(404);
     if (req.headers.origin || !/^(127\.0\.0\.1|localhost):\d+$/.test(host)) return send(403); // never from a web page
     const auth = Buffer.from(String(req.headers.authorization || ''));
     const want = Buffer.from('Bearer ' + c.token);
@@ -2179,6 +2225,13 @@ ipcMain.handle('claude:set', (_e, on) => {
   push();
   return snapshot();
 });
+// Every session: Claude Code sessions add themselves (hooks); off = only when asked.
+ipcMain.handle('claude:auto', (_e, on) => {
+  state.claude = { ...(state.claude || {}), autoTrack: !!on };
+  store.save(state);
+  push();
+  return snapshot();
+});
 // Add One Focus to Claude Desktop (every config found; the usual one if none).
 ipcMain.handle('claude:desktop', () => {
   const found = claudeDesktopPaths().filter((f) => fs.existsSync(path.dirname(f)));
@@ -2230,7 +2283,7 @@ function addCodeHooks(port, token) {
   const cmd = (ev) => `curl -s -m 2 -X POST -H "Authorization: Bearer ${token}" -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:${port}/hook/${ev}?from=one-focus" || true`;
   const ours = (h) => String((h && h.command) || '').includes('?from=one-focus');
   cfg.hooks = cfg.hooks || {};
-  for (const [event, ev] of [['UserPromptSubmit', 'prompt'], ['Stop', 'stop']]) {
+  for (const [event, ev] of [['UserPromptSubmit', 'prompt'], ['Stop', 'stop'], ['SessionEnd', 'end']]) {
     const list = (cfg.hooks[event] || []).map((m) => ({ ...m, hooks: (m.hooks || []).filter((h) => !ours(h)) })).filter((m) => m.hooks.length);
     list.push({ hooks: [{ type: 'command', command: cmd(ev), timeout: 5 }] });
     cfg.hooks[event] = list;

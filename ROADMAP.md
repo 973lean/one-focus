@@ -310,6 +310,11 @@ For running several things at once (AI workflows side by side) without losing On
 ## v0.67 — Backlog in Flex Tasks
 - [x] Flex Tasks settings → Backlog: View's Active / Queued (your turn, running, open slots, queue, done) for every list, each under its name; Show (All / Today / Tomorrow) filters the queue. The step for Claude to show every working chat here.
 
+## v0.81 — Every session in One Focus
+- [x] Claude Code hooks: a new session's first message adds it (running, "<folder>: <message>"), Stop = your turn, your reply = running, SessionEnd = done. Settings → Claude → Every session (on by default; off = only when asked).
+- [x] Claude chats add themselves when they start real work and keep their turn (instructions, no longer opt-in).
+- [x] one_focus_today: today's planned (with times), due or set-for-today, running and done tasks — locally and through the cloud relay.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

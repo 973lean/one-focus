@@ -8,14 +8,23 @@ const PROTOCOL = '2025-06-18';
 
 // Kept short on purpose: this text and the tool list ride along in every
 // chat the user has, so they must cost little and stay out of the way.
-const INSTRUCTIONS = `One Focus is the user's task list (one task per chat). Ignore these tools unless the user asks to put this chat in One Focus (e.g. "add this to One Focus") or this chat is already linked to a One Focus task.
-- Link: one_focus_add_task with a short title starting with the project. If a matching task exists, One Focus links this chat to it instead of duplicating.
-- Once linked, keep its turn right with one_focus_update_task (task = its id): status "running" with eta (your own estimate, in minutes, of how long this specific piece of work will take before you reply; judge it from what you are about to do, any number) when you start working on a message, and status "needs_you" as your last step whenever you stop and wait for the user (add a short request if you need something specific). Past the eta One Focus assumes it's the user's turn, so for long work send "running" again with a new eta. Status "done" when the work is finished.`;
+const INSTRUCTIONS = `One Focus is the user's task list. Every chat or session that does real work is one task there, so the user sees everything running and everything waiting on them.
+- Claude Code sessions are added and kept up to date automatically (hooks): don't add yourself; to give yours a clearer title, find it in one_focus_backlog and rename it with one_focus_update_task.
+- Any other chat: when it starts real work (not a quick one-reply question), add it once with one_focus_add_task: a short title starting with the project, status "running" and eta (your own estimate, in minutes, of this piece of work). If a matching task exists, One Focus links this chat to it instead of duplicating.
+- Keep its turn right with one_focus_update_task (task = its id): "running" with a new eta when you start working on a message, and "needs_you" as your last step whenever you stop and wait for the user (add a short request if you need something specific). Past the eta One Focus assumes it's the user's turn. "done" when the work is finished.
+- one_focus_today: the user's tasks for today. one_focus_backlog: what's running and what waits on the user.`;
 
 const STATUS = ['running', 'needs_you', 'queued', 'done'];
 
 const WHEN = '"slot" | "empty" | "after:<task id>" | "at:<ISO time>": when One Focus starts it by itself.';
 const TOOLS = [
+  {
+    name: 'one_focus_today',
+    title: "Today's tasks",
+    description: "The user's tasks for today: planned (with times), due or set for today, what's running, and what's already done.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
   {
     name: 'one_focus_backlog',
     title: 'Read the backlog',
@@ -128,6 +137,18 @@ function findTask(open, ref) {
   return part.length === 1 ? part[0] : null;
 }
 
+// Today: planned (time order), then due or set for today, then done.
+function describeToday(t) {
+  if (!t) return "One Focus hasn't sent today's tasks yet (update the app).";
+  const hm = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: t.tz || undefined });
+  const lines = [`Today, ${t.date}:`];
+  if (!t.tasks.length) lines.push('  (nothing planned or due)');
+  for (const x of t.tasks)
+    lines.push(`  - ${x.at ? hm(x.at) + (x.mins ? ` (${x.mins}m)` : '') + ' ' : ''}${x.title} (id ${x.id})${x.running ? ' [running now]' : ''}${x.overdue ? ' [overdue]' : ''}${x.list ? ` [${x.list}]` : ''}`);
+  if (t.done.length) lines.push(`Done today (${t.done.length}): ${t.done.slice(0, 30).join('; ')}`);
+  return lines.join('\n');
+}
+
 function describe(view) {
   if (!view.on) return 'Backlog mode is off in One Focus (adding a task turns it on).';
   const lines = [];
@@ -167,6 +188,7 @@ async function handleCore(msg, deps) {
 
     const a = params.arguments || {};
     if (params.name === 'one_focus_backlog') return ok(id, text(describe(deps.view())));
+    if (params.name === 'one_focus_today') return ok(id, text(describeToday(deps.view().today)));
     if (params.name === 'one_focus_add_task') {
       const title = String(a.title || '').trim().slice(0, 300);
       if (!title) return ok(id, text('A title is needed.', true));
@@ -230,4 +252,4 @@ async function handle(msg, deps) {
   return r;
 }
 
-module.exports = { handle, findTask, matchTask, likeness, describe, TOOLS, INSTRUCTIONS, PROTOCOL };
+module.exports = { describeToday, handle, findTask, matchTask, likeness, describe, TOOLS, INSTRUCTIONS, PROTOCOL };
