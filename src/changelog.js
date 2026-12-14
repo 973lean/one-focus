@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.82', date: '14 Dec 2026', items: [
+    'Flex auto-hide: Back sets how long you need to be in the window before hidden containers return (Instant, 1s, 3s, 5s or custom seconds), so passing over it doesn\'t bring them back',
+    'Flex auto-hide: drag the gutter between the containers that stay to resize them while the rest are hidden',
+    'Flex settings: the hide delay is now called Away',
+  ]},
   { v: '0.81', date: '14 Dec 2026', items: [
     'Claude: every Claude Code session adds itself (running, named after its folder and first message), turns to your turn when Claude stops, and is done when the session ends',
     'Settings → Claude → Every session: On (default) or Off',

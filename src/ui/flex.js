@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights', 'qual
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, backlog: false, lists: 'now', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
+  return { active: 'step', autoHide: false, hideAfter: 60, showAfter: 0, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, backlog: false, lists: 'now', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -276,7 +276,7 @@ function fxGutter(n, i) {
   g.title = 'Drag to resize · double-click to even out';
   g.addEventListener('dblclick', () => !fxFolded && fxSave(Flex.even(fxTree(), n.p), true));
   g.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || fxFolded) return;
+    if (e.button !== 0) return;
     e.preventDefault();
     const a = g.previousElementSibling;
     const b = g.nextElementSibling;
@@ -450,6 +450,7 @@ fxDock.append(fxOptsBtn);
 // The settings menu: a small card above the dock.
 let fxMenu = null;
 let fxHideCustom = false; // Custom picked for the auto-hide delay, before a number is set
+let fxShowCustom = false; // same, for the delay before they come back
 const fxMenuAway = (e) => fxMenu && !fxMenu.contains(e.target) && e.target !== fxOptsBtn && !fxOptsBtn.contains(e.target) && fxMenuClose();
 const fxMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), fxMenuClose(), fxOptsBtn.blur());
 function fxMenuOpen() {
@@ -463,9 +464,8 @@ function fxMenuOpen() {
 }
 function fxMenuClose() {
   if (!fxMenu) return;
-  const inp = fxMenu.querySelector('.fx-menu__min');
-  if (inp) inp.dispatchEvent(new Event('change'));
-  fxHideCustom = false;
+  for (const inp of fxMenu.querySelectorAll('.fx-menu__min')) inp.dispatchEvent(new Event('change'));
+  fxHideCustom = fxShowCustom = false;
   fxMenu.remove();
   fxMenu = null;
   fxDock.classList.remove('is-open');
@@ -507,34 +507,40 @@ function fxMenuPaint() {
     row('Auto-hide', seg([[false, 'Off'], [true, 'On']], o.autoHide, (v) => set({ autoHide: v })), 'While a task runs and the pointer is away, containers fade until you come back')
   );
   if (o.autoHide) {
-    // How long away before it hides: presets, or Custom (minutes).
-    const PRE = [30, 60, 120, 300];
-    const custom = fxHideCustom || !PRE.includes(o.hideAfter);
-    const after = el('div', 'fx-menu__after');
-    const pick = seg([[30, '30s'], [60, '1m'], [120, '2m'], [300, '5m'], ['custom', 'Custom']], custom ? 'custom' : o.hideAfter, (v) => {
-      fxHideCustom = v === 'custom';
-      if (v === 'custom') fxMenuPaint();
-      else set({ hideAfter: v });
-    });
-    after.append(pick);
-    if (custom) {
-      const inp = el('input', 'fx-menu__min');
-      inp.type = 'number';
-      inp.min = '1';
-      inp.max = '60';
-      inp.step = '1';
-      inp.value = String(Math.max(1, Math.round(o.hideAfter / 60)));
-      inp.setAttribute('aria-label', 'Minutes away before hiding');
-      const commit = () => {
-        const m = Math.min(60, Math.max(1, Math.round(+inp.value || 1)));
-        inp.value = String(m);
-        if (m * 60 !== o.hideAfter) set({ hideAfter: m * 60 });
-      };
-      inp.addEventListener('change', commit);
-      inp.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), inp.blur()));
-      after.append(inp, el('span', 'fx-menu__unit', 'm'));
-    }
-    fxMenu.append(row('After', after, 'How long the pointer is away before containers hide'));
+    // A delay: presets, or Custom (a number in unit u, kept in seconds).
+    const delay = (key, pre, isCustom, setCustom, u, max, aria) => {
+      const per = u === 'm' ? 60 : 1;
+      const custom = isCustom || !pre.some(([v]) => v === o[key]);
+      const after = el('div', 'fx-menu__after');
+      const pick = seg([...pre, ['custom', 'Custom']], custom ? 'custom' : o[key], (v) => {
+        setCustom(v === 'custom');
+        if (v === 'custom') fxMenuPaint();
+        else set({ [key]: v });
+      });
+      after.append(pick);
+      if (custom) {
+        const inp = el('input', 'fx-menu__min');
+        inp.type = 'number';
+        inp.min = '1';
+        inp.max = String(max);
+        inp.step = '1';
+        inp.value = String(Math.max(1, Math.round(o[key] / per)));
+        inp.setAttribute('aria-label', aria);
+        const commit = () => {
+          const n = Math.min(max, Math.max(1, Math.round(+inp.value || 1)));
+          inp.value = String(n);
+          if (n * per !== o[key]) set({ [key]: n * per });
+        };
+        inp.addEventListener('change', commit);
+        inp.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), inp.blur()));
+        after.append(inp, el('span', 'fx-menu__unit', u));
+      }
+      return after;
+    };
+    fxMenu.append(
+      row('Away', delay('hideAfter', [[30, '30s'], [60, '1m'], [120, '2m'], [300, '5m']], fxHideCustom, (v) => (fxHideCustom = v), 'm', 60, 'Minutes away before hiding'), 'How long the pointer is away before containers hide'),
+      row('Back', delay('showAfter', [[0, 'Instant'], [1, '1s'], [3, '3s'], [5, '5s']], fxShowCustom, (v) => (fxShowCustom = v), 's', 60, 'Seconds back before showing'), 'How long you need to be back in the window before hidden containers return, so a pass over it doesn\'t bring them back')
+    );
     // Which containers stay in view (Time always does).
     const chips = el('div', 'fx-menu__chips');
     for (const c of FX_DOCK) {
@@ -1176,9 +1182,19 @@ function fxGoneSet(want, animate) {
 // ---------- auto-hide: containers fade while you're away from the window ----------
 
 let fxTouched = Date.now();
-const fxTouch = () => {
+let fxBackAt = 0; // when you came back while they're hidden (0: not back yet)
+let fxBackTimer = 0;
+const fxTouch = (e) => {
   fxTouched = Date.now();
-  if (fxHost.classList.contains('is-quiet')) fxQuiet();
+  if (!fxHost.classList.contains('is-quiet')) return;
+  // On a gutter, resizing what stayed, doesn't count as coming back: the wait starts after.
+  if (fxSize || (e && e.target && e.target.closest && e.target.closest('.fx-gut'))) fxBackAt = 0;
+  else if (!fxBackAt) {
+    fxBackAt = Date.now();
+    clearTimeout(fxBackTimer);
+    fxBackTimer = setTimeout(() => fxSafe(fxQuiet), fxOpts().showAfter * 1e3 + 30);
+  }
+  fxQuiet();
 };
 // Only real movement counts: Chromium can send a "move" when the page redraws
 // under a still pointer (Up next, Quality and the ring redraw every second).
@@ -1187,19 +1203,24 @@ document.addEventListener('pointermove', (e) => {
   const xy = e.screenX + ',' + e.screenY;
   if (xy === fxLastXY) return;
   fxLastXY = xy;
-  fxTouch();
+  fxTouch(e);
 }, { passive: true, capture: true });
 for (const ev of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, fxTouch, { passive: true, capture: true });
-api.onHover((inside) => inside && fxTouch());
+api.onHover((inside) => (inside ? fxTouch() : (fxBackAt = 0)));
 // Away: the others fade (600ms), then fold out so Time and the kept ones take their room.
 // Back: they unfold to their places at once and fade in while the rest glide back.
 let fxFoldTimer = 0;
 function fxQuiet() {
   const o = fxOpts();
   const running = !!(S && S.current && !isHold(S.current));
-  const quiet = !setupMode && view === 'now' && fxMulti() && o.autoHide && running && !fxDrag && !fxSize && !fxMenu && !fxTMenu && Date.now() - fxTouched > o.hideAfter * 1e3;
-  for (const [c, b] of Object.entries(fxBoxes)) b.classList.toggle('is-stay', c === 'time' || o.stay.includes(c));
+  const can = !setupMode && view === 'now' && fxMulti() && o.autoHide && running && !fxDrag && !fxMenu && !fxTMenu;
   const was = fxHost.classList.contains('is-quiet');
+  // Hidden: they come back once you've been back for Back (and not mid-resize).
+  // Shown: they hide after Away.
+  const back = fxBackAt && Date.now() - fxBackAt >= o.showAfter * 1e3;
+  const quiet = can && (was ? !!fxSize || !back : !fxSize && Date.now() - fxTouched > o.hideAfter * 1e3);
+  if (quiet !== was) fxBackAt = 0;
+  for (const [c, b] of Object.entries(fxBoxes)) b.classList.toggle('is-stay', c === 'time' || o.stay.includes(c));
   if (quiet && !was) {
     fxHost.classList.add('is-quiet');
     clearTimeout(fxFoldTimer);
