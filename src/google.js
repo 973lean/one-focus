@@ -159,6 +159,12 @@ class Client {
     return (await this.api('POST', '/users/@me/lists', { title: name })).id;
   }
 
+  // A new task list, always (same names allowed, as in Google Tasks): { id, title }.
+  async createList(title) {
+    const l = await this.api('POST', '/users/@me/lists', { title });
+    return { id: l.id, title: l.title };
+  }
+
   // Every task list on the account: [{ id, title }].
   async lists() {
     const out = [];

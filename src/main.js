@@ -2971,6 +2971,25 @@ async function taskAction(action, rawId, value) {
 }
 ipcMain.handle('task:action', (_e, action, rawId, value) => taskAction(action, rawId, value));
 
+// A new Google list (Planner → Tasks rail): made in Google, then shown.
+ipcMain.handle('list:create', async (_e, name) => {
+  const title = typeof name === 'string' ? name.trim().slice(0, 100) : '';
+  if (!client || !state.google.listId || !title) return snapshot();
+  try {
+    const l = await client.createList(title);
+    state.google.lists = [...(state.google.lists || []).filter((x) => x.id !== l.id), l];
+    const extra = (state.settings.extraLists || []).filter((x) => x && x !== state.google.listId);
+    if (extra.length < 12) state.settings.extraLists = [...extra, l.id];
+    state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
+    store.save(state);
+    resync();
+  } catch (e) {
+    today = { ...today, error: e.auth ? 'Google sign-in expired. Reconnect in Settings.' : `Couldn’t make the list. ${e.message}` };
+  }
+  push();
+  return snapshot();
+});
+
 // Category and/or rating for a finished task. A new category name is added.
 ipcMain.handle('task:meta', (_e, key, patch) => {
   if (!key) return snapshot();

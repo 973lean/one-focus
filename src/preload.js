@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   stop: () => ipcRenderer.invoke('current:stop'),
   setMeta: (key, patch) => ipcRenderer.invoke('task:meta', key, patch),
   task: (action, id, value) => ipcRenderer.invoke('task:action', action, id, value),
+  createList: (name) => ipcRenderer.invoke('list:create', name),
   updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
   hold: (name) => ipcRenderer.invoke('hold:start', name),
   endHold: () => ipcRenderer.invoke('hold:end'),

@@ -570,8 +570,8 @@ function renderSetup() {
   // An add field being typed in survives the redraw (text, caret, focus):
   // otherwise a state update drops focus and the next key opens Note.
   const a = document.activeElement;
-  const adds = () => [...days.querySelectorAll('.su-tasks__add')];
-  const typing = a && a.matches('.su-tasks__add') && days.contains(a) ? { i: adds().indexOf(a), v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
+  const adds = () => [...days.querySelectorAll('.su-tasks__add, .su-board__new')];
+  const typing = a && a.matches('.su-tasks__add, .su-board__new') && days.contains(a) ? { i: adds().indexOf(a), v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
   // The board's own scrollers (sideways, and each column) keep their place.
   const cols = days.querySelector('.su-board__cols');
   const colKeep = cols ? { x: cols.scrollLeft, y: Object.fromEntries([...cols.children].map((c) => [c.dataset.list, c.scrollTop])) } : null;
@@ -1428,7 +1428,7 @@ function tasksBoard() {
   const shown = shownLists();
   const on = new Set(shown.map((l) => l.id));
   const all = S.googleLists || [];
-  if (all.length > 1) {
+  {
     const rail = el('nav', 'su-board__rail');
     for (const l of all) {
       const main = l.id === S.mainListId;
@@ -1448,6 +1448,26 @@ function tasksBoard() {
       });
       rail.append(b);
     }
+    // New list: type a name, Enter. It's made in Google and shown at once.
+    const add = el('input', 'su-board__new');
+    Object.assign(add, { type: 'text', maxLength: 100, placeholder: 'New list' });
+    add.addEventListener('keydown', async (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') return (add.value = ''), add.blur();
+      if (e.key !== 'Enter' || !add.value.trim() || add.disabled) return;
+      const name = add.value.trim();
+      add.disabled = true;
+      S = await api.createList(name);
+      add.value = '';
+      add.disabled = false;
+      render();
+      // Land in the new list's column, ready for its first task.
+      const col = [...document.querySelectorAll('.su-board__col')].pop();
+      if (col) col.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      const first = col && col.querySelector('.su-tasks__add');
+      if (first) first.focus({ preventScroll: true });
+    });
+    rail.append(add);
     box.append(rail);
   }
   const cols = el('div', 'su-board__cols');

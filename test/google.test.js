@@ -59,6 +59,17 @@ test('ensureList creates the One Focus list once, then reuses it', async () => {
   assert.equal(g.lists.length, 2);
 });
 
+test('createList makes a new list each time', async () => {
+  const g = fakeGoogle();
+  const c = new Client({ clientId: 'id', clientSecret: 's', refreshToken: 'r' });
+  const a = await c.createList('Errands');
+  assert.equal(a.title, 'Errands');
+  assert.ok(a.id);
+  const b = await c.createList('Errands');
+  assert.notEqual(a.id, b.id);
+  assert.equal(g.lists.length, 3);
+});
+
 test('insert, complete, rename, delete round-trip', async () => {
   const g = fakeGoogle();
   const c = new Client({ clientId: 'id', clientSecret: 's', refreshToken: 'r' });
