@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.78', date: '14 Dec 2026', items: [
+    'Right-click a task (Tasks box, Map or Planner) → Adjust time: set its start and length, or Remove time',
+    'A task started without a plan now shows on the Map (and Planner) for the time you\'ve worked on it so far',
+    'Structure pane: wider and more spacious; every row spans the pane, times line up, + Add sits beside each heading',
+    'Structure pane: the colour dot and × appear on hover; no grey scrollbar',
+  ]},
   { v: '0.77', date: '14 Dec 2026', items: [
     'Structure: work blocks can take a soft accent colour (the dot beside each block\'s times)',
     'Planner: "Day structure" is now "Structure"; the Fit button is gone',

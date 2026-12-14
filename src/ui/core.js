@@ -140,10 +140,77 @@ function dropMenu(anchor, t, e, host) {
   const d = typeof taskDay === 'function' ? taskDay(t) : t.due;
   items.push([(d === todayKey() ? '✓ ' : '') + 'Today', () => setDay(t, d === todayKey() ? '' : todayKey())]);
   items.push([(d === tomorrowKey() ? '✓ ' : '') + 'Tomorrow', () => setDay(t, d === tomorrowKey() ? '' : tomorrowKey())]);
+  items.push(['Adjust time', () => adjustTime(t, { x: e.clientX, y: e.clientY })]);
   items.push(['Start in Claude', () => startInClaude(t)]);
   if (claudeReach()) items.push(['Message Claude', () => messageClaude(host || anchor, t)]);
   items.push(['Delete', () => deleteTask(t)]);
   openBlMenu(anchor, items, { x: e.clientX, y: e.clientY });
+}
+// Adjust time: a small pop-up at the pointer to set a task's start and length,
+// or take its time off altogether. Enter saves, Escape or a click away closes.
+function adjustTime(t, at) {
+  document.querySelectorAll('.adj-pop').forEach((x) => x.remove());
+  const p = planOf('g:' + t.id);
+  const m = metaOf('g:' + t.id);
+  let mins = Math.max(15, Math.round(((p && p.mins) || m.mins || 30) / 15) * 15);
+  const base = p ? new Date(p.start) : new Date(Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3);
+  const pad = (n) => String(n).padStart(2, '0');
+  const pop = el('div', 'adj-pop');
+  const start = el('input');
+  Object.assign(start, { type: 'time', value: `${pad(base.getHours())}:${pad(base.getMinutes())}` });
+  const len = el('span', 'adj-pop__len');
+  const minus = el('button', 'su-step', '−');
+  const plus = el('button', 'su-step', '+');
+  const paint = () => (len.textContent = hLen(mins));
+  minus.addEventListener('click', () => mins > 15 && ((mins -= 15), paint()));
+  plus.addEventListener('click', () => mins < 12 * 60 && ((mins += 15), paint()));
+  paint();
+  const grid = el('div', 'adj-pop__grid');
+  const lenRow = el('div', 'adj-pop__row');
+  lenRow.append(minus, len, plus);
+  grid.append(el('span', 'adj-pop__k', 'Start'), start, el('span', 'adj-pop__k', 'Length'), lenRow);
+  const acts = el('div', 'adj-pop__acts');
+  const close = () => {
+    pop.remove();
+    document.removeEventListener('pointerdown', away, true);
+    document.removeEventListener('keydown', key, true);
+  };
+  const save = async () => {
+    if (!start.value) return;
+    const [h, mi] = start.value.split(':').map(Number);
+    const d = new Date(base);
+    d.setHours(h, mi, 0, 0);
+    close();
+    S = await api.plan(t.id, { start: d.toISOString(), mins });
+    render();
+  };
+  if (p) {
+    const rm = el('button', 'act adj-pop__rm', 'Remove time');
+    rm.addEventListener('click', async () => (close(), (S = await api.plan(t.id, null)), render()));
+    acts.append(rm);
+  }
+  const ok = el('button', 'act adj-pop__save', 'Save');
+  acts.append(el('span', 'adj-pop__gap'));
+  ok.addEventListener('click', save);
+  acts.append(ok);
+  pop.append(el('span', 'adj-pop__name', 'Adjust time'), grid, acts);
+  const away = (e) => !pop.contains(e.target) && close();
+  const key = (e) => {
+    if (e.key === 'Escape') (e.stopPropagation(), close());
+    else if (e.key === 'Enter') (e.preventDefault(), save());
+  };
+  pop.addEventListener('click', (e) => e.stopPropagation());
+  pop.addEventListener('pointerdown', (e) => e.stopPropagation());
+  document.body.append(pop);
+  // At the pointer, kept inside the window.
+  const r = pop.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(at.x, innerWidth - r.width - 8)) + 'px';
+  pop.style.top = Math.max(8, Math.min(at.y + 4, innerHeight - r.height - 8)) + 'px';
+  setTimeout(() => {
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key, true);
+  }, 0);
+  start.focus();
 }
 // Set a task's day: shown at once, Google catches up.
 async function setDay(t, day) {

@@ -51,6 +51,12 @@ function suHours() {
     h0 = Math.min(h0, s.getHours());
     h1 = Math.max(h1, Math.min(24, Math.ceil(s.getHours() + (s.getMinutes() + p.mins) / 60)));
   }
+  // And the task running now, from when it started today until now.
+  if (S.current && S.current.since) {
+    const s = new Date(Math.max(Date.parse(S.current.since), new Date().setHours(0, 0, 0, 0)));
+    h0 = Math.min(h0, s.getHours());
+    h1 = Math.max(h1, Math.min(24, new Date().getHours() + 1));
+  }
   return [h0, h1];
 }
 
@@ -611,6 +617,7 @@ function blockMenu(blk, t, e) {
   else items.push(['Stop', async () => ((S = await api.stop()), render())]);
   items.push(['Done', () => api.task('complete', t.id)]);
   if (!running) items.push(['Move to now', async () => ((S = await api.plan(t.id, { start: nowIso(), mins })), render())]);
+  items.push(['Adjust time', () => adjustTime(t, { x: e.clientX, y: e.clientY })]);
   if (p) items.push(['Take off calendar', async () => ((S = await api.plan(t.id, null)), render())]);
   items.push(['Duplicate', () => openDuplicate(t)]);
   if (!setupMode && view !== 'setup') { if (feat('planner')) items.push(['Details', () => api.openSetup('today')]); }
@@ -763,10 +770,19 @@ function dayCard(i, now, h0, h1, { wide }) {
     col.append(n);
   }
 
+  // Started without a plan for today: the running task shows as real work
+  // (below), not in the slim lane.
+  const runLoose = (() => {
+    if (i !== 0 || !S.current || !S.current.googleId) return null;
+    const t = S.today.open.find((x) => x.id === S.current.googleId);
+    const p = t && planOf('g:' + t.id);
+    return t && !(p && ld(new Date(p.start)) === key) ? t : null;
+  })();
   // Today (wide): what you actually did, as a slim lane on the right.
   if (wide && logData) {
     const sod = d.getTime();
     const plannedKeys = new Set([...S.today.open, ...S.today.done].filter((t) => { const p = planOf('g:' + t.id); return p && ld(new Date(p.start)) === key; }).map((t) => 'g:' + t.id));
+    if (runLoose) plannedKeys.add('g:' + runLoose.id);
     const lane = [...logData.sessions, ...(logData.open ? [{ ...logData.open, end: new Date().toISOString() }] : [])].filter(
       (s) => s.key !== 'idle' && !plannedKeys.has(s.key) && Date.parse(s.end) > sod && Date.parse(s.start) < sod + 86400e3
     );
@@ -947,6 +963,27 @@ function dayCard(i, now, h0, h1, { wide }) {
       host.b = Math.max(host.b, pb);
     }
     items.push(...cards);
+  }
+  // The running unplanned task: one solid card per stretch worked on it today.
+  if (runLoose) {
+    const t = runLoose;
+    const segs = actualSessions('g:' + t.id, d);
+    const worked = segs.reduce((x, g) => x + (g.end - g.start), 0);
+    segs.forEach((g, gi) => {
+      const len = g.end - g.start;
+      const ga = at(g.start);
+      const short = len <= 35 * 60e3;
+      const blk = el('div', 'su-block is-real is-loose' + (g.live ? ' is-live is-running' : '') + (short ? ' is-short' : ''));
+      Object.assign(blk.dataset, { a: ga, b: Math.max(at(g.end), ga + 1), task: t.id });
+      blk.style.top = px(ga) + 'px';
+      blk.style.height = Math.max((len / 60e3) * (HOUR / 60) - 2, 14) + 'px';
+      const span = `${hm(g.start)}–${g.live ? 'now' : hm(g.end)}`;
+      const tail = gi === segs.length - 1 ? 'so far ' + hLen(worked / 60e3) : hLen(len / 60e3);
+      blk.append(titleWithSeries(el('span', 't', t.title), t), el('span', 'w', short ? tail : `${span} · ${tail}`));
+      blk.title = `${t.title}\nWorked ${segs.map((x) => `${hm(x.start)}–${x.live ? 'now' : hm(x.end)}`).join(', ')} · ${hLen(worked / 60e3)}`;
+      blk.addEventListener('contextmenu', (e) => blockMenu(blk, t, e));
+      items.push({ a: ga, b: Math.max(at(g.end), ga + 1), nodes: [blk] });
+    });
   }
   for (const n of col.querySelectorAll('.su-block.is-break, .su-block.is-ghost')) {
     const a = h0 * 60 + parseFloat(n.style.top) / (HOUR / 60);
@@ -1753,6 +1790,7 @@ function renderSheet() {
   sheet.dataset.for = JSON.stringify(suSheet);
   sheet.replaceChildren();
   sheet.hidden = false;
+  sheet.classList.toggle('is-structure', suSheet.type === 'structure');
 
   if (suSheet.type === 'task') {
     const t = S.today.open.find((x) => x.id === suSheet.id);
@@ -2032,11 +2070,26 @@ function renderSheet() {
   };
   // Work block accents: a dot that steps through a few soft colours, then none.
   const TINTS = ['sage', 'sky', 'amber', 'rose', 'violet'];
+  // One section: its label (and + Add, on the same line, at the right), then its content.
+  const sec = (label, add, ...content) => {
+    const box = el('section', 'ds-sec');
+    const head = el('div', 'ds-sec__head');
+    head.append(el('span', 'label', label));
+    if (add) head.append(add);
+    box.append(head, ...content);
+    return box;
+  };
+  // A time range across the pane's full width: [dot] from – to [×]. Every
+  // section's rows share the same columns, so all the times line up.
   const rangeRow = (pair, onChange, onRemove, named, tinted) => {
-    const r = el('div', 'su-range-row' + (named ? ' is-named' : ''));
-    const rm = el('button', 'act', '×');
-    rm.title = 'Remove';
-    rm.addEventListener('click', onRemove);
+    const r = el('div', 'ds-row');
+    if (named) {
+      const nm = el('input', 'ds-fixname');
+      Object.assign(nm, { type: 'text', value: pair[2] || '', maxLength: 30, spellcheck: false, placeholder: 'Name' });
+      nm.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && nm.blur()));
+      nm.addEventListener('change', () => onChange((q) => [q[0], q[1], nm.value.trim()]));
+      r.append(nm);
+    }
     if (tinted) {
       const dot = el('button', 'ds-tint');
       if (pair[2]) dot.dataset.tint = pair[2];
@@ -2049,36 +2102,31 @@ function renderSheet() {
         })
       );
       r.append(dot);
-    }
-    if (named) {
-      const nm = el('input', 'ds-fixname');
-      Object.assign(nm, { type: 'text', value: pair[2] || '', maxLength: 30, spellcheck: false, placeholder: 'Name' });
-      nm.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && nm.blur()));
-      nm.addEventListener('change', () => onChange((q) => [q[0], q[1], nm.value.trim()]));
-      r.append(nm);
-    }
-    r.append(timeIn(pair[0], (v) => onChange((q) => [v, ...q.slice(1)])), el('span', null, '–'), timeIn(pair[1], (v) => onChange((q) => [q[0], v, ...q.slice(2)])), rm);
+    } else r.append(el('span'));
+    r.append(timeIn(pair[0], (v) => onChange((q) => [v, ...q.slice(1)])), el('span', 'ds-dash', '–'), timeIn(pair[1], (v) => onChange((q) => [q[0], v, ...q.slice(2)])));
+    if (onRemove) {
+      const rm = el('button', 'ds-x', '×');
+      rm.title = 'Remove';
+      rm.setAttribute('aria-label', 'Remove');
+      rm.addEventListener('click', onRemove);
+      r.append(rm);
+    } else r.append(el('span'));
     return r;
   };
   const list = (field, label, fallback, named, tinted) => {
-    const wrapEl = el('div', 'su-list');
-    wrapEl.append(el('span', 'label', label));
     const arr = editT[field] || [];
-    arr.forEach((pair, i) =>
-      wrapEl.append(
-        rangeRow(
-          pair,
-          (edit) => saveT((t) => ({ [field]: (t[field] || []).map((x, j) => (j === i ? edit(x) : x)) })),
-          () => saveT((t) => ({ [field]: (t[field] || []).filter((_, j) => j !== i) })),
-          named,
-          tinted
-        )
+    const add = el('button', 'ds-add', '+ Add');
+    add.addEventListener('click', () => saveT((t) => ({ [field]: [...(t[field] || []), fallback] })));
+    const rows = arr.map((pair, i) =>
+      rangeRow(
+        pair,
+        (edit) => saveT((t) => ({ [field]: (t[field] || []).map((x, j) => (j === i ? edit(x) : x)) })),
+        () => saveT((t) => ({ [field]: (t[field] || []).filter((_, j) => j !== i) })),
+        named,
+        tinted
       )
     );
-    const add = el('button', 'act', '+ Add');
-    add.addEventListener('click', () => saveT((t) => ({ [field]: [...(t[field] || []), fallback] })));
-    wrapEl.append(add);
-    return wrapEl;
+    return sec(label, add, ...(rows.length ? [el('div', 'ds-rows')] : []).map((box) => (box.append(...rows), box)));
   };
 
   // Types: Workday · Weekend · … · Off · +
@@ -2157,13 +2205,12 @@ function renderSheet() {
       Object.assign(nm, { type: 'text', value: editT.name, maxLength: 24, spellcheck: false });
       nm.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && nm.blur()));
       nm.addEventListener('change', () => nm.value.trim() && saveT({ name: nm.value.trim() }));
-      parts.push(el('span', 'label', 'Name'), nm);
+      parts.push(sec('Name', null, nm));
     }
-    const hours = el('div', 'su-range-row');
-    hours.append(timeIn(editT.start, (v) => saveT({ start: v })), el('span', null, '–'), timeIn(editT.end, (v) => saveT({ end: v })));
-    parts.push(el('span', 'label', 'Hours'), hours, list('work', 'Work blocks', ['14:00', '16:00'], false, true), list('breaks', 'Breaks', ['15:00', '15:15']), list('fixed', 'Fixed', ['16:00', '16:30', 'Review'], true));
+    const hours = rangeRow([editT.start, editT.end], (edit) => saveT((t) => { const [a, b] = edit([t.start, t.end]); return { start: a, end: b }; }), null);
+    parts.push(sec('Hours', null, hours), list('work', 'Work blocks', ['14:00', '16:00'], false, true), list('breaks', 'Breaks', ['15:00', '15:15']), list('fixed', 'Fixed', ['16:00', '16:30', 'Review'], true));
   }
-  parts.push(el('span', 'label', 'Days'), days, el('span', 'label', 'Dates'), dateBox);
+  parts.push(sec('Days', null, days), sec('Dates', null, dateBox));
   const acts = el('div', 'acts-row');
   if (cur !== 'base' && cur !== 'off') {
     const del = el('button', 'act', 'Remove ' + editT.name);

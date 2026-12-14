@@ -802,6 +802,20 @@ label.st-row { cursor: pointer; }
 .su-custom__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--fg-secondary); }
 .su-step { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--hairline); color: var(--fg-secondary); display: grid; place-items: center; line-height: 1; }
 .su-step:hover { color: var(--fg); border-color: var(--fg-tertiary); }
+/* Adjust time: a small pop-up at the pointer (right-click → Adjust time). */
+.adj-pop { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 12px; min-width: 200px; padding: 12px 14px 10px; background: #161617; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), inset 0 0 0 1px var(--hairline); animation: bl-menu-in 120ms var(--ease); }
+.adj-pop__name { font-size: 13px; font-weight: 500; color: var(--fg-secondary); }
+.adj-pop__grid { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 14px; }
+.adj-pop__k { font-size: 12px; color: var(--fg-tertiary); }
+.adj-pop__grid input[type="time"] { font-size: 13px; justify-self: start; }
+.adj-pop__row { display: flex; align-items: center; gap: 8px; }
+.adj-pop__len { min-width: 52px; text-align: center; font-size: 13px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.adj-pop__acts { display: flex; align-items: center; gap: 14px; padding-top: 10px; border-top: 1px solid var(--hairline); }
+.adj-pop__acts .act { font-size: 12.5px; }
+.adj-pop__gap { flex: 1; }
+.adj-pop__rm { color: var(--fg-tertiary); }
+.adj-pop__rm:hover { color: var(--fg); }
+.adj-pop__save { color: var(--fg); }
 .su-every { min-width: 1.5ch; text-align: center; color: var(--fg); font-variant-numeric: tabular-nums; }
 .su-dow { display: flex; gap: 6px; }
 .su-dow__d { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--hairline); font-size: 12px; color: var(--fg-tertiary); transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -820,10 +834,30 @@ label.st-row { cursor: pointer; }
 .su-sheet .label { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-tertiary); margin-bottom: -8px; }
 .su-sheet .when { font-size: 13px; color: var(--fg-secondary); }
 .su-sheet .acts-row { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
-.su-range-row { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--fg-tertiary); }
-.su-range-row input[type="time"] { font-size: 13px; }
-.ds-tint { flex: none; width: 10px; height: 10px; margin-left: -18px; padding: 0; border-radius: 50%; background: var(--tint, transparent); box-shadow: inset 0 0 0 1px var(--tint, var(--fg-tertiary)); cursor: pointer; transition: box-shadow var(--dur) var(--ease); }
-.ds-tint:hover { box-shadow: inset 0 0 0 1px var(--tint, var(--fg-tertiary)), 0 0 0 3px var(--hairline); }
+/* Structure pane: wider, airy sections; every row spans the pane's full width
+   on one shared grid (dot · from – to · ×), so all the times line up. */
+.su-sheet.is-structure { width: 384px; padding: 28px 30px 24px; gap: 26px; }
+.su-sheet::-webkit-scrollbar { width: 6px; }
+.su-sheet::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 3px; }
+.su-sheet.is-structure .su-sheet__name { font-size: 20px !important; }
+.su-sheet.is-structure .label { margin: 0; }
+.ds-sec { display: flex; flex-direction: column; gap: 12px; }
+.ds-sec__head { display: flex; justify-content: space-between; align-items: baseline; }
+.ds-add { font-size: 12.5px; color: var(--fg-tertiary); transition: color var(--dur) var(--ease); }
+.ds-add:hover { color: var(--fg); }
+.ds-rows { display: flex; flex-direction: column; gap: 12px; }
+.ds-row { display: grid; grid-template-columns: 12px 1fr 10px 1fr 16px; column-gap: 14px; row-gap: 8px; align-items: center; }
+.ds-row input[type="time"] { width: 100%; min-width: 0; font-size: 14px; padding: 6px 0; }
+.ds-row input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0; transition: opacity var(--dur) var(--ease); }
+.ds-row input[type="time"]:hover::-webkit-calendar-picker-indicator, .ds-row input[type="time"]:focus::-webkit-calendar-picker-indicator { opacity: 0.45; }
+.ds-dash { text-align: center; font-size: 13px; color: var(--fg-tertiary); }
+.ds-row .ds-fixname { grid-column: 2 / -1; font-size: 14px; color: var(--fg); }
+.ds-tint { width: 12px; height: 12px; padding: 0; border-radius: 50%; background: var(--tint, transparent); box-shadow: inset 0 0 0 1px var(--tint, var(--fg-tertiary)); cursor: pointer; transition: box-shadow var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+.ds-tint:hover { box-shadow: inset 0 0 0 1px var(--tint, var(--fg-tertiary)), 0 0 0 4px var(--hairline); }
+.ds-tint:not([data-tint]), .ds-x { opacity: 0; }
+.ds-row:hover .ds-tint, .ds-row:focus-within .ds-tint, .ds-row:hover .ds-x, .ds-row:focus-within .ds-x, .ds-tint:focus-visible, .ds-x:focus-visible { opacity: 1; }
+.ds-x { font-size: 15px; line-height: 1; color: var(--fg-tertiary); padding: 0; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease); }
+.ds-x:hover { color: var(--fg); }
 
 /* Hop off: the two side borders close in, then the app quits. */
 body.closing::before, body.closing::after {
@@ -1516,7 +1550,14 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .ds-date { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px; color: var(--fg-secondary); background: var(--fill); }
 .ds-date .act { font-size: 12px; padding: 0 4px; color: var(--fg-tertiary); }
 .ds-pick { font-size: 12px !important; width: auto !important; color: var(--fg-tertiary); color-scheme: dark; background: transparent !important; border: 0 !important; box-shadow: inset 0 0 0 1px var(--hairline) !important; border-radius: 999px; padding: 4px 10px !important; }
-.ds-name { font-size: 13px !important; }
+.ds-name { font-size: 14px !important; }
+.su-sheet.is-structure .ds-types { gap: 8px; margin: 0; }
+.su-sheet.is-structure .ds-type { padding: 7px 16px; font-size: 13.5px; }
+.su-sheet.is-structure .ds-type--add { width: 34px; padding: 7px 0; }
+.su-sheet.is-structure .ds-days { justify-content: space-between; }
+.su-sheet.is-structure .ds-day { width: 38px; height: 38px; font-size: 13px; }
+.su-sheet.is-structure .ds-dates { gap: 8px; }
+.su-sheet.is-structure .ds-pick { font-size: 13px !important; padding: 6px 14px !important; }
 
 /* A task's time today, beside its title (View). */
 .su-tasks__line { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1532,8 +1573,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .bl-fixed__row .time-pill { min-width: 64px; text-align: center; }
 .bl-fixed__row.is-near, .bl-fixed__row.is-now { color: var(--fg); }
 .bl-fixed__row.is-now .time-pill { color: var(--bg); background: var(--fg); box-shadow: none; }
-.su-range-row.is-named { flex-wrap: wrap; row-gap: 0; margin-top: 6px; }
-.su-range-row.is-named .ds-fixname { flex: 0 0 100%; font-size: 13px; color: var(--fg); }
 .su-sfixed { background: color-mix(in srgb, var(--fg) 8%, transparent); }
 
 /* Settings cards fold: closed shows just the title; search opens matches. */
