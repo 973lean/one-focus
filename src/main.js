@@ -1472,6 +1472,13 @@ function cleanStructure(d) {
   const hm = (v) => (/^\d{2}:\d{2}$/.test(v) ? v : null);
   const ranges = (list) =>
     (Array.isArray(list) ? list : []).map(([a, b]) => [hm(a), hm(b)]).filter(([a, b]) => a && b && a < b).slice(0, 8);
+  // Work blocks may carry an accent: [from, to, tint].
+  const TINTS = ['sage', 'sky', 'amber', 'rose', 'violet'];
+  const work = (list) =>
+    (Array.isArray(list) ? list : [])
+      .map(([a, b, c]) => (TINTS.includes(c) ? [hm(a), hm(b), c] : [hm(a), hm(b)]))
+      .filter(([a, b]) => a && b && a < b)
+      .slice(0, 8);
   // Fixed: named, timed commitments (a review, a call) — [from, to, name].
   const fixed = (list) =>
     (Array.isArray(list) ? list : []).map(([a, b, n]) => [hm(a), hm(b), String(n || '').trim().slice(0, 30)]).filter(([a, b]) => a && b && a < b).slice(0, 8);
@@ -1484,14 +1491,14 @@ function cleanStructure(d) {
     .map((t) => {
       const ts = hm(t.start) || start;
       const te = hm(t.end) || end;
-      return { id: t.id, name: String(t.name || 'Day').trim().slice(0, 24) || 'Day', start: ts, end: te > ts ? te : end, work: ranges(t.work), breaks: ranges(t.breaks), fixed: fixed(t.fixed) };
+      return { id: t.id, name: String(t.name || 'Day').trim().slice(0, 24) || 'Day', start: ts, end: te > ts ? te : end, work: work(t.work), breaks: ranges(t.breaks), fixed: fixed(t.fixed) };
     });
   const refs = new Set(['base', 'off', ...types.map((t) => t.id)]);
   const week = Array.isArray(d.week) && d.week.length === 7 ? d.week.map((r) => (refs.has(r) ? r : 'base')) : [0, 1, 2, 3, 4, 5, 6].map((i) => (i === 0 || i === 6 ? (d.weekends ? 'base' : 'off') : 'base'));
   const old = localDate(new Date(Date.now() - 2 * 86400e3));
   const dates = {};
   for (const [k, r] of Object.entries(d.dates || {}).slice(0, 80)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && k >= old && refs.has(r)) dates[k] = r;
-  return { start, end: end > start ? end : '17:30', work: ranges(d.work), breaks: ranges(d.breaks), fixed: fixed(d.fixed), weekends: week[0] !== 'off' || week[6] !== 'off', types, week, dates };
+  return { start, end: end > start ? end : '17:30', work: work(d.work), breaks: ranges(d.breaks), fixed: fixed(d.fixed), weekends: week[0] !== 'off' || week[6] !== 'off', types, week, dates };
 }
 
 // Task details from Setup: title and notes go to Google; length and repeat stay here.

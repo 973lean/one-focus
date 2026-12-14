@@ -224,86 +224,6 @@ function dayGaps(d) {
 // The first gap a planned block runs into (it starts before it): [cut, resume].
 const gapIn = (gaps, a, b) => gaps.find(([x]) => x - a >= 5 && b - x >= 5) || null;
 
-// Fit a day. The order of the blocks never changes and nothing moves later:
-// each block not started yet (and not pinned) moves up into the earliest gap
-// that fits, after the block before it, inside the work windows, around real
-// work, and never before now. If there's no earlier gap, it stays put.
-function fitDay(key) {
-  const d = new Date(key + 'T00:00:00');
-  const at = (ms) => Math.round((ms - d.getTime()) / 60e3);
-  const isToday = key === S.todayDate;
-  const nowM = isToday ? Math.ceil(at(Date.now()) / 5) * 5 : 0;
-  const cur = S.current && S.current.googleId;
-  const busy = [];
-  const seq = []; // every planned block of the day, in its current order
-  for (const t of [...S.today.open, ...S.today.done.map((x) => ({ ...x, done: true }))]) {
-    const p = planOf('g:' + t.id);
-    if (!p || ld(new Date(p.start)) !== key) continue;
-    const a = at(Date.parse(p.start));
-    const segs = actualSessions('g:' + t.id, d);
-    const worked = segs.reduce((x, g) => x + (g.end - g.start), 0);
-    // Only the stretches really worked are taken, not the gaps between them.
-    for (const g of segs) busy.push([at(g.start), at(g.end)]);
-    if (t.done || t.id === cur) {
-      // Fixed. Done without tracked time keeps its slot; the running task
-      // keeps the rest of its planned time from now.
-      if (!segs.length) busy.push([a, a + p.mins]);
-      if (t.id === cur) busy.push([nowM, nowM + Math.max(0, p.mins - Math.round(worked / 60e3))]);
-      continue;
-    }
-    const pinned = !!metaOf('g:' + t.id).pinned;
-    // Started earlier and paused: what's left is the block (its plan, as drawn).
-    seq.push({ t, p, a, b: a + p.mins, fixed: pinned });
-  }
-  seq.sort((x, y) => x.a - y.a || x.b - y.b);
-  for (const x of seq) if (x.fixed) busy.push([x.a, x.b]);
-  if (!seq.some((x) => !x.fixed)) return [];
-  let win = workWindows(d);
-  if (!win || !win.length) win = [[0, 24 * 60]];
-  const free = (t0, len) => !busy.some(([ba, bb]) => t0 < bb && t0 + len > ba);
-  const out = [];
-  let after = nowM; // the end of the block before, as placed
-  for (const x of seq) {
-    if (x.fixed) {
-      after = Math.max(after, x.b);
-      continue;
-    }
-    const len = x.p.mins;
-    let placed = null;
-    for (const [wa, wb] of win) {
-      for (let t0 = Math.max(wa, after); t0 + len <= wb && t0 < x.a; t0 += 5) {
-        if (free(t0, len)) {
-          placed = t0;
-          break;
-        }
-      }
-      if (placed !== null) break;
-    }
-    if (placed === null) placed = x.a; // nothing earlier: stays where it is
-    busy.push([placed, placed + len]);
-    after = Math.max(after, placed + len);
-    if (placed !== x.a) out.push({ id: x.t.id, start: new Date(d.getTime() + placed * 60e3).toISOString(), mins: len });
-  }
-  return out;
-}
-
-let fitUndo = null; // { list, timer }
-async function fit() {
-  const days = planTab === 'today' ? [S.todayDate] : Array.from({ length: 7 }, (_, i) => { const x = new Date(); x.setDate(x.getDate() + i); return ld(x); });
-  const list = days.flatMap(fitDay);
-  if (!list.length) return flashTool($('su-fit'), 'Nothing to move up');
-  const before = list.map((x) => ({ id: x.id, ...planOf('g:' + x.id) }));
-  S = await api.planMany(list);
-  clearTimeout(fitUndo && fitUndo.timer);
-  fitUndo = { list: before, timer: setTimeout(() => ((fitUndo = null), renderSetup()), 12000) };
-  render();
-}
-function flashTool(b, text) {
-  const was = b.textContent;
-  b.textContent = text;
-  setTimeout(() => (b.textContent = was), 1400);
-}
-
 function openDraft(col, day, min, px) {
   const start = new Date(day);
   start.setHours(0, min, 0, 0);
@@ -599,12 +519,11 @@ function renderSetup() {
   const behindNow = behindToday();
   renderNowStrip();
   paintClearDone();
-  // Until a Day structure is set: a quiet nudge (Fit, off-hours marks and
+  // Until a Day structure is set: a quiet nudge (off-hours marks and
   // opening by itself all lean on it). "Not now" hides it for the day.
   let dsLater = null;
   try { dsLater = localStorage.getItem('dsHintLater'); } catch {}
   $('su-dshint').hidden = !!S.settings.dayStructure || dsLater === S.todayDate || S.settings.appMode === 'light';
-  $('su-fit-undo').hidden = !fitUndo;
   $('su-behind').hidden = !(behindNow.ids.size || behindNow.by > 10 * 60e3) || S.settings.appMode === 'light';
   if (!$('su-behind').hidden)
     $('su-behind').textContent = behindNow.ids.size ? `⚠️ ${behindNow.ids.size} behind` : `⚠️ ${dur(Math.ceil(behindNow.by / (5 * 60e3)) * 5 * 60e3)} over`;
@@ -823,7 +742,11 @@ function dayCard(i, now, h0, h1, { wide }) {
     if (day.off) col.append(span('su-off', h0 * 60, h1 * 60));
     else {
       col.append(span('su-off is-before', h0 * 60, toMin(day.start)), span('su-off is-after', toMin(day.end), h1 * 60));
-      for (const [a, b] of day.work) col.append(span('su-work', toMin(a), toMin(b)));
+      for (const [a, b, c] of day.work) {
+        const w = span('su-work', toMin(a), toMin(b));
+        if (c) w.dataset.tint = c;
+        col.append(w);
+      }
       for (const [a, b] of day.breaks) col.append(span('su-sbreak', toMin(a), toMin(b), 'break'));
       for (const [a, b, n] of day.fixed || []) col.append(span('su-sbreak su-sfixed', toMin(a), toMin(b), n || 'fixed'));
     }
@@ -1960,10 +1883,10 @@ function renderSheet() {
     }
     sheet.append(el('span', 'label', 'When'), when, el('span', 'label', 'Length'), length, repLabel, repeat);
     if (isCustom) sheet.append(custom);
-    // Fit: by default a block moves up into free time; pinned ones stay put.
+    // Pin: a pinned block stays put when others move around it.
     if (feat('fit')) {
       const pin = tabsRow([[false, 'Moves up'], [true, 'Stays put']], !!m.pinned, async (v) => ((S = await api.setMeta('g:' + t.id, { pinned: v })), render()));
-      sheet.append(el('span', 'label', 'Fit'), pin);
+      sheet.append(el('span', 'label', 'Pin'), pin);
     }
     // Items: Google subtasks, as a checklist.
     const items = el('ul', 'su-items');
@@ -2107,11 +2030,26 @@ function renderSheet() {
     i.value = v;
     return onCommit(i, onChange);
   };
-  const rangeRow = (pair, onChange, onRemove, named) => {
+  // Work block accents: a dot that steps through a few soft colours, then none.
+  const TINTS = ['sage', 'sky', 'amber', 'rose', 'violet'];
+  const rangeRow = (pair, onChange, onRemove, named, tinted) => {
     const r = el('div', 'su-range-row' + (named ? ' is-named' : ''));
     const rm = el('button', 'act', '×');
     rm.title = 'Remove';
     rm.addEventListener('click', onRemove);
+    if (tinted) {
+      const dot = el('button', 'ds-tint');
+      if (pair[2]) dot.dataset.tint = pair[2];
+      dot.title = 'Colour';
+      dot.setAttribute('aria-label', 'Colour: ' + (pair[2] || 'none'));
+      dot.addEventListener('click', () =>
+        onChange((q) => {
+          const next = TINTS[TINTS.indexOf(q[2]) + 1];
+          return next ? [q[0], q[1], next] : [q[0], q[1]];
+        })
+      );
+      r.append(dot);
+    }
     if (named) {
       const nm = el('input', 'ds-fixname');
       Object.assign(nm, { type: 'text', value: pair[2] || '', maxLength: 30, spellcheck: false, placeholder: 'Name' });
@@ -2122,7 +2060,7 @@ function renderSheet() {
     r.append(timeIn(pair[0], (v) => onChange((q) => [v, ...q.slice(1)])), el('span', null, '–'), timeIn(pair[1], (v) => onChange((q) => [q[0], v, ...q.slice(2)])), rm);
     return r;
   };
-  const list = (field, label, fallback, named) => {
+  const list = (field, label, fallback, named, tinted) => {
     const wrapEl = el('div', 'su-list');
     wrapEl.append(el('span', 'label', label));
     const arr = editT[field] || [];
@@ -2132,7 +2070,8 @@ function renderSheet() {
           pair,
           (edit) => saveT((t) => ({ [field]: (t[field] || []).map((x, j) => (j === i ? edit(x) : x)) })),
           () => saveT((t) => ({ [field]: (t[field] || []).filter((_, j) => j !== i) })),
-          named
+          named,
+          tinted
         )
       )
     );
@@ -2211,7 +2150,7 @@ function renderSheet() {
   });
   dateBox.append(pick);
 
-  const parts = [sheetTop(el('span', 'su-sheet__name', 'Day structure')), chips];
+  const parts = [sheetTop(el('span', 'su-sheet__name', 'Structure')), chips];
   if (cur !== 'off') {
     if (cur !== 'base') {
       const nm = el('input', 'ds-name');
@@ -2222,7 +2161,7 @@ function renderSheet() {
     }
     const hours = el('div', 'su-range-row');
     hours.append(timeIn(editT.start, (v) => saveT({ start: v })), el('span', null, '–'), timeIn(editT.end, (v) => saveT({ end: v })));
-    parts.push(el('span', 'label', 'Hours'), hours, list('work', 'Work blocks', ['14:00', '16:00']), list('breaks', 'Breaks', ['15:00', '15:15']), list('fixed', 'Fixed', ['16:00', '16:30', 'Review'], true));
+    parts.push(el('span', 'label', 'Hours'), hours, list('work', 'Work blocks', ['14:00', '16:00'], false, true), list('breaks', 'Breaks', ['15:00', '15:15']), list('fixed', 'Fixed', ['16:00', '16:30', 'Review'], true));
   }
   parts.push(el('span', 'label', 'Days'), days, el('span', 'label', 'Dates'), dateBox);
   const acts = el('div', 'acts-row');
@@ -2238,7 +2177,7 @@ function renderSheet() {
     });
     acts.append(del);
   }
-  const clear = el('button', 'act', 'Clear day structure');
+  const clear = el('button', 'act', 'Clear structure');
   clear.addEventListener('click', () => {
     suSheet = null;
     dsChain = dsChain.then(async () => (S = await api.updateSettings({ dayStructure: null }))).catch(() => {}).then(() => render());
@@ -2325,19 +2264,10 @@ $('su-behind').addEventListener('click', () => {
   suSheet = { type: 'behind', id: null };
   renderSetup();
 });
-$('su-fit').addEventListener('click', () => fit());
 $('su-dshint-go').addEventListener('click', () => $('su-structure').click());
 $('su-dshint-x').addEventListener('click', () => {
   try { localStorage.setItem('dsHintLater', S.todayDate); } catch {}
   renderSetup();
-});
-$('su-fit-undo').addEventListener('click', async () => {
-  if (!fitUndo) return;
-  const list = fitUndo.list.filter((x) => x.start);
-  clearTimeout(fitUndo.timer);
-  fitUndo = null;
-  S = await api.planMany(list);
-  render();
 });
 $('su-structure').addEventListener('click', () => {
   suSheet = suSheet && suSheet.type === 'structure' ? null : { type: 'structure' };

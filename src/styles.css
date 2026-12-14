@@ -556,6 +556,8 @@ input::placeholder { color: var(--fg-tertiary); }
 .su-days { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 12px; overflow: auto; scroll-snap-type: x proximity; padding-bottom: 6px; }
 .su-days::-webkit-scrollbar { width: 6px; height: 6px; }
 .su-days::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 3px; }
+/* Where the two scrollbars meet: no white square. */
+::-webkit-scrollbar-corner { background: transparent; }
 .su-day { flex: 1 0 200px; max-width: 280px; scroll-snap-align: start; display: flex; flex-direction: column; border-radius: 12px; background: rgba(245, 245, 244, 0.025); }
 .su-day__head { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px 10px; background: var(--bg); border-bottom: 1px solid var(--hairline); border-radius: 12px 12px 0 0; }
 .su-day__name { font-size: 14px; color: var(--fg-secondary); }
@@ -568,6 +570,13 @@ input::placeholder { color: var(--fg-tertiary); }
 /* Day structure: faint bands behind everything */
 .su-off { position: absolute; left: 0; right: 0; background: rgba(0, 0, 0, 0.32); pointer-events: none; }
 .su-work { position: absolute; left: 0; right: 0; background: rgba(245, 245, 244, 0.02); box-shadow: inset 2px 0 0 rgba(245, 245, 244, 0.14); pointer-events: none; }
+.su-work[data-tint] { background: color-mix(in srgb, var(--tint) 7%, transparent); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--tint) 55%, transparent); }
+/* Work block accents (Structure): soft, low-chroma, set per block. */
+[data-tint="sage"] { --tint: #7FB89A; }
+[data-tint="sky"] { --tint: #6FA8DC; }
+[data-tint="amber"] { --tint: #D9B262; }
+[data-tint="rose"] { --tint: #D98695; }
+[data-tint="violet"] { --tint: #A58BD6; }
 .su-sbreak { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, rgba(245,245,244,0.045) 0 4px, transparent 4px 9px); pointer-events: none; }
 .su-sbreak span { position: absolute; right: 6px; top: 3px; font-size: 10px; color: var(--fg-tertiary); }
 .su-block {
@@ -813,6 +822,8 @@ label.st-row { cursor: pointer; }
 .su-sheet .acts-row { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
 .su-range-row { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--fg-tertiary); }
 .su-range-row input[type="time"] { font-size: 13px; }
+.ds-tint { flex: none; width: 10px; height: 10px; margin-left: -18px; padding: 0; border-radius: 50%; background: var(--tint, transparent); box-shadow: inset 0 0 0 1px var(--tint, var(--fg-tertiary)); cursor: pointer; transition: box-shadow var(--dur) var(--ease); }
+.ds-tint:hover { box-shadow: inset 0 0 0 1px var(--tint, var(--fg-tertiary)), 0 0 0 3px var(--hairline); }
 
 /* Hop off: the two side borders close in, then the app quits. */
 body.closing::before, body.closing::after {
@@ -1769,6 +1780,7 @@ button.fx-label:hover { color: var(--fg); }
 #fx-map.is-hours .su-off.is-before { border-bottom: 1px dashed var(--fg-tertiary); }
 #fx-map.is-hours .su-off.is-after { border-top: 1px dashed var(--fg-tertiary); }
 #fx-map.is-hours .su-work { box-shadow: inset 2px 0 0 var(--fg-tertiary); }
+#fx-map.is-hours .su-work[data-tint] { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--tint) 70%, transparent); }
 /* A white container: solid cards keep light ink; outlines, stripes and hovers go dark. */
 .flex.is-multi .fx-box[data-tone="white"] .su-block.is-real { --fg: #F5F5F4; --fg-secondary: rgba(245, 245, 244, 0.66); --fg-tertiary: rgba(245, 245, 244, 0.4); color: #F5F5F4; }
 .flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan { background: rgba(11, 11, 12, 0.03); border-color: rgba(11, 11, 12, 0.3); }

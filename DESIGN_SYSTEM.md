@@ -132,10 +132,11 @@ Panels are for the occasional look, not the resting state, so they can be denser
 ## Setup (week planner)
 
 - Opens as its own frameless window centred on the main monitor (88% of it, max 1560 × 1000), or inline in One Focus (≥ 980 × 660). Same styling either way.
-- Header: 26px "Set up" + the date range in tertiary; "Day structure" and close as hairline pills on the right. A 20px "Add a task" field. Then the cards: 12px radius, 2.5% fill, hairline border, 15px title + 11px tertiary meta ("1h · ↻ Daily · today"). The Break card is dashed and hatched. The header drags the window.
+- Header: 26px "Set up" + the date range in tertiary; "Structure" and close as hairline pills on the right. A 20px "Add a task" field. Then the cards: 12px radius, 2.5% fill, hairline border, 15px title + 11px tertiary meta ("1h · ↻ Daily · today"). The Break card is dashed and hatched. The header drags the window.
 - Day columns: hours down each at 48px per hour; sticky day header ("Today", "Tomorrow", "13 Fri" + planned total); a 2px now line.
 - Blocks: 16% ink, 8px radius, 13px title + 10px time; 15–20 minute blocks collapse to one line. Breaks are hatched. Repeating tasks show faint outlined previews on later days.
-- Day structure: hours outside the workday shaded darker; work blocks a faint band with a 2px left rule; breaks hatched with a tiny "break" label. Nothing moves: it's a guide under the blocks.
+- Structure: hours outside the workday shaded darker; work blocks a faint band with a 2px left rule; breaks hatched with a tiny "break" label. Nothing moves: it's a guide under the blocks.
+- Work block accents (user's ask, 2026-12-14): a 10px dot left of each work block's times in the Structure pane steps none → sage → sky → amber → rose → violet → none. A tinted band is a 7% fill of that colour with a 55% left rule. Soft, low-chroma; only on work blocks.
 - Range: Monday of this week to 30 days ahead; days already gone at 45% opacity and not droppable. Week arrows (32px round) and a "Today" pill in the header; the date range follows what's on screen.
 - Custom repeat: "Every [−] n [+]" with day/week/month tabs, then seven 30px weekday circles (Monday first); selected = primary-ink fill.
 - Duplicate: a 360px centred window over a 60% dim, "Copies [−] n [+]", Cancel / "Make n copies".
@@ -157,7 +158,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Overlapping cards sit side by side in lanes, like a calendar. Never stack text on text.
 - Click an empty spot to type a new task right there (snaps to 15 min, 30 min long).
 - Behind: amber dashed outline with a ⚠️ mark; one chip in the header.
-- Off hours: a block outside the Day structure's work windows is hatched with quieter text and "off hours". Fit (header) moves blocks up into free time in the work windows, never later and never out of order; pinned tasks ("Stays put") are left alone. Undo fit stays for 12s.
+- Off hours: a block outside the Day structure's work windows is hatched with quieter text and "off hours". Pinned tasks ("Stays put") stay where they are when other blocks move. (The Fit button was removed 2026-12-14.)
 
 ## Planner clock (v0.29)
 - Top left of the Planner: the time (30px, weight 300, tabular; AM/PM small and tertiary) with the date beneath (12px, tertiary), a hairline, then Today / Week. The Today tab's date lives only in the clock. When the header is narrow the tools drop to a second row, right-aligned.
@@ -188,7 +189,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 
 ## Jolt (the one colour)
 
-- `--jolt: #5B8CFF`. It is the only colour in the app and is used for nothing else.
+- `--jolt: #5B8CFF`. It is used for nothing else. (Work block accents are the one other, opt-in exception.)
 - Every N minutes (Off / 30 / 60 / 90 / 120, set in Settings) the time and task turn blue for 0.3s, then fade back over 240ms. This is the one deliberate exception to "calm motion".
 
 ## Backlog mode (View, v0.38–0.40)

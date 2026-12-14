@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.77', date: '14 Dec 2026', items: [
+    'Structure: work blocks can take a soft accent colour (the dot beside each block\'s times)',
+    'Planner: "Day structure" is now "Structure"; the Fit button is gone',
+    'Planner: no more white square where the two scrollbars meet',
+  ]},
   { v: '0.76', date: '13 Dec 2026', items: [
     'Flex auto-hide: only real pointer movement keeps the containers up (redraws under a still pointer no longer count)',
     'Flex auto-hide runs first each second, so a container that fails to redraw can\'t stop it',
