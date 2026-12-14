@@ -146,6 +146,11 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Same-name tasks: a 0.75em tertiary "2/5" after the title.
 - Details sheet: a 320px panel sliding in from the right over the columns: title field, notes, When, Length tabs, Repeat tabs, then actions at the bottom.
 
+## Planner → Tasks (board, 2026-12-14)
+
+- One column per list shown, 340px wide, 12px radius, 2.5% fill, 12px gaps; the row of columns scrolls sideways and each column scrolls on its own. Sticky column head: 14px/500 secondary name, tertiary count on the right.
+- Left rail (176px): every Google list, 13px; shown lists in secondary ink, the rest tertiary. A 13px check box sits at each row's right end and appears only with the pointer over the rail. The main list stays on.
+
 ## Planner (Today / Week)
 
 - One window; the title is two 26px tabs, "Today" and "Week" (tertiary when not selected). Week nav hides on Today.

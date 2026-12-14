@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.79', date: '14 Dec 2026', items: [
+    'Planner → Tasks: one column per list, side by side (scroll sideways); each column scrolls on its own',
+    'Planner → Tasks: every Google list on the left; tick one to show it (same as Settings → Lists)',
+  ]},
   { v: '0.78', date: '14 Dec 2026', items: [
     'Right-click a task (Tasks box, Map or Planner) → Adjust time: set its start and length, or Remove time',
     'A task started without a plan now shows on the Map (and Planner) for the time you\'ve worked on it so far',

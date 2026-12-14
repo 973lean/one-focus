@@ -572,9 +572,17 @@ function renderSetup() {
   const a = document.activeElement;
   const adds = () => [...days.querySelectorAll('.su-tasks__add')];
   const typing = a && a.matches('.su-tasks__add') && days.contains(a) ? { i: adds().indexOf(a), v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
+  // The board's own scrollers (sideways, and each column) keep their place.
+  const cols = days.querySelector('.su-board__cols');
+  const colKeep = cols ? { x: cols.scrollLeft, y: Object.fromEntries([...cols.children].map((c) => [c.dataset.list, c.scrollTop])) } : null;
   days.replaceChildren();
   if (planTab === 'tasks') {
-    days.append(tasksList());
+    days.append(tasksBoard());
+    const nc = days.querySelector('.su-board__cols');
+    if (nc && colKeep) {
+      nc.scrollLeft = colKeep.x;
+      for (const c of nc.children) if (c.dataset.list in colKeep.y) c.scrollTop = colKeep.y[c.dataset.list];
+    }
   } else if (planTab === 'today') {
     days.append(dayCard(0, now, h0, h1, { wide: true }), todaySummary());
   } else {
@@ -1339,6 +1347,7 @@ function tasksList(opts = {}) {
   add.type = 'text';
   add.maxLength = 300;
   add.placeholder = 'Add a task';
+  add.dataset.list = only || '';
   if (!S.connected) ul.append(el('li', 'empty', 'Connect Google Tasks in Settings to see your list here.'));
   // Finished in the last 24 hours follow straight on (they clear by themselves
   // a day later; the corner button clears them all now).
@@ -1394,7 +1403,7 @@ function tasksList(opts = {}) {
     const day = tab === 'today' ? todayKey() : tab === 'tomorrow' ? tomorrowKey() : null;
     const lst = only && only !== S.mainListId ? 'list:' + only : '';
     await api.task('add', lst || day ? lst + (lst && day ? '|' : '') + (day || '') : null, title);
-    setTimeout(() => { const again = document.querySelector('.su-tasks__add'); if (again) again.focus(); }, 60);
+    setTimeout(() => { const again = document.querySelector(`.su-tasks__add[data-list="${CSS.escape(only || '')}"]`) || document.querySelector('.su-tasks__add'); if (again) again.focus(); }, 60);
   });
   if (runT) {
     const sec = el('section', 'su-nowsec');
@@ -1406,6 +1415,52 @@ function tasksList(opts = {}) {
     box.append(sec);
   }
   box.append(ul);
+  return box;
+}
+
+// Tasks tab: one column per list shown, side by side (scrolls sideways), and
+// every Google list on a rail at the left to turn on or off. The lists turned
+// on are the ones One Focus shows everywhere (Settings → Lists); the main list
+// stays on.
+function tasksBoard() {
+  if (!S.connected) return tasksList();
+  const box = el('div', 'su-board');
+  const shown = shownLists();
+  const on = new Set(shown.map((l) => l.id));
+  const all = S.googleLists || [];
+  if (all.length > 1) {
+    const rail = el('nav', 'su-board__rail');
+    for (const l of all) {
+      const main = l.id === S.mainListId;
+      const b = el('button', 'su-board__pick');
+      b.setAttribute('aria-pressed', String(on.has(l.id)));
+      if (main) b.setAttribute('aria-disabled', 'true'), (b.title = 'Main list');
+      b.append(el('span', 'su-board__name', l.title), el('span', 'su-board__box'));
+      b.addEventListener('click', async () => {
+        if (main) return;
+        const next = new Set(on);
+        if (next.has(l.id)) next.delete(l.id);
+        else next.add(l.id);
+        // Main first, the rest in account order (as Settings → Lists does).
+        const ordered = [S.mainListId, ...all.map((x) => x.id).filter((x) => next.has(x) && x !== S.mainListId)];
+        S = await api.updateSettings({ showLists: ordered });
+        render();
+      });
+      rail.append(b);
+    }
+    box.append(rail);
+  }
+  const cols = el('div', 'su-board__cols');
+  for (const l of shown) {
+    const col = el('section', 'su-board__col');
+    col.dataset.list = l.id;
+    const head = el('header', 'su-board__head');
+    const n = S.today.open.filter((t) => (t.list || S.mainListId) === l.id).length;
+    head.append(el('span', 'su-board__title', l.name), el('span', 'su-board__count', n ? String(n) : ''));
+    col.append(head, tasksList({ only: l.id }));
+    cols.append(col);
+  }
+  box.append(cols);
   return box;
 }
 
@@ -1585,7 +1640,10 @@ function renderViewTab() {
 // Header date range follows what's on screen.
 function updateSetupRange() {
   if (planTab === 'today') return ($('su-range').textContent = ''); // the clock shows the date
-  if (planTab === 'tasks') return ($('su-range').textContent = S && S.today ? `${S.today.open.length} open` : '');
+  if (planTab === 'tasks') {
+    const ids = new Set(shownLists().map((l) => l.id));
+    return ($('su-range').textContent = S && S.today ? `${S.today.open.filter((t) => ids.has(t.list || S.mainListId)).length} open` : '');
+  }
   const days = $('su-days');
   const cards = [...days.querySelectorAll('.su-day')];
   const r = days.getBoundingClientRect();
