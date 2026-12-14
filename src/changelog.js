@@ -6,6 +6,7 @@ const CHANGELOG = [
     'Settings → Claude → Every session: On (default) or Off',
     'Claude chats add themselves when they start real work and keep their turn up to date',
     'Claude can read your tasks for today (one_focus_today), here and through the cloud relay',
+    'Claude can list every Claude session active right now, waiting ones first with what they need (one_focus_sessions)',
   ]},
   { v: '0.80', date: '14 Dec 2026', items: [
     'Planner → Tasks: make a new Google list from the left column (New list, Enter); it shows straight away, ready for its first task',

@@ -12,12 +12,19 @@ const INSTRUCTIONS = `One Focus is the user's task list. Every chat or session t
 - Claude Code sessions are added and kept up to date automatically (hooks): don't add yourself; to give yours a clearer title, find it in one_focus_backlog and rename it with one_focus_update_task.
 - Any other chat: when it starts real work (not a quick one-reply question), add it once with one_focus_add_task: a short title starting with the project, status "running" and eta (your own estimate, in minutes, of this piece of work). If a matching task exists, One Focus links this chat to it instead of duplicating.
 - Keep its turn right with one_focus_update_task (task = its id): "running" with a new eta when you start working on a message, and "needs_you" as your last step whenever you stop and wait for the user (add a short request if you need something specific). Past the eta One Focus assumes it's the user's turn. "done" when the work is finished.
-- one_focus_today: the user's tasks for today. one_focus_backlog: what's running and what waits on the user.`;
+- one_focus_sessions: every Claude session active right now, and which wait on the user. one_focus_today: the user's tasks for today. one_focus_backlog: all open tasks.`;
 
 const STATUS = ['running', 'needs_you', 'queued', 'done'];
 
 const WHEN = '"slot" | "empty" | "after:<task id>" | "at:<ISO time>": when One Focus starts it by itself.';
 const TOOLS = [
+  {
+    name: 'one_focus_sessions',
+    title: 'Active Claude sessions',
+    description: 'Every Claude session (Claude Code or chat) that is active right now: which are working and which are waiting on the user (with what they need), and for how long. Waiting ones first.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
   {
     name: 'one_focus_today',
     title: "Today's tasks",
@@ -137,6 +144,24 @@ function findTask(open, ref) {
   return part.length === 1 ? part[0] : null;
 }
 
+// Active Claude sessions: active tasks tied to a Claude session (Claude Code
+// hooks, a chat that added itself, or a session One Focus started). Waiting
+// on the user first (longest waiting first), then working.
+const isSession = (r) => !!(r.session || r.fromClaude || r.launchedAt);
+function describeSessions(view, now = Date.now()) {
+  const rows = (view.active || []).filter(isSession);
+  if (!rows.length) return 'No Claude sessions are active right now.';
+  const ago = (iso) => {
+    const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60e3));
+    return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
+  };
+  const need = rows.filter((r) => r.turn === 'you');
+  const lines = [`Active Claude sessions: ${rows.length} (${need.length} waiting on the user, ${rows.length - need.length} working).`];
+  for (const r of [...need, ...rows.filter((x) => x.turn !== 'you')])
+    lines.push(`  - [${r.turn === 'you' ? 'waiting on the user' : 'working'} · ${r.since ? ago(r.since) : '?'}] ${r.task.title} (${r.session ? 'Claude Code' : 'chat'}, id ${r.task.id})${r.ask ? ` — needs: ${r.ask}` : ''}${r.link ? ` — ${r.link}` : ''}`);
+  return lines.join('\n');
+}
+
 // Today: planned (time order), then due or set for today, then done.
 function describeToday(t) {
   if (!t) return "One Focus hasn't sent today's tasks yet (update the app).";
@@ -188,6 +213,7 @@ async function handleCore(msg, deps) {
 
     const a = params.arguments || {};
     if (params.name === 'one_focus_backlog') return ok(id, text(describe(deps.view())));
+    if (params.name === 'one_focus_sessions') return ok(id, text(describeSessions(deps.view())));
     if (params.name === 'one_focus_today') return ok(id, text(describeToday(deps.view().today)));
     if (params.name === 'one_focus_add_task') {
       const title = String(a.title || '').trim().slice(0, 300);
@@ -252,4 +278,4 @@ async function handle(msg, deps) {
   return r;
 }
 
-module.exports = { describeToday, handle, findTask, matchTask, likeness, describe, TOOLS, INSTRUCTIONS, PROTOCOL };
+module.exports = { describeSessions, describeToday, handle, findTask, matchTask, likeness, describe, TOOLS, INSTRUCTIONS, PROTOCOL };

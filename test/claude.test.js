@@ -58,7 +58,7 @@ test('initialize, tools/list, notifications and unknown methods', async () => {
   assert.ok(JSON.stringify(list0()).length < 3500, 'tool list stays small');
   assert.equal(await Claude.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }, app.deps), null);
   const list = await Claude.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, app.deps);
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['one_focus_today', 'one_focus_backlog', 'one_focus_add_task', 'one_focus_update_task', 'one_focus_delete_task']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['one_focus_sessions', 'one_focus_today', 'one_focus_backlog', 'one_focus_add_task', 'one_focus_update_task', 'one_focus_delete_task']);
   const bad = await Claude.handle({ jsonrpc: '2.0', id: 3, method: 'resources/list' }, app.deps);
   assert.equal(bad.error.code, -32601);
 });
@@ -174,7 +174,7 @@ test('bridge forwards to the app with the token; without the app it still starts
   });
   const byId = Object.fromEntries(closed.map((m) => [m.id, m]));
   assert.equal(byId[1].result.serverInfo.name, 'one-focus');
-  assert.equal(byId[2].result.tools.length, 5);
+  assert.equal(byId[2].result.tools.length, 6);
   assert.equal(byId[3].result.isError, true);
   assert.match(byId[3].result.content[0].text, /not running/);
 });
@@ -238,4 +238,21 @@ test("one_focus_today: planned in time order, due, running and done", async () =
   assert.match(textOf(r), /9:00 AM \(45m\) Roblox: jump \(id a\) \[running now\]/);
   assert.match(textOf(r), /Copy: hooks \(id b\) \[overdue\]/);
   assert.match(textOf(r), /Done today \(1\): Inbox zero/);
+});
+
+test('one_focus_sessions: only Claude sessions, waiting ones first, with what they need', () => {
+  const now = Date.parse('2026-12-14T10:00:00Z');
+  const t = (id, title) => ({ id, title });
+  const view = { active: [
+    { task: t('a', 'game: fix hatch'), turn: 'agent', since: '2026-12-14T09:55:00Z', session: 'sess-1' },
+    { task: t('b', 'Copy: hooks'), turn: 'you', since: '2026-12-14T09:30:00Z', fromClaude: true, ask: 'Review batch 4' },
+    { task: t('c', 'Laundry'), turn: 'you', since: '2026-12-14T08:00:00Z' }, // not a Claude session
+  ] };
+  const s = Claude.describeSessions(view, now);
+  assert.match(s, /Active Claude sessions: 2 \(1 waiting on the user, 1 working\)/);
+  assert.ok(s.indexOf('Copy: hooks') < s.indexOf('game: fix hatch'));
+  assert.match(s, /\[waiting on the user · 30m\] Copy: hooks \(chat, id b\) — needs: Review batch 4/);
+  assert.match(s, /\[working · 5m\] game: fix hatch \(Claude Code, id a\)/);
+  assert.ok(!s.includes('Laundry'));
+  assert.equal(Claude.describeSessions({ active: [] }, now), 'No Claude sessions are active right now.');
 });

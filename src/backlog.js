@@ -427,7 +427,7 @@ function launches(bl, now = new Date(), { mcp = true } = {}) {
       continue;
     }
     if (used(g.id) >= g.perHour) continue; // waits for the cap
-    const next = { ...it, turn: 'agent', since: now.toISOString() }; // Claude is on it
+    const next = { ...it, turn: 'agent', since: now.toISOString(), launchedAt: now.toISOString() }; // Claude is on it (a session One Focus started)
     delete next.launchDue;
     b.items[id] = next;
     const at = now.toISOString();

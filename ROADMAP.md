@@ -313,6 +313,7 @@ For running several things at once (AI workflows side by side) without losing On
 ## v0.81 — Every session in One Focus
 - [x] Claude Code hooks: a new session's first message adds it (running, "<folder>: <message>"), Stop = your turn, your reply = running, SessionEnd = done. Settings → Claude → Every session (on by default; off = only when asked).
 - [x] Claude chats add themselves when they start real work and keep their turn (instructions, no longer opt-in).
+- [x] one_focus_sessions: just the Claude sessions active right now (Claude Code, chats, sessions One Focus started), waiting on the user first with what they need and for how long.
 - [x] one_focus_today: today's planned (with times), due or set-for-today, running and done tasks — locally and through the cloud relay.
 
 ## Parked
