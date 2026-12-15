@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.83', date: '15 Dec 2026', items: [
+    'Settings → Google Tasks → New tasks: pick the list new tasks go to when you don\'t choose one: one list, Follow Now, or By time (e.g. Work from 09:00, Home from 17:30)',
+    'One Planner shortcut and corner instead of Today and Week; Settings → Planner → Opens on: Today, Week or Tasks',
+  ]},
   { v: '0.82', date: '14 Dec 2026', items: [
     'Flex auto-hide: Back sets how long you need to be in the window before hidden containers return (Instant, 1s, 3s, 5s or custom seconds), so passing over it doesn\'t bring them back',
     'Flex auto-hide: drag the gutter between the containers that stay to resize them while the rest are hidden',

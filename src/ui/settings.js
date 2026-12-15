@@ -23,8 +23,11 @@ document.querySelectorAll('#s-app-mode .tab').forEach((t) =>
 );
 for (const [id, key] of [['s-blur-close', 'plannerBlurClose'], ['s-shortcuts', 'shortcuts'], ['s-remind-blocks', 'remindBlocks'], ['s-remind-over', 'remindOver'], ['s-color-time', 'colorTime']])
   $(id).addEventListener('change', async (e) => (S = await api.updateSettings({ [key]: e.target.checked })) && render());
+document.querySelectorAll('#s-planner-tab .tab').forEach((t) =>
+  t.addEventListener('click', async () => (S = await api.updateSettings({ plannerTab: t.dataset.v })) && render())
+);
 const CORNERS = [['off', 'Off'], ['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']];
-for (const [id, key] of [['s-corner-today', 'cornerToday'], ['s-corner-week', 'cornerWeek']])
+for (const [id, key] of [['s-corner-today', 'cornerToday']])
   $(id).append(
     ...CORNERS.map(([v, label]) => {
       const b = el('button', 'tab', label);
@@ -193,7 +196,6 @@ function renderMinis() {
   const minis = [
     ['s-popup', 'popup', s.popupStyle || 'corner'],
     ['s-corner-today', 'corner', s.cornerToday || 'off'],
-    ['s-corner-week', 'corner', s.cornerWeek || 'off'],
     ['s-settings-mode', 'where', s.settingsMode === 'modal' ? 'modal' : 'inline'],
     ['s-goal-display', 'goal', s.goalDisplay || 'ring'],
   ];
@@ -247,15 +249,16 @@ function renderSettings() {
     const fk = s.shortcutMod === 'shift';
     const k = fk ? { today: 'F8', week: 'F9', settings: 'F10', update: 'F11', ...(s.shortcutFKeys || {}) } : { today: 'T', week: 'W', settings: 'S', update: 'U', ...(s.shortcutKeys || {}) };
     const taken = (S.shortcutTaken || []).map((a) => a.replace('CommandOrControl', 'Ctrl'));
-    $('s-shortcuts-desc').textContent = `${mod}+${k.today} Today, ${mod}+${k.week} Week, ${mod}+${k.settings} Settings, ${mod}+${k.update} Notes to Claude.` + (taken.length ? ` ${taken.join(', ')} ${taken.length > 1 ? 'are' : 'is'} taken by another app: pick another letter.` : '');
+    $('s-shortcuts-desc').textContent = `${mod}+${k.today} Planner, ${mod}+${k.settings} Settings, ${mod}+${k.update} Notes to Claude.` + (taken.length ? ` ${taken.join(', ')} ${taken.length > 1 ? 'are' : 'is'} taken by another app: pick another letter.` : '');
     $('s-keys-row').hidden = s.shortcuts === false;
     document.querySelectorAll('#s-shortcut-mod .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.shortcutMod || 'ctrlAlt'))));
-    for (const n of ['today', 'week', 'settings', 'update']) if (document.activeElement !== $('s-key-' + n)) $('s-key-' + n).value = k[n];
+    for (const n of ['today', 'settings', 'update']) if (document.activeElement !== $('s-key-' + n)) $('s-key-' + n).value = k[n];
   }
   $('s-remind-blocks').checked = s.remindBlocks !== false;
   $('s-remind-over').checked = s.remindOver !== false;
   $('s-color-time').checked = !!s.colorTime;
-  for (const [id, key] of [['s-corner-today', 'cornerToday'], ['s-corner-week', 'cornerWeek']])
+  document.querySelectorAll('#s-planner-tab .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.plannerTab || 'today'))));
+  for (const [id, key] of [['s-corner-today', 'cornerToday']])
     document.querySelectorAll('#' + id + ' .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s[key] || 'off'))));
   const ap = s.autoPlan || { mode: 'startEnd', every: 3, times: [] };
   document.querySelectorAll('#s-autoplan .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === ap.mode)));
@@ -335,7 +338,7 @@ function renderSettings() {
 document.querySelectorAll('#s-shortcut-mod .tab').forEach((t) =>
   t.addEventListener('click', async () => (S = await api.updateSettings({ shortcutMod: t.dataset.v })) && render())
 );
-for (const n of ['today', 'week', 'settings', 'update']) {
+for (const n of ['today', 'settings', 'update']) {
   const input = $('s-key-' + n);
   input.addEventListener('focus', () => input.select());
   input.addEventListener('input', async () => {
@@ -725,7 +728,7 @@ function renderLists() {
   for (const l of all) {
     const b = el('button', 'tab', l.title);
     b.setAttribute('aria-pressed', String(on.has(l.id)));
-    if (l.id === S.mainListId) b.title = 'Main list: new tasks go here';
+    if (l.id === S.mainListId) b.title = 'Main list';
     b.addEventListener('click', async () => {
       const next = new Set(on);
       if (next.has(l.id)) next.delete(l.id);
@@ -739,10 +742,43 @@ function renderLists() {
     box.append(b);
   }
 }
+// Google Tasks → New tasks: the list a task goes to when you don't pick one
+// (Now, Today, Planner, Claude): one list, the list Now is on, or by time of
+// day (a list from each time until the next).
+function renderAddTo() {
+  const box = $('s-addto');
+  if (!box || !S) return;
+  const lists = S.shownLists || [];
+  $('s-addto-row').hidden = !S.connected || lists.length < 2;
+  const a = S.settings.addTo || {};
+  const sched = a.sched || [];
+  const valid = lists.some((l) => l.id === a.list) || a.list === 'now' || a.list === 'time';
+  const cur = valid ? a.list : S.mainListId;
+  const save = async (patch) => {
+    S = await api.updateSettings({ addTo: { list: cur, sched, ...patch } });
+    render();
+  };
+  const name = (id) => (lists.find((l) => l.id === id) || {}).name || '';
+  const chip = (label, on, tip, fn) => {
+    const b = el('button', 'tab', label);
+    b.setAttribute('aria-pressed', String(on));
+    if (tip) b.title = tip;
+    b.addEventListener('click', fn);
+    return b;
+  };
+  const times = () =>
+    fxSchedOpen({ title: 'New tasks by time', sched, save: (next) => save({ list: 'time', sched: next }) });
+  box.replaceChildren(
+    ...lists.map((l) => chip(l.name, cur === l.id, '', () => save({ list: l.id }))),
+    chip('Follow Now', cur === 'now', 'The list Now is on', () => save({ list: 'now' })),
+    chip(cur === 'time' && sched.length ? 'By time · ' + sched.length : 'By time', cur === 'time', cur === 'time' && S.addListId ? 'Now: ' + name(S.addListId) : 'A list from each time until the next', () => (cur === 'time' ? times() : (save({ list: 'time' }), sched.length || times())))
+  );
+}
 const _renderSettings3 = renderSettings;
 renderSettings = function () {
   _renderSettings3();
   renderLists();
+  renderAddTo();
 };
 
 // Now colour: the Now card's highlight (Settings → Lists).

@@ -193,6 +193,18 @@
     return ok(o.list) ? o.list : main;
   }
 
+  // Where new tasks go (Settings → Lists → New tasks). a = { list, sched }:
+  // a list id; 'now', the list Now is on; or 'time', by the schedule
+  // ([{ at: 'HH:MM', list }]: each time's list holds until the next time,
+  // every day). Anything else, or a list not in `valid`: the main list (valid[0]).
+  function addList(a, valid, nowList, now = Date.now()) {
+    a = a || {};
+    const main = valid[0] || null;
+    if (a.list === 'time') return activeList({ sched: a.sched }, null, valid, now) || main;
+    if (a.list === 'now') return valid.includes(nowList) ? nowList : main;
+    return valid.includes(a.list) ? a.list : main;
+  }
+
   // One column: no two planned blocks of a day overlap.
   // blocks: [{ id, a, b, fixed }] (any time unit; a = start, b = end) for one day.
   // The block just placed (anchorId) keeps its time, unless it lands on a fixed
@@ -231,7 +243,7 @@
     return out;
   }
 
-  const api = { oneColumn, activeList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

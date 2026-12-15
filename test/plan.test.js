@@ -119,6 +119,25 @@ test('activeList: picked list, schedule, a pick holds until the next scheduled t
 
 // One column: blocks as minutes in a day.
 const B = (id, a, b, fixed) => ({ id, a, b, fixed: !!fixed });
+test('addList: main by default, a picked list, Follow Now, and by time of day', () => {
+  const v = ['main', 'work', 'home'];
+  assert.equal(Plan.addList(null, v), 'main');
+  assert.equal(Plan.addList({ list: 'work' }, v), 'work');
+  assert.equal(Plan.addList({ list: 'gone' }, v), 'main');
+  assert.equal(Plan.addList({ list: 'now' }, v, 'home'), 'home');
+  assert.equal(Plan.addList({ list: 'now' }, v, 'gone'), 'main');
+  const sched = [{ at: '09:00', list: 'work' }, { at: '17:30', list: 'home' }];
+  const at = (h, m) => new Date(2026, 11, 15, h, m).getTime();
+  const P2 = (t) => Plan.addList({ list: 'time', sched }, v, null, t);
+  assert.equal(Plan.addList({ list: 'work', sched }, v, null, at(18, 0)), 'work'); // the schedule only counts on By time
+  assert.equal(P2(at(10, 0)), 'work');
+  assert.equal(P2(at(17, 29)), 'work');
+  assert.equal(P2(at(17, 30)), 'home');
+  assert.equal(P2(at(8, 59)), 'home'); // yesterday evening's time still holds
+  assert.equal(Plan.addList({ list: 'time', sched: [{ at: '09:00', list: 'gone' }] }, v), 'main');
+  assert.equal(Plan.addList({ list: 'time', sched: [] }, v), 'main');
+});
+
 test('one column: the moved block keeps its time; what it lands on moves after it, in order', () => {
   const day = [B('a', 540, 600), B('b', 600, 660), B('c', 660, 690), B('x', 600, 630)]; // x dropped at 10:00
   assert.deepEqual(Plan.oneColumn(day, 'x'), [{ id: 'b', a: 630 }, { id: 'c', a: 690 }]);

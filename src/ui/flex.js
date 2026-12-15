@@ -172,20 +172,23 @@ function fxPaintList() {
   fxListBtn.setAttribute('aria-label', fxListBtn.title);
 }
 
-// Schedule: lists by time of day, in a pop-up.
-function fxSchedOpen() {
+// Schedule: lists by time of day, in a pop-up. The Time box's by default;
+// cfg = { title, sched, save(sched) } for another (Settings → New tasks).
+function fxSchedOpen(cfg) {
   document.querySelectorAll('.fx-sched').forEach((m) => m.remove());
   const back = el('div', 'su-modal fx-sched');
   const box = el('div', 'su-modal__box cl-box fx-sched__box');
   box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-label', 'List schedule');
+  const title = (cfg && cfg.title) || 'List schedule';
+  box.setAttribute('aria-label', title);
   const close = () => (back.remove(), document.removeEventListener('keydown', key, true));
   const key = (e) => e.key === 'Escape' && (e.stopPropagation(), close());
   const lists = S.shownLists || [];
-  let rows = fxOpts().time.sched.map((x) => ({ ...x }));
+  let rows = ((cfg && cfg.sched) || fxOpts().time.sched).map((x) => ({ ...x }));
   const save = () => {
     const o = fxOpts();
     const sched = rows.filter((r) => /^\d{2}:\d{2}$/.test(r.at) && r.list).sort((a, b) => a.at.localeCompare(b.at));
+    if (cfg) return cfg.save(sched);
     const opts = { ...o, time: { ...o.time, sched } };
     S.settings.flex = { ...(S.settings.flex || {}), opts };
     fxStore({ opts });
@@ -196,7 +199,7 @@ function fxSchedOpen() {
   x.title = 'Close';
   x.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
   x.addEventListener('click', close);
-  top.append(el('h2', null, 'List schedule'), x);
+  top.append(el('h2', null, title), x);
   const list = el('div', 'fx-sched__list');
   const paint = () => {
     list.replaceChildren();

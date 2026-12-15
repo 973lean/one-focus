@@ -75,6 +75,7 @@ function snapshot() {
     notesTokenSet: !!state.notesToken,
     googleLists: (state.google.lists || []).map((l) => ({ id: l.id, title: l.title })),
     mainListId: state.google.listId || null,
+    addListId: state.google.listId ? addList() : null, // where a new task goes right now
     backlog: backlogSnap(),
     claude: { on: !!(state.claude && state.claude.on), port: claudePort, error: claudeError, desktop: claudeDesktopOn, last: state.claude && state.claude.last, autoTrack: !(state.claude && state.claude.autoTrack === false) },
     relay: { on: !!(state.relay && state.relay.url), error: relayError, seen: relaySeen, last: state.relay && state.relay.last, waiting: (state.claudeMsgs || []).length },
@@ -311,7 +312,7 @@ let tmpN = 0;
 function addLocally(fields, { top = false, after = null } = {}) {
   const id = 'tmp-' + Date.now().toString(36) + '-' + tmpN++;
   const due = fields.due ? String(fields.due).slice(0, 10) : null;
-  const list = fields.list || state.google.listId;
+  const list = fields.list || addList();
   // Google's "previous" must be a task in the same list: the one asked for, else the last one there.
   const inList = today.open.filter((x) => (x.list || state.google.listId) === list);
   const prev = top ? null : (after && inList.find((x) => x.id === after)) || inList.pop();
@@ -397,6 +398,11 @@ function nowLists() {
   }
   const t = timeList();
   return { ids: t ? [t] : [], from: 'time' };
+}
+// Where a new task goes when nothing names its list (Settings → Lists → New tasks).
+function addList() {
+  const ids = shownLists().map((l) => l.id);
+  return planning.addList(state.settings.addTo, ids, timeList()) || state.google.listId;
 }
 const isShownList = (id) => typeof id === 'string' && shownLists().some((l) => l.id === id);
 
@@ -1094,10 +1100,12 @@ function watchCorners() {
     hits.push({ c, t: now });
     if (hits.length < 3) return;
     hits = [];
-    if (state.settings.cornerToday === c) openSetupWindow('today');
-    else if (state.settings.cornerWeek === c) openSetupWindow('week');
+    if (state.settings.cornerToday === c) openPlanner();
   }, 40);
 }
+
+// The Planner shortcut (key and corner) opens on the tab picked in Settings → Planner.
+const openPlanner = () => openSetupWindow(['today', 'week', 'tasks'].includes(state.settings.plannerTab) ? state.settings.plannerTab : 'today');
 
 // Global shortcuts: a modifier pair you pick plus one letter each (Settings →
 // Planner). Electron can't do two-key sequences, so it's always mod + key.
@@ -1136,8 +1144,7 @@ function applyShortcuts(retrying) {
   reg(keys.settings, () => openSetupWindow('settings'));
   reg(keys.update, shortcutToClaude); // notes → Claude; with no notes, check for an update
   if (!light()) {
-    reg(keys.today, () => openSetupWindow('today'));
-    reg(keys.week, () => openSetupWindow('week'));
+    reg(keys.today, openPlanner); // 'today' is the Planner key (kept for saved letters)
   }
   if (shortcutTaken.length) retryShortcuts();
   if (retrying) push();
@@ -1676,7 +1683,7 @@ ipcMain.handle('backlog:add', async (_e, title, group, opts = {}) => {
   const t0 = String(title || '').trim().slice(0, 1024);
   if (!t0 || !client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
   try {
-    const list = isShownList(group) ? group : state.google.listId;
+    const list = isShownList(group) ? group : addList();
     const day = opts && typeof opts.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(opts.day) ? opts.day : null;
     const t = addLocally({ title: t0, list, due: day });
     let b = Backlog.ensure(Backlog.normalize(state.backlog), { id: t.id, title: t.title, list });
@@ -1914,7 +1921,7 @@ const claudeDeps = (req) => ({
       // The group is a list: the task goes straight into it.
       const gs = Backlog.normalize(state.backlog).groups;
       const g = typeof group === 'string' && group.trim() ? gs.find((x) => x.name.toLowerCase() === group.trim().toLowerCase() || x.id === group.trim()) : null;
-      const list = g && isShownList(g.id) ? g.id : state.google.listId;
+      const list = g && isShownList(g.id) ? g.id : addList();
       const last = today.open.filter((x) => (x.list || state.google.listId) === list).pop();
       t = await client.insert(list, { title, ...(details ? { notes: String(details).slice(0, 8000) } : {}) }, last && last.id);
       t = { ...t, list };
@@ -2944,7 +2951,7 @@ async function taskAction(action, rawId, value) {
   const title = typeof value === 'string' ? value.trim().slice(0, 1024) : '';
   // Add targets: "today", "day:YYYY-MM-DD", "list:<id>", or "list:<id>|YYYY-MM-DD".
   const addM = typeof id === 'string' ? /^(?:list:([^|]+))?(?:\|?(?:day:)?(\d{4}-\d{2}-\d{2}))?$/.exec(id) : null;
-  const addList = addM && addM[1] ? addM[1] : null;
+  const addTarget = addM && addM[1] ? addM[1] : null;
   const addDay = id === 'today' ? todayDue() : addM && addM[2] ? addM[2] : null;
   if (action === 'complete') return completeNow(id) ? { ok: true } : { error: 'Couldn’t finish it.' };
   if (action === 'reopen') return reopenNow(id) ? { ok: true } : { error: 'Couldn’t reopen it.' };
@@ -2972,7 +2979,7 @@ async function taskAction(action, rawId, value) {
       return { ok: true };
     } else if (action === 'add' && title) {
       // Added from the Today tab: scheduled for today. From All: no date. Instant.
-      addLocally({ title, due: addDay, list: addList || undefined });
+      addLocally({ title, due: addDay, list: addTarget || undefined });
       store.save(state);
       push();
       return { ok: true };
@@ -3100,6 +3107,15 @@ ipcMain.handle('settings:update', async (_e, patch) => {
     state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
     resync();
   }
+  // Settings → Lists → New tasks: a list, 'now' (Now's list) or 'time' (the schedule).
+  if (patch.addTo && typeof patch.addTo === 'object') {
+    const a = patch.addTo;
+    const okId = (x) => typeof x === 'string' && x.length < 200;
+    state.settings.addTo = {
+      list: okId(a.list) ? a.list : null, // an id, 'now' or 'time'
+      sched: (Array.isArray(a.sched) ? a.sched : []).filter((x) => x && /^\d{2}:\d{2}$/.test(x.at) && okId(x.list)).slice(0, 24).map((x) => ({ at: x.at, list: x.list })),
+    };
+  }
   if ('stepsWrap' in patch) state.settings.stepsWrap = !!patch.stepsWrap;
   if ('stepsDone' in patch) state.settings.stepsDone = patch.stepsDone === 'strike' ? 'strike' : 'hide';
   if ('stepsShow' in patch) state.settings.stepsShow = patch.stepsShow === 'all' ? 'all' : Math.min(Math.max(Math.round(+patch.stepsShow) || 0, 0), 20);
@@ -3107,8 +3123,8 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   if ('popupStyle' in patch) state.settings.popupStyle = ['corner', 'bar', 'center'].includes(patch.popupStyle) ? patch.popupStyle : 'corner';
   if ('settingsMode' in patch) state.settings.settingsMode = patch.settingsMode === 'modal' ? 'modal' : 'inline';
   if ('appMode' in patch) state.settings.appMode = patch.appMode === 'light' ? 'light' : 'full';
-  for (const k of ['cornerToday', 'cornerWeek'])
-    if (k in patch) state.settings[k] = ['tl', 'tr', 'bl', 'br'].includes(patch[k]) ? patch[k] : 'off';
+  if ('cornerToday' in patch) state.settings.cornerToday = ['tl', 'tr', 'bl', 'br'].includes(patch.cornerToday) ? patch.cornerToday : 'off';
+  if ('plannerTab' in patch) state.settings.plannerTab = ['today', 'week', 'tasks'].includes(patch.plannerTab) ? patch.plannerTab : 'today';
   if ('autoPlan' in patch) {
     const a = patch.autoPlan || {};
     state.settings.autoPlan = {

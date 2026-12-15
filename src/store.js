@@ -20,9 +20,9 @@ const DEFAULTS = {
     setupMode: 'modal', // modal = its own window on the main monitor; inline = inside One Focus
     appMode: 'full', // full | light (just the Google Tasks wrapper, as before Setup)
     plannerBlurClose: true, // clicking outside the Planner closes it
-    cornerToday: 'tl', // screen corner (main monitor) to triple-bump for Planner · Today; off | tl | tr | bl | br
-    cornerWeek: 'tr', // …and for Planner · Week
-    shortcuts: true, // global shortcuts for Today / Week / Settings
+    cornerToday: 'tl', // screen corner (main monitor) to triple-bump for the Planner; off | tl | tr | bl | br
+    plannerTab: 'today', // the tab the Planner shortcut and corner open on: today | week | tasks
+    shortcuts: true, // global shortcuts for the Planner / Settings / notes to Claude
     shortcutMod: 'ctrlAlt', // ctrlAlt | ctrlShift | altShift
     shortcutKeys: { today: 'T', week: 'W', settings: 'S' },
     shortcutFKeys: { today: 'F8', week: 'F9', settings: 'F10' }, // used with shortcutMod 'shift'

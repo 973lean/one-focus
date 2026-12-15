@@ -221,6 +221,10 @@
             <div class="st-l"><span class="st-name">Lists</span></div>
             <div class="st-chips" id="s-lists"></div>
           </div>
+          <div class="st-row st-row--wrap" id="s-addto-row" hidden>
+            <div class="st-l"><span class="st-name">New tasks</span></div>
+            <div class="st-chips" id="s-addto"></div>
+          </div>
           <div class="actions">
             <button class="btn" id="g-connect">Connect</button>
             <button class="btn btn--quiet" id="g-disconnect" hidden>Disconnect</button>
@@ -271,20 +275,19 @@
           <h2 class="st-h">Planner &amp; shortcuts</h2>
           <label class="st-row"><div class="st-l"><span class="st-name">Close when I click outside it</span></div><input type="checkbox" id="s-blur-close" /></label>
           <div class="st-row st-row--wrap">
-            <div class="st-l"><span class="st-name">Today corner</span><span class="st-desc">Bump the pointer into this corner of the main monitor 3 times.</span></div>
-            <div class="tabs st-seg" id="s-corner-today"></div>
+            <div class="st-l"><span class="st-name">Opens on</span></div>
+            <div class="tabs st-seg" id="s-planner-tab"><button class="tab" data-v="today">Today</button><button class="tab" data-v="week">Week</button><button class="tab" data-v="tasks">Tasks</button></div>
           </div>
           <div class="st-row st-row--wrap">
-            <div class="st-l"><span class="st-name">Week corner</span></div>
-            <div class="tabs st-seg" id="s-corner-week"></div>
+            <div class="st-l"><span class="st-name">Planner corner</span><span class="st-desc">Bump the pointer into this corner of the main monitor 3 times.</span></div>
+            <div class="tabs st-seg" id="s-corner-today"></div>
           </div>
-          <label class="st-row"><div class="st-l"><span class="st-name">Keyboard shortcuts</span><span class="st-desc" id="s-shortcuts-desc">Ctrl+Alt+T Today, Ctrl+Alt+W Week, Ctrl+Alt+S Settings.</span></div><input type="checkbox" id="s-shortcuts" /></label>
+          <label class="st-row"><div class="st-l"><span class="st-name">Keyboard shortcuts</span><span class="st-desc" id="s-shortcuts-desc">Ctrl+Alt+T Planner, Ctrl+Alt+S Settings.</span></div><input type="checkbox" id="s-shortcuts" /></label>
           <div class="st-row st-row--wrap" id="s-keys-row">
-            <div class="st-l"><span class="st-name">Keys</span><span class="st-desc">Hold the pair, press the letter — or Shift + an F-key. Ctrl+Shift+T/W also mean things in browsers.</span></div>
+            <div class="st-l"><span class="st-name">Keys</span><span class="st-desc">Hold the pair, press the letter — or Shift + an F-key. Ctrl+Shift+T also means something in browsers.</span></div>
             <div class="st-keys">
               <div class="tabs st-seg" id="s-shortcut-mod"><button class="tab" data-v="ctrlAlt">Ctrl+Alt</button><button class="tab" data-v="ctrlShift">Ctrl+Shift</button><button class="tab" data-v="altShift">Alt+Shift</button><button class="tab" data-v="shift" title="Shift + an F-key (F1–F12)">Shift</button></div>
-              <label class="st-key"><input id="s-key-today" maxlength="3" spellcheck="false" /><span>Today</span></label>
-              <label class="st-key"><input id="s-key-week" maxlength="3" spellcheck="false" /><span>Week</span></label>
+              <label class="st-key"><input id="s-key-today" maxlength="3" spellcheck="false" /><span>Planner</span></label>
               <label class="st-key"><input id="s-key-settings" maxlength="3" spellcheck="false" /><span>Settings</span></label>
               <label class="st-key" title="Send your notes to Claude (a Claude Code session in the One Focus repo); with no notes, check for an update"><input id="s-key-update" maxlength="3" spellcheck="false" /><span>To Claude</span></label>
             </div>
