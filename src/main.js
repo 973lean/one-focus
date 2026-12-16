@@ -306,6 +306,7 @@ function toGoogle(fn, done) {
 // (lists, plan, the running task and its time, backlog). Calls queued before
 // that look the real id up when they run.
 const pendingAdd = new Map(); // tmp id -> task
+const pendingItemOrder = new Map(); // task id -> its subtask ids, until Google has the new order
 const realIds = new Map(); // tmp id -> Google id
 const rid = (id) => realIds.get(id) || id;
 let tmpN = 0;
@@ -554,6 +555,12 @@ async function doSync() {
     const itemsOf = {};
     for (const c of raw.filter((x) => x.parent && (x.title || '').trim()).sort(byPosition))
       (itemsOf[c.parent] = itemsOf[c.parent] || []).push({ id: c.id, title: c.title.trim(), done: c.status === 'completed' });
+    // A reorder Google hasn't caught up with yet keeps its order here.
+    for (const [p, ids] of pendingItemOrder) {
+      if (!itemsOf[p]) continue;
+      const rank = new Map(ids.map((x, i) => [x, i]));
+      itemsOf[p].sort((a, b) => (rank.has(a.id) ? rank.get(a.id) : 1e9) - (rank.has(b.id) ? rank.get(b.id) : 1e9));
+    }
     // List order as in Google Tasks; a time doesn't move a task in the list
     // (the next task to start is still the earliest timed one, see snapshot).
     let open = all.filter((t) => t.status !== 'completed').sort(byPosition);
@@ -972,8 +979,8 @@ ipcMain.on('ui:ready', (e) => {
 // blocks never overlap. After a block is placed it keeps its time and whatever
 // is in its way moves later (Plan.oneColumn). Running, done and pinned blocks
 // stay put. Plans are local, so this changes nothing in Google.
-function settleDay(day, anchorId) {
-  if (!feat('oneColumn') || !day) return 0;
+function settleDay(day, anchorId, force = false) {
+  if ((!force && !feat('oneColumn')) || !day) return 0;
   const [y, mo, d] = day.split('-').map(Number);
   const dayEnd = new Date(y, mo - 1, d + 1).getTime();
   const curId = state.current && !isHold(state.current) ? state.current.googleId : null;
@@ -1436,6 +1443,7 @@ async function answerReminder(action) {
     const t = today.open.find((x) => x.id === r.taskId);
     const was = idleBefore();
     if (t) tracker.setCurrent({ key: 'g:' + t.id, title: t.title, googleId: t.id });
+    if (t) pullPlanToNow(t.id);
     if (t) offerClaim(was);
     if (action === 'doneStart') await resync();
   } else if (action === 'done' && client && state.google.listId) completeNow(r.taskId); else if (action === 'extend') extendCurrent(15);
@@ -1454,13 +1462,28 @@ ipcMain.handle('item:action', async (_e, rawParent, action, itemId, value) => {
   try {
     if (action === 'add' && String(value || '').trim()) {
       const last = t && t.items.length ? t.items[t.items.length - 1].id : undefined;
+      // Shows at once; the sync after the insert brings its real id.
+      if (t) (t.items = [...t.items, { id: 'tmp-item-' + Date.now().toString(36), title: String(value).trim(), done: false }]), push();
       await client.insert(listId, { title: String(value).trim().slice(0, 1024) }, last, parentId);
     } else if (action === 'toggle') {
       const it = t && t.items.find((x) => x.id === itemId);
       await client.patch(listId, itemId, it && it.done ? { status: 'needsAction', completed: null } : { status: 'completed' });
     } else if (action === 'rename' && String(value || '').trim()) await client.patch(listId, itemId, { title: String(value).trim() });
     else if (action === 'delete') await client.remove(listId, itemId);
-    else if (action === 'mins') {
+    else if (action === 'move' && t) {
+      // Reorder: here at once, Google in the queue (value: the step it follows; none = first).
+      const it = t.items.find((x) => x.id === itemId);
+      const prev = value ? t.items.find((x) => x.id === value) : null;
+      if (!it || (value && !prev)) return snapshot();
+      const rest = t.items.filter((x) => x !== it);
+      rest.splice(prev ? rest.indexOf(prev) + 1 : 0, 0, it);
+      t.items = rest;
+      const ids = rest.map((x) => x.id);
+      pendingItemOrder.set(parentId, ids);
+      push();
+      toGoogle((c) => c.move(listId, itemId, value || undefined, parentId), () => pendingItemOrder.get(parentId) === ids && pendingItemOrder.delete(parentId));
+      return snapshot();
+    } else if (action === 'mins') {
       // A time for this item: local only (Google subtasks have no duration).
       const n = Math.round(+value);
       if (n > 0 && n <= 480) state.taskMeta['i:' + itemId] = { mins: n };
@@ -2783,7 +2806,9 @@ function pullPlanToNow(id) {
   n.setSeconds(0, 0);
   m.plan.start = n.toISOString();
   m.goal = new Date(n.getTime() + m.plan.mins * 60e3).toISOString();
-  settleDay(localDate(n), id);
+  // What it now sits on (the ones queued ahead of it, the one you left): moved
+  // back after it, in order (Settings → Planner → Start early), or left.
+  settleDay(localDate(n), id, state.settings.startEarly !== 'keep');
   store.save(state);
 }
 
@@ -2802,11 +2827,12 @@ ipcMain.handle('current:start', async (_e, rawId) => {
   const id = rawId && rid(rawId);
   const t = id ? today.open.find((x) => x.id === id) : snapshot().next;
   if (!t) return { error: 'Nothing in the list to start.' };
-  pullPlanToNow(t.id);
   // Starting something else ends a break.
   if (state.breakTimer && state.breakTimer.breakStart) state.breakTimer = Breaks.back(state.breakTimer, Date.now());
   const was = idleBefore();
   tracker.setCurrent({ key: 'g:' + t.id, title: t.title, googleId: t.id });
+  // After the switch: the task you left no longer holds its slot, so the plan comes to now.
+  pullPlanToNow(t.id);
   offerClaim(was);
   push();
   // Instant: moving it to the top of the list happens in Google in the background.
@@ -3124,6 +3150,7 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   if ('settingsMode' in patch) state.settings.settingsMode = patch.settingsMode === 'modal' ? 'modal' : 'inline';
   if ('appMode' in patch) state.settings.appMode = patch.appMode === 'light' ? 'light' : 'full';
   if ('cornerToday' in patch) state.settings.cornerToday = ['tl', 'tr', 'bl', 'br'].includes(patch.cornerToday) ? patch.cornerToday : 'off';
+  if ('startEarly' in patch) state.settings.startEarly = patch.startEarly === 'keep' ? 'keep' : 'push';
   if ('plannerTab' in patch) state.settings.plannerTab = ['today', 'week', 'tasks'].includes(patch.plannerTab) ? patch.plannerTab : 'today';
   if ('autoPlan' in patch) {
     const a = patch.autoPlan || {};

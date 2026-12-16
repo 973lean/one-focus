@@ -23,6 +23,9 @@ document.querySelectorAll('#s-app-mode .tab').forEach((t) =>
 );
 for (const [id, key] of [['s-blur-close', 'plannerBlurClose'], ['s-shortcuts', 'shortcuts'], ['s-remind-blocks', 'remindBlocks'], ['s-remind-over', 'remindOver'], ['s-color-time', 'colorTime']])
   $(id).addEventListener('change', async (e) => (S = await api.updateSettings({ [key]: e.target.checked })) && render());
+document.querySelectorAll('#s-start-early .tab').forEach((t) =>
+  t.addEventListener('click', async () => (S = await api.updateSettings({ startEarly: t.dataset.v })) && render())
+);
 document.querySelectorAll('#s-planner-tab .tab').forEach((t) =>
   t.addEventListener('click', async () => (S = await api.updateSettings({ plannerTab: t.dataset.v })) && render())
 );
@@ -257,6 +260,7 @@ function renderSettings() {
   $('s-remind-blocks').checked = s.remindBlocks !== false;
   $('s-remind-over').checked = s.remindOver !== false;
   $('s-color-time').checked = !!s.colorTime;
+  document.querySelectorAll('#s-start-early .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.startEarly === 'keep' ? 'keep' : 'push'))));
   document.querySelectorAll('#s-planner-tab .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.plannerTab || 'today'))));
   for (const [id, key] of [['s-corner-today', 'cornerToday']])
     document.querySelectorAll('#' + id + ' .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s[key] || 'off'))));

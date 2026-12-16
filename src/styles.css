@@ -1822,6 +1822,12 @@ button.fx-label:hover { color: var(--fg); }
 .fx-steps.is-wrap .fx-step { align-items: flex-start; }
 .fx-steps.is-wrap .fx-step .steps__check { margin-top: 2px; }
 .fx-steps.is-wrap .fx-step__t { white-space: normal; overflow: visible; line-height: 1.35; }
+/* Subtasks: drag to reorder; the new-step line sits in line with the titles. */
+.fx-step[draggable="true"] { cursor: grab; }
+.fx-step.is-dragging { opacity: 0.4; }
+.fx-step.drop-before { box-shadow: inset 0 2px 0 var(--fg-tertiary); }
+.fx-step.drop-after { box-shadow: inset 0 -2px 0 var(--fg-tertiary); }
+#fx-subtasks .fx-steps__addwrap { --add-in: 29px; --add-y: 7px; margin-top: -10px; }
 .fx-steps__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fx-steps__wrap { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--fg-tertiary); }
 .fx-steps__wrap:hover, .fx-steps__wrap[aria-pressed="true"] { color: var(--fg); }

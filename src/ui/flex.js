@@ -920,13 +920,17 @@ function fxTMenuPaint() {
 
 // Subtasks: the running task's steps, ticked here like in View.
 const fxRunning = () => (S.current && S.current.googleId ? S.today.open.find((t) => t.id === S.current.googleId) : null);
+let fxStepDrag = null; // the step being dragged
 function fxPaintSubtasks() {
   const body = fxBox('subtasks').querySelector('.fx-body');
-  if (body.contains(document.activeElement) && document.activeElement.matches('input')) return; // renaming
+  if (fxStepDrag) return;
+  // Renaming, or typing a new one: left alone (an empty add line can be redrawn).
+  const a = document.activeElement;
+  if (body.contains(a) && a.matches('input') && !(a.classList.contains('su-tasks__add') && !a.value)) return;
   const cur = fxRunning();
   const items = (cur && cur.items) || [];
   body.replaceChildren();
-  if (!cur || !items.length) return; // the box stays, empty
+  if (!cur) return; // the box stays, empty
   const wrapOn = !!S.settings.stepsWrap;
   const so = fxOpts().sub;
   const ul = el('ul', 'fx-steps' + (wrapOn ? ' is-wrap' : ''));
@@ -940,6 +944,7 @@ function fxPaintSubtasks() {
   else if (so.last) rows = [...rows.filter((r) => !r.it.done), ...rows.filter((r) => r.it.done)];
   for (const { it, n } of rows) {
     const li = el('li', 'fx-step' + (it.done ? ' is-done' : '') + (it === first ? ' is-first' : ''));
+    fxStepDragOn(li, cur, it);
     const c = el('button', 'steps__check');
     c.setAttribute('aria-label', it.done ? 'Not done' : 'Step done');
     c.title = it.done ? 'Not done' : 'Step done';
@@ -990,8 +995,77 @@ function fxPaintSubtasks() {
     if (s) (S = s), render();
   });
   foot.append(el('span', 'fx-steps__sum', left ? `${lenLabel(left)} left` : ''), wb);
+  // A new step, like adding a task in a list: type, Enter, keep typing.
+  const addWrap = el('div', 'su-tasks__addwrap fx-steps__addwrap');
+  const add = el('input', 'su-tasks__add');
+  Object.assign(add, { type: 'text', maxLength: 300, placeholder: 'Add a subtask' });
+  add.addEventListener('keydown', async (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') return add.blur();
+    if (e.key !== 'Enter' || !add.value.trim()) return;
+    const title = add.value.trim();
+    add.value = '';
+    const t = S.today.open.find((x) => x.id === cur.id);
+    if (!t) return;
+    // Shown at once; Google gives it its real id on the way back.
+    t.items = [...(t.items || []), { id: 'tmp-item-' + Date.now().toString(36), title, done: false }];
+    fxPaintSubtasks();
+    const again = () => { const x = fxBox('subtasks').querySelector('.fx-steps__addwrap .su-tasks__add'); if (x) x.focus(); };
+    again();
+    const s = await api.item(t.id, 'add', null, title);
+    if (s) (S = s), render();
+    again();
+  });
+  addWrap.append(add);
   // The wrap switch shows only with the pointer near the box's bottom.
-  body.append(ul, foot);
+  if (items.length) body.append(ul, addWrap, foot);
+  else body.append(addWrap);
+}
+// Drag a step up or down to reorder it; the order is saved to Google.
+function fxStepDragOn(li, cur, it) {
+  if (String(it.id).startsWith('tmp-')) return;
+  li.draggable = true;
+  li.dataset.id = it.id;
+  const clear = () => li.parentElement && li.parentElement.querySelectorAll('.drop-before, .drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+  li.addEventListener('dragstart', (e) => {
+    fxStepDrag = it.id;
+    li.classList.add('is-dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', it.title);
+  });
+  li.addEventListener('dragend', () => {
+    li.classList.remove('is-dragging');
+    clear();
+    fxStepDrag = null;
+    fxPaintSubtasks();
+  });
+  li.addEventListener('dragover', (e) => {
+    if (!fxStepDrag || fxStepDrag === it.id) return;
+    e.preventDefault();
+    const r = li.getBoundingClientRect();
+    const before = e.clientY < r.top + r.height / 2;
+    clear();
+    li.classList.add(before ? 'drop-before' : 'drop-after');
+  });
+  li.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const before = li.classList.contains('drop-before');
+    const moving = fxStepDrag;
+    clear();
+    fxStepDrag = null;
+    const t = S.today.open.find((x) => x.id === cur.id);
+    if (!t || !moving || moving === it.id) return;
+    // Google wants the step it should come after (none = first), in the task's own order.
+    const rest = (t.items || []).filter((x) => x.id !== moving);
+    const at = rest.findIndex((x) => x.id === it.id) + (before ? 0 : 1);
+    const prev = at > 0 ? rest[at - 1].id : null;
+    const m = t.items.find((x) => x.id === moving);
+    rest.splice(at, 0, m);
+    t.items = rest;
+    fxPaintSubtasks();
+    renderMeta();
+    api.item(t.id, 'move', moving, prev).then((s) => s && ((S = s), render()));
+  });
 }
 
 // Up next: the next planned blocks today (not the running one), soonest first.
@@ -1149,8 +1223,7 @@ document.documentElement.addEventListener('mouseleave', () => {
 // Map, Tasks and Insights always have something.
 function fxIsEmpty(c) {
   if (c === 'subtasks') {
-    const items = (fxRunning() || {}).items || [];
-    return !items.length || (fxOpts().sub.done === 'hide' && items.every((x) => x.done));
+    return !fxRunning(); // a running task with no steps keeps it, for its first one
   }
   if (c === 'upnext') return !fxUpNext().length;
   if (c === 'ring') return !S.current || isHold(S.current);

@@ -216,9 +216,14 @@ class Client {
     return this.api('PUT', path, t);
   }
 
-  // Place after `previous`; without it, move to the top of the list.
-  move(listId, id, previous) {
-    return this.api('POST', `/lists/${enc(listId)}/tasks/${enc(id)}/move${previous ? '?previous=' + enc(previous) : ''}`);
+  // Place after `previous`; without it, move to the top of the list (or,
+  // with `parent`, to the top of that task's subtasks).
+  move(listId, id, previous, parent) {
+    const q = new URLSearchParams();
+    if (parent) q.set('parent', parent);
+    if (previous) q.set('previous', previous);
+    const qs = q.toString();
+    return this.api('POST', `/lists/${enc(listId)}/tasks/${enc(id)}/move${qs ? '?' + qs : ''}`);
   }
 
   // To the top of another list (Google keeps the task, its id may change).

@@ -99,3 +99,21 @@ test('clearDue removes the date (Later)', async () => {
   assert.equal(all[0].due, undefined);
   assert.equal(all[0].title, 'A');
 });
+
+test('move: a subtask keeps its parent; previous places it, none puts it first', async () => {
+  const calls = [];
+  global.fetch = async (url, opts = {}) => {
+    const u = new URL(url);
+    calls.push(`${opts.method || 'GET'} ${u.pathname}${u.search}`);
+    if (u.host === 'oauth2.googleapis.com') return { ok: true, status: 200, json: async () => ({ access_token: 'AT', expires_in: 3600 }) };
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const c = new Client({ clientId: 'id', clientSecret: 's', refreshToken: 'r' });
+  await c.move('L', 'S2', 'S1', 'P');
+  await c.move('L', 'S2', undefined, 'P');
+  await c.move('L', 'T1');
+  const moves = calls.filter((x) => x.includes('/move'));
+  assert.equal(moves[0], 'POST /tasks/v1/lists/L/tasks/S2/move?parent=P&previous=S1');
+  assert.equal(moves[1], 'POST /tasks/v1/lists/L/tasks/S2/move?parent=P');
+  assert.equal(moves[2], 'POST /tasks/v1/lists/L/tasks/T1/move');
+});

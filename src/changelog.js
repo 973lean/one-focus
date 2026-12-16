@@ -1,6 +1,13 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.84', date: '16 Dec 2026', items: [
+    'Starting a planned task early brings its plan to now; the task you left no longer pushes it later, so the Map stays in line',
+    'Settings → Planner → Start early: Move the rest back (what was queued ahead moves after it, in order) or Leave the rest',
+    'Flex Subtasks: drag a subtask up or down to reorder it (saved to Google Tasks)',
+    'Flex Subtasks: Add a subtask line under the list, like adding a task; Enter adds and keeps it open for the next',
+    'Flex Subtasks stays up while a task runs with no subtasks yet, so you can add the first',
+  ]},
   { v: '0.83', date: '15 Dec 2026', items: [
     'Settings → Google Tasks → New tasks: pick the list new tasks go to when you don\'t choose one: one list, Follow Now, or By time (e.g. Work from 09:00, Home from 17:30)',
     'One Planner shortcut and corner instead of Today and Week; Settings → Planner → Opens on: Today, Week or Tasks',
