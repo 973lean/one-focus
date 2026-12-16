@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.85', date: '16 Dec 2026', items: [
+    'Flex Tasks: the sort button now organises, as View\'s corner does: it clears finished tasks and sorts the rest by time, for each list the box shows',
+    'Organise has a new sparkle icon, in Flex and View',
+  ]},
   { v: '0.84', date: '16 Dec 2026', items: [
     'Starting a planned task early brings its plan to now; the task you left no longer pushes it later, so the Map stays in line',
     'Settings → Planner → Start early: Move the rest back (what was queued ahead moves after it, in order) or Leave the rest',

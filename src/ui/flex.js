@@ -678,14 +678,22 @@ function fxBacklog(day, ids) {
   return wrap;
 }
 
-// Tasks: sort by date, as View's corner button does, for each list the box shows.
+// Tasks: organise, as View's corner button does, for each list the box shows:
+// clear its finished tasks (they stay completed in Google Tasks), then sort
+// the open ones by time.
+const ORGANISE_ICON = '<svg viewBox="0 0 12 12"><path d="M5.5 2.2C5.8 4.6 6.9 5.7 9.3 6 6.9 6.3 5.8 7.4 5.5 9.8 5.2 7.4 4.1 6.3 1.7 6 4.1 5.7 5.2 4.6 5.5 2.2Z"/><path d="M9.6 1.2v2.4M8.4 2.4h2.4"/></svg>';
 function fxSortBtn() {
   const b = el('button', 'fx-tsort');
-  b.title = 'Sort by date';
-  b.setAttribute('aria-label', b.title);
-  b.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 3h5M2 6h3.5M2 9h2M9 2.5v7M7.5 8l1.5 1.5L10.5 8"/></svg>';
+  b.title = 'Organise: clear finished tasks and sort the rest by time';
+  b.setAttribute('aria-label', 'Organise');
+  b.innerHTML = ORGANISE_ICON;
   b.addEventListener('click', async () => {
-    for (const id of fxTaskLists()) await api.task('sort', id);
+    const recent = (S.today && S.today.recent) || [];
+    for (const id of fxTaskLists()) {
+      const r = await api.organise(recent.filter((t) => (t.list || S.mainListId) === id).map((t) => t.id), id);
+      if (r && r.today) S = r;
+    }
+    render();
     b.blur();
   });
   return b;
