@@ -94,17 +94,18 @@
             </div>
             <div class="su-tools">
               <div class="su-live" id="su-live" hidden></div>
+              <div class="su-span" id="su-span" role="group" aria-label="Days shown"><button data-n="1" title="One day">1</button><button data-n="3" title="Three days">3</button><button data-n="7" title="Seven days">7</button></div>
               <div class="su-nav">
                 <button class="su-tool su-arrow" id="su-prev" aria-label="Previous week" title="Previous week"><svg viewBox="0 0 10 10"><path d="M6.5 1.5 3 5l3.5 3.5"/></svg></button>
                 <button class="su-tool" id="su-today">Today</button>
                 <button class="su-tool su-arrow" id="su-next" aria-label="Next week" title="Next week"><svg viewBox="0 0 10 10"><path d="M3.5 1.5 7 5 3.5 8.5"/></svg></button>
               </div>
-              <button class="su-tool su-warn" id="su-behind" hidden>⚠️ Behind plan</button>
               <span class="su-dshint" id="su-dshint" hidden><button class="su-tool" id="su-dshint-go" title="Off-hours marks and opening by itself use it">Set day start &amp; end</button><button class="su-dshint__x" id="su-dshint-x" aria-label="Not now" title="Not now">×</button></span>
               <button class="su-tool" id="su-structure">Structure</button>
               <button class="su-tool su-close" id="su-close" aria-label="Close" title="Close"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
             </div>
           </div>
+          <div class="su-traylists" id="su-traylists" role="group" aria-label="Lists in the tray" hidden></div>
           <div class="su-tray" id="su-tray"></div>
         </header>
         <div class="su-body">

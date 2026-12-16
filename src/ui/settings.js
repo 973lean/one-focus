@@ -124,7 +124,6 @@ $('g-disconnect').addEventListener('click', async () => {
 const FEATURE_LIST = [
   ['planner', 'Planner', 'Plan Today and Week on your main monitor.'],
   ['clickCreate', 'Click to create', 'Click an empty spot in the Planner to add a task there.'],
-  ['behind', 'Behind plan', '⚠️ marks and re-plan when the day slips.'],
   ['fit', 'Pin', 'Pin a task so it stays put when other blocks move.'],
   ['oneColumn', 'One column', 'Tasks never overlap: whatever a moved or longer block lands on moves later. Running, done and pinned ones stay.'],
   ['offHours', 'Off-hours marks', 'Blocks planned outside your work hours are marked.'],

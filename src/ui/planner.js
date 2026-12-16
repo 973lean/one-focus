@@ -133,63 +133,6 @@ function actualSpan(key, day) {
   return start < end ? { start, end, live } : null;
 }
 
-// Behind plan today: blocks whose start has passed without being started, or
-// that the running task has already pushed past. Returns ids and how far behind.
-function behindToday() {
-  if (!feat('behind')) return { ids: new Set(), from: null, by: 0 };
-  const now = Date.now();
-  const ids = new Set();
-  let from = null;
-  let by = 0;
-  const cur = S.current && S.current.googleId;
-  const curPlan = cur && planOf('g:' + cur);
-  // Only a plan for today counts (an old day's plan isn't "over" today).
-  const curEnd = curPlan && ld(new Date(curPlan.start)) === S.todayDate ? Date.parse(curPlan.start) + curPlan.mins * 60e3 : null;
-  for (const t of S.today.open) {
-    const p = planOf('g:' + t.id);
-    if (!p || ld(new Date(p.start)) !== S.todayDate || t.id === cur) continue;
-    const st = Date.parse(p.start);
-    if (st + 5 * 60e3 > now) continue; // not due yet (5 min grace)
-    if (actualSpan('g:' + t.id, new Date())) continue; // you did work on it
-    ids.add(t.id);
-    if (from === null || st < from) from = st;
-  }
-  if (from !== null) by = now - from;
-  if (curEnd && now > curEnd) {
-    by = Math.max(by, now - curEnd);
-    if (from === null) from = curEnd;
-  }
-  return { ids, from, by };
-}
-
-// Missed blocks go back to back from now (after the running task's planned
-// end, if later); later blocks keep their time unless they'd now overlap.
-function replanFromNow(b) {
-  const step = 5 * 60e3;
-  const cur = S.current && S.current.googleId;
-  const curPlan = cur && planOf('g:' + cur);
-  let cursor = Math.ceil(Date.now() / step) * step;
-  if (curPlan) cursor = Math.max(cursor, Math.ceil((Date.now() + 0) / step) * step);
-  const todays = S.today.open
-    .filter((t) => t.id !== cur)
-    .map((t) => ({ t, p: planOf('g:' + t.id) }))
-    .filter((x) => x.p && ld(new Date(x.p.start)) === S.todayDate)
-    .sort((x, y) => Date.parse(x.p.start) - Date.parse(y.p.start));
-  const out = [];
-  const missed = todays.filter((x) => b.ids.has(x.t.id));
-  const later = todays.filter((x) => !b.ids.has(x.t.id) && Date.parse(x.p.start) >= Date.now());
-  for (const x of missed) {
-    out.push({ id: x.t.id, start: new Date(cursor).toISOString(), mins: x.p.mins });
-    cursor += x.p.mins * 60e3;
-  }
-  for (const x of later) {
-    const st = Math.max(Date.parse(x.p.start), cursor);
-    if (st !== Date.parse(x.p.start)) out.push({ id: x.t.id, start: new Date(st).toISOString(), mins: x.p.mins });
-    cursor = st + x.p.mins * 60e3;
-  }
-  return out;
-}
-
 let dsType = 'base'; // the day type open in the Day structure sheet
 let dsChain = Promise.resolve(); // Day structure saves, one after another
 // The day structure that applies on a date (its type, or off); null = none set.
@@ -522,7 +465,6 @@ function renderSetup() {
     return !suDrag && !suDraft && render();
   }
   if (!S || suDrag || suDraft || rowDrag) return;
-  const behindNow = behindToday();
   renderNowStrip();
   paintClearDone();
   // Until a Day structure is set: a quiet nudge (off-hours marks and
@@ -530,9 +472,6 @@ function renderSetup() {
   let dsLater = null;
   try { dsLater = localStorage.getItem('dsHintLater'); } catch {}
   $('su-dshint').hidden = !!S.settings.dayStructure || dsLater === S.todayDate || S.settings.appMode === 'light';
-  $('su-behind').hidden = !(behindNow.ids.size || behindNow.by > 10 * 60e3) || S.settings.appMode === 'light';
-  if (!$('su-behind').hidden)
-    $('su-behind').textContent = behindNow.ids.size ? `⚠️ ${behindNow.ids.size} behind` : `⚠️ ${dur(Math.ceil(behindNow.by / (5 * 60e3)) * 5 * 60e3)} over`;
   const now = new Date();
   $('su-structure').setAttribute('aria-pressed', String(!!(suSheet && suSheet.type === 'structure')));
   $('view-setup').classList.toggle('is-modal', setupMode);
@@ -550,7 +489,8 @@ function renderSetup() {
   tray.replaceChildren();
   if (!S.connected) tray.append(el('span', 'su-note', 'Connect Google Tasks in Settings to plan your tasks here.'));
   else {
-    const unplanned = S.today.open.filter((t) => !planOf('g:' + t.id));
+    const inTray = trayLists();
+    const unplanned = S.today.open.filter((t) => !planOf('g:' + t.id) && inTray.has(t.list || S.mainListId));
     for (const t of unplanned) {
       const m = metaOf('g:' + t.id);
       const tag = t.due ? (t.due === S.todayDate ? 'today' : t.due < S.todayDate ? 'overdue' : shortDay.format(new Date(t.due + 'T12:00:00'))) : null;
@@ -564,6 +504,8 @@ function renderSetup() {
     if (!unplanned.length) tray.append(el('span', 'su-note', 'Everything is planned. Click a free spot in a day to add one.'));
   }
 
+  paintTrayLists();
+  paintSpan();
   const [h0, h1] = suHours();
   const days = $('su-days');
   const keep = [days.scrollLeft, days.scrollTop];
@@ -826,7 +768,6 @@ function dayCard(i, now, h0, h1, { wide }) {
   // Started: one solid card for when you really worked on it (title inside),
   // with the plan left behind as a faint dashed outline in the same lane.
   // Cards that overlap sit side by side, like a calendar.
-  const behind = i === 0 ? behindToday() : { ids: new Set() };
   const dayWin = workWindows(d);
   const gaps = dayGaps(d);
   const items = []; // { a, b (minutes), nodes }
@@ -866,9 +807,8 @@ function dayCard(i, now, h0, h1, { wide }) {
       }
     }
     if (!real || later) {
-      const isBehind = behind.ids.has(t.id);
       const offHours = !t.done && outsideWork(dayWin, pa, pb);
-      const blk = el('div', 'su-block is-plan' + (running ? ' is-running' : '') + (p.mins <= 30 ? ' is-short' : '') + (t.done ? ' is-done' : '') + (isBehind ? ' is-behind' : '') + (offHours ? ' is-off' : ''));
+      const blk = el('div', 'su-block is-plan' + (running ? ' is-running' : '') + (p.mins <= 30 ? ' is-short' : '') + (t.done ? ' is-done' : '') + (offHours ? ' is-off' : ''));
       Object.assign(blk.dataset, { a: pa, b: pb, task: t.id });
       blk.style.top = px(pa) + 'px';
       blk.style.height = Math.max(p.mins * (HOUR / 60) - 2, 16) + 'px';
@@ -879,7 +819,7 @@ function dayCard(i, now, h0, h1, { wide }) {
       const gap = !t.done && !running ? gapIn(gaps, pa, pb) : null;
       if (gap) {
         const sp = el('button', 'su-cut', 'Remove gap');
-        sp.title = `Cut it at ${hm(d.getTime() + gap[0] * 60e3)}; the rest moves to ${hm(d.getTime() + gap[1] * 60e3)} as a second part (1/2, 2/2)`;
+        sp.title = `Cut it at ${hm(d.getTime() + gap[0] * 60e3)}; the rest moves to ${hm(d.getTime() + gap[1] * 60e3)} as a second part`;
         sp.addEventListener('pointerdown', (e) => e.stopPropagation());
         sp.addEventListener('click', async (e) => {
           e.stopPropagation();
@@ -896,19 +836,9 @@ function dayCard(i, now, h0, h1, { wide }) {
         blk.addEventListener('contextmenu', (e) => blockMenu(blk, t, e));
         blk.append(el('span', 'h'));
         blk.addEventListener('pointerdown', (e) => {
-          if (e.target.closest('.su-warnmark, .su-cut')) return;
+          if (e.target.closest('.su-cut')) return;
           beginDrag(e, { kind: 'task', task: t, mode: e.target.classList.contains('h') ? 'resize' : 'move', mins: p.mins, start: p.start, block: blk });
         });
-      }
-      if (isBehind) {
-        const w = el('span', 'su-warnmark', '⚠️');
-        w.title = 'Behind plan';
-        w.addEventListener('click', (e) => {
-          e.stopPropagation();
-          suSheet = { type: 'behind', id: t.id };
-          renderSetup();
-        });
-        blk.append(w);
       }
       items.push({ a: pa, b: pb, nodes: [blk] });
       continue;
@@ -1686,7 +1616,65 @@ function scrollDays(to) {
   if (to === 'today') {
     const t = days.querySelector('.su-day.is-today');
     if (t) days.scrollTo({ left: t.offsetLeft - cards[0].offsetLeft, behavior: 'smooth' });
-  } else days.scrollBy({ left: to * 7 * w, behavior: 'smooth' });
+  } else days.scrollBy({ left: to * weekDays() * w, behavior: 'smooth' });
+}
+
+// Week: how many days fill the view (1, 3 or 7); the arrows step that many.
+const weekDays = () => ([1, 3, 7].includes(S && S.settings.weekDays) ? S.settings.weekDays : 7);
+function paintSpan() {
+  const n = weekDays();
+  $('su-days').style.setProperty('--days-n', n);
+  $('view-setup').dataset.span = n;
+  document.querySelectorAll('#su-span button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
+  const word = n === 1 ? 'day' : n + ' days';
+  for (const [id, dir] of [['su-prev', 'Previous'], ['su-next', 'Next']]) ($(id).title = `${dir} ${word}`), $(id).setAttribute('aria-label', `${dir} ${word}`);
+}
+document.querySelectorAll('#su-span button').forEach((b) =>
+  b.addEventListener('click', async () => {
+    // Keep the first day in view where it is.
+    const days = $('su-days');
+    const first = [...days.querySelectorAll('.su-day')].find((c) => c.offsetLeft + c.offsetWidth > days.scrollLeft + 20);
+    S.settings.weekDays = +b.dataset.n;
+    paintSpan();
+    if (first) days.scrollLeft = first.offsetLeft - days.querySelector('.su-day').offsetLeft;
+    updateSetupRange();
+    const s = await api.updateSettings({ weekDays: +b.dataset.n });
+    if (s) S = s;
+  })
+);
+
+// The tray (tasks not on the calendar yet) takes tasks from the lists ticked
+// above it; none ticked by hand = every list shown.
+function trayLists() {
+  const all = shownLists().map((l) => l.id);
+  const v = S.settings.trayLists;
+  const ids = Array.isArray(v) ? all.filter((id) => v.includes(id)) : [];
+  return new Set(ids.length ? ids : all);
+}
+function paintTrayLists() {
+  const box = $('su-traylists');
+  const lists = shownLists();
+  box.hidden = lists.length < 2 || !S.connected;
+  if (box.hidden) return box.replaceChildren();
+  const on = trayLists();
+  box.replaceChildren(
+    ...lists.map((l) => {
+      const b = el('button', 'su-traylists__b', l.name);
+      b.setAttribute('aria-pressed', String(on.has(l.id)));
+      b.addEventListener('click', async () => {
+        const next = new Set(on);
+        if (next.has(l.id)) next.delete(l.id);
+        else next.add(l.id);
+        if (!next.size) return; // at least one
+        const ids = lists.map((x) => x.id).filter((id) => next.has(id));
+        S.settings.trayLists = ids.length === lists.length ? null : ids;
+        renderSetup();
+        const s = await api.updateSettings({ trayLists: S.settings.trayLists });
+        if (s) (S = s), renderSetup();
+      });
+      return b;
+    })
+  );
 }
 $('su-prev').addEventListener('click', () => scrollDays(-1));
 $('su-next').addEventListener('click', () => scrollDays(1));
@@ -2053,42 +2041,6 @@ function renderSheet() {
     return;
   }
 
-  if (suSheet.type === 'behind') {
-    const b = behindToday();
-    const t = suSheet.id && S.today.open.find((x) => x.id === suSheet.id);
-    const byMs = Math.max(Math.ceil(b.by / (5 * 60e3)) * 5 * 60e3, 5 * 60e3);
-    const choice = (title, desc, fn) => {
-      const c = el('button', 'choice');
-      c.append(el('b', null, title), el('span', null, desc));
-      c.addEventListener('click', async () => {
-        suSheet = null;
-        await fn();
-        render();
-      });
-      return c;
-    };
-    const items = [];
-    if (b.from !== null) {
-      items.push(choice('Re-plan from now', 'Missed blocks line up back to back from now; anything later only moves if it would overlap.', async () => (S = await api.planMany(replanFromNow(b)))));
-      if (byMs <= 3 * 3600e3)
-        items.push(choice(`Push the rest of today ${dur(byMs)}`, 'Everything from the first slip onwards moves later by the same amount.', async () => (S = await api.shiftPlan(new Date(b.from).toISOString(), byMs))));
-    }
-    if (t) {
-      const p = planOf('g:' + t.id);
-      items.push(
-        choice('Start it now', `Move "${t.title}" to now and start it.`, async () => {
-          S = await api.plan(t.id, { start: new Date(Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3).toISOString(), mins: p.mins });
-          await startWithClaim(t.id);
-        }),
-        choice('Move to tomorrow', 'Same time, tomorrow.', async () => (S = await api.plan(t.id, { start: new Date(Date.parse(p.start) + 86400e3).toISOString(), mins: p.mins }))),
-        choice('Take it off the plan', 'Keeps the task, removes the block.', async () => (S = await api.plan(t.id, null))),
-        choice('Delete the task', 'Gone from Google Tasks too.', async () => api.task('delete', t.id))
-      );
-    }
-    sheet.append(sheetTop(el('span', 'su-sheet__name', '⚠️ Behind plan')), el('p', 'when', t ? t.title : `About ${dur(byMs)} behind.`), ...items);
-    return;
-  }
-
   if (suSheet.type === 'break') {
     const b = (S.breaks || []).find((x) => x.id === suSheet.id);
     if (!b) return ((suSheet = null), (sheet.hidden = true));
@@ -2385,10 +2337,6 @@ function openDuplicate(t) {
   go.focus();
 }
 
-$('su-behind').addEventListener('click', () => {
-  suSheet = { type: 'behind', id: null };
-  renderSetup();
-});
 $('su-dshint-go').addEventListener('click', () => $('su-structure').click());
 $('su-dshint-x').addEventListener('click', () => {
   try { localStorage.setItem('dsHintLater', S.todayDate); } catch {}

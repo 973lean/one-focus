@@ -1,6 +1,13 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.86', date: '16 Dec 2026', items: [
+    'Planner → Week: show 1, 3 or 7 days (top right); the arrows step that many',
+    'Planner → Week: smaller cards in the tray and tighter blocks on the days',
+    'Planner → Week: pick which lists the tray takes tasks from (the list names above it)',
+    'Removed Behind plan (the ⚠️ button and marks)',
+    'Removed the 1/3, 2/3 numbering on tasks with the same name',
+  ]},
   { v: '0.85', date: '16 Dec 2026', items: [
     'Flex Tasks: the sort button now organises, as View\'s corner does: it clears finished tasks and sorts the rest by time, for each list the box shows',
     'Organise has a new sparkle icon, in Flex and View',

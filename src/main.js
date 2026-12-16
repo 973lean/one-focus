@@ -3150,6 +3150,9 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   if ('settingsMode' in patch) state.settings.settingsMode = patch.settingsMode === 'modal' ? 'modal' : 'inline';
   if ('appMode' in patch) state.settings.appMode = patch.appMode === 'light' ? 'light' : 'full';
   if ('cornerToday' in patch) state.settings.cornerToday = ['tl', 'tr', 'bl', 'br'].includes(patch.cornerToday) ? patch.cornerToday : 'off';
+  // Planner → Week: days in view (1, 3 or 7), and which lists the tray takes tasks from (null = all).
+  if ('weekDays' in patch) state.settings.weekDays = [1, 3, 7].includes(+patch.weekDays) ? +patch.weekDays : 7;
+  if ('trayLists' in patch) state.settings.trayLists = Array.isArray(patch.trayLists) ? patch.trayLists.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 20) : null;
   if ('startEarly' in patch) state.settings.startEarly = patch.startEarly === 'keep' ? 'keep' : 'push';
   if ('plannerTab' in patch) state.settings.plannerTab = ['today', 'week', 'tasks'].includes(patch.plannerTab) ? patch.plannerTab : 'today';
   if ('autoPlan' in patch) {
