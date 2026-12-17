@@ -765,9 +765,9 @@ function dayCard(i, now, h0, h1, { wide }) {
     col.append(g);
   }
   // Planned tasks. Not started: the plan as a dashed outline you can drag.
-  // Started: one solid card for when you really worked on it (title inside),
-  // with the plan left behind as a faint dashed outline in the same lane.
-  // Cards that overlap sit side by side, like a calendar.
+  // Started, not done: the same block, filling from the top as time is worked
+  // on it (a flat fill, the share of the plan used). Done: one solid card per
+  // stretch really worked. Cards that overlap sit side by side, like a calendar.
   const dayWin = workWindows(d);
   const gaps = dayGaps(d);
   const items = []; // { a, b (minutes), nodes }
@@ -790,30 +790,27 @@ function dayCard(i, now, h0, h1, { wide }) {
     const running = S.current && S.current.googleId === t.id;
     const pa = at(s.getTime());
     const pb = pa + p.mins;
-    // Started, paused, and the rest planned for later: the work so far is a
-    // plain record, and the rest is a normal dashed block you can move.
-    const later = real && !t.done && !running && pa >= at(real.end) - 1;
-    if (later) {
-      for (const g of segs) {
-        const ga = at(g.start);
-        const len = g.end - g.start;
-        const rec = el('div', 'su-block is-real' + (len <= 35 * 60e3 ? ' is-short' : ''));
-        Object.assign(rec.dataset, { a: ga, b: Math.max(at(g.end), ga + 1), task: t.id });
-        rec.style.top = px(ga) + 'px';
-        rec.style.height = Math.max((len / 60e3) * (HOUR / 60) - 2, 14) + 'px';
-        rec.append(titleWithSeries(el('span', 't', t.title), t), el('span', 'w', `${hm(g.start)}–${hm(g.end)} · ${hLen(len / 60e3)}`));
-        rec.title = `${t.title}\nWorked ${hm(g.start)}–${hm(g.end)} · ${hLen(len / 60e3)}`;
-        items.push({ a: ga, b: Math.max(at(g.end), ga + 1), nodes: [rec] });
-      }
-    }
-    if (!real || later) {
+    if (!real || !t.done) {
       const offHours = !t.done && outsideWork(dayWin, pa, pb);
       const blk = el('div', 'su-block is-plan' + (running ? ' is-running' : '') + (p.mins <= 30 ? ' is-short' : '') + (t.done ? ' is-done' : '') + (offHours ? ' is-off' : ''));
       Object.assign(blk.dataset, { a: pa, b: pb, task: t.id });
       blk.style.top = px(pa) + 'px';
       blk.style.height = Math.max(p.mins * (HOUR / 60) - 2, 16) + 'px';
-      blk.append(titleWithSeries(el('span', 't', t.title), t), el('span', 'w', (p.mins <= 20 ? hm(s) : `${hm(s)}–${hm(pEnd)}`) + ` · ${hLen(p.mins)}` + (m.repeat ? ' · ↻' : '') + (offHours ? ' · off hours' : '')));
+      const span = (p.mins <= 20 ? hm(s) : `${hm(s)}–${hm(pEnd)}`) + ` · `;
       blk.title = `${t.title}\n${hm(s)}–${hm(pEnd)} · ${hLen(p.mins)}` + (offHours ? '\nOutside your work hours (Day structure).' : '');
+      let len = hLen(p.mins);
+      if (real && !t.done) {
+        // Time worked so far fills the plan from the top; past the plan it's full.
+        const worked = segs.reduce((x, g) => x + (g.end - g.start), 0);
+        const over = worked - p.mins * 60e3;
+        const fill = el('div', 'su-fill' + (S.settings.colorTime && over > 60e3 ? ' is-over' : ''));
+        fill.style.height = Math.min(100, (worked / (p.mins * 60e3)) * 100) + '%';
+        blk.prepend(fill);
+        blk.classList.add('is-started');
+        len = over > 60e3 ? `${hLen(worked / 60e3)} · ${hLen(over / 60e3)} over` : `${hLen(worked / 60e3)} of ${hLen(p.mins)}`;
+        blk.title += `\nWorked ${segs.map((x) => `${hm(x.start)}–${x.live ? 'now' : hm(x.end)}`).join(', ')} · ${hLen(worked / 60e3)}`;
+      }
+      blk.append(titleWithSeries(el('span', 't', t.title), t), el('span', 'w', span + len + (m.repeat ? ' · ↻' : '') + (offHours ? ' · off hours' : '')));
       // Runs into a gap (a break, or between work blocks): Split on hover cuts
       // it there and moves the rest to after the gap, as a second task.
       const gap = !t.done && !running ? gapIn(gaps, pa, pb) : null;
@@ -843,22 +840,21 @@ function dayCard(i, now, h0, h1, { wide }) {
       items.push({ a: pa, b: pb, nodes: [blk] });
       continue;
     }
-    // One solid card per stretch you really worked on it; the title and the
-    // totals sit on the last one. Colour follows the running total: neutral
+    // Done: one solid card per stretch you really worked on it; the title and
+    // the totals sit on the last one. Colour follows the running total: neutral
     // until the planned time is used up, then a fade into red.
     const worked = segs.reduce((x, g) => x + (g.end - g.start), 0);
     const planMs = p.mins * 60e3;
     const overMs = worked - planMs;
-    const under = S.settings.colorTime && t.done && worked < planMs * 0.8;
-    const tail = (real.live ? 'so far ' : '') + hLen(worked / 60e3) + (overMs > 60e3 ? ` · ${hLen(overMs / 60e3)} over` : ` of ${hLen(p.mins)}`);
+    const under = S.settings.colorTime && worked < planMs * 0.8;
+    const tail = hLen(worked / 60e3) + (overMs > 60e3 ? ` · ${hLen(overMs / 60e3)} over` : ` of ${hLen(p.mins)}`);
     let before = 0;
-    const cards = [];
     segs.forEach((g, gi) => {
       const len = g.end - g.start;
       const ga = at(g.start);
       const last = gi === segs.length - 1;
       const short = len <= 35 * 60e3;
-      const blk = el('div', 'su-block is-real' + (g.live ? ' is-live' : '') + (running && g.live ? ' is-running' : '') + (short ? ' is-short' : '') + (t.done ? ' is-done' : '') + (under ? ' is-under' : ''));
+      const blk = el('div', 'su-block is-real is-done' + (short ? ' is-short' : '') + (under ? ' is-under' : ''));
       Object.assign(blk.dataset, { a: ga, b: Math.max(at(g.end), ga + 1), task: t.id });
       blk.style.top = px(ga) + 'px';
       blk.style.height = Math.max((len / 60e3) * (HOUR / 60) - 2, 14) + 'px';
@@ -867,40 +863,12 @@ function dayCard(i, now, h0, h1, { wide }) {
         blk.style.background = `linear-gradient(to bottom, #2F2F2F 0%, #2F2F2F ${from}%, #592F2C 100%)`;
       }
       before += len;
-      const span = `${hm(g.start)}–${g.live ? 'now' : hm(g.end)}`;
+      const span = `${hm(g.start)}–${hm(g.end)}`;
       blk.append(titleWithSeries(el('span', 't', t.title), t), el('span', 'w', last ? (short ? tail : `${span} · ${tail}`) : `${span} · ${hLen(len / 60e3)}`));
-      blk.title = `${t.title}\nPlanned ${hm(s)}–${hm(pEnd)} · ${hLen(p.mins)}\nWorked ${segs.map((x) => `${hm(x.start)}–${x.live ? 'now' : hm(x.end)}`).join(', ')} · ${hLen(worked / 60e3)}`;
-      if (t.done) undoOn(blk, t);
-      if (!t.done) {
-        // Not done: click for details (Length is there), drag to move the plan.
-        blk.style.cursor = 'grab';
-        blk.addEventListener('pointerdown', (e) => beginDrag(e, { kind: 'task', task: t, mode: 'move', mins: p.mins, start: p.start, block: blk }));
-        blk.addEventListener('contextmenu', (e) => blockMenu(blk, t, e));
-      }
-      cards.push({ a: ga, b: Math.max(at(g.end), ga + 1), nodes: [blk] });
+      blk.title = `${t.title}\nPlanned ${hm(s)}–${hm(pEnd)} · ${hLen(p.mins)}\nWorked ${segs.map((x) => `${hm(x.start)}–${hm(x.end)}`).join(', ')} · ${hLen(worked / 60e3)}`;
+      undoOn(blk, t);
+      items.push({ a: ga, b: Math.max(at(g.end), ga + 1), nodes: [blk] });
     });
-    // The plan outline (unfinished tasks only) rides with the stretch it overlaps most.
-    if (!t.done) {
-      const ghost = el('div', 'su-planghost');
-      ghost.style.top = px(pa) + 'px';
-      ghost.style.height = Math.max(p.mins * (HOUR / 60) - 2, 6) + 'px';
-      ghost.append(el('span', 'w'));
-      // The planned end can be dragged even mid-task (on top of the card).
-      const end = el('div', 'su-planend');
-      end.style.top = px(pb) - 6 + 'px';
-      end.title = `Planned end ${hm(pEnd)} · drag to change the plan`;
-      end.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        beginDrag(e, { kind: 'task', task: t, mode: 'resize', mins: p.mins, start: p.start, block: ghost });
-      });
-      const ov = (c) => Math.max(0, Math.min(c.b, pb) - Math.max(c.a, pa));
-      const host = cards.reduce((x, c) => (ov(c) > ov(x) ? c : x), cards[0]);
-      host.nodes.unshift(ghost);
-      host.nodes.push(end);
-      host.a = Math.min(host.a, pa);
-      host.b = Math.max(host.b, pb);
-    }
-    items.push(...cards);
   }
   // The running unplanned task: one solid card per stretch worked on it today.
   if (runLoose) {

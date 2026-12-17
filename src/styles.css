@@ -762,6 +762,11 @@ label.st-row { cursor: pointer; }
 .su-block.is-plan { background: rgba(245, 245, 244, 0.03); box-shadow: none; border: 1px dashed rgba(245, 245, 244, 0.3); padding: 4px 8px; }
 .su-block.is-plan:hover { background: rgba(245, 245, 244, 0.07); }
 .su-block.is-plan.is-done { opacity: 0.55; }
+/* Started, not done: time worked fills the plan from the top. Flat and still: no rounded leading edge, no motion. */
+.su-fill { position: absolute; left: 0; right: 0; top: 0; background: rgba(245, 245, 244, 0.17); pointer-events: none; }
+.su-fill.is-over { background: rgba(228, 104, 96, 0.24); }
+.su-block.is-started { border-style: solid; border-color: rgba(245, 245, 244, 0.22); }
+.su-block.is-started > .t, .su-block.is-started > .w { position: relative; }
 /* What really happened: solid, no outline, the title lives here. */
 /* Opaque, so the plan outline only peeks out where the plan was longer. */
 .su-block.is-real { z-index: 2; background: #2F2F2F; box-shadow: none; cursor: default; }
@@ -1057,10 +1062,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .st-key input:focus { border-color: var(--fg-tertiary); outline: 0; }
 
 /* Started task: its planned end is a thin handle you can drag. */
-.su-planend { position: absolute; left: 0; right: 0; height: 12px; z-index: 4; cursor: ns-resize; touch-action: none; }
-.su-day.is-wide .su-planend { right: 14px; }
-.su-planend::after { content: ""; position: absolute; left: 50%; top: 5px; width: 28px; height: 2px; margin-left: -14px; border-radius: 1px; background: var(--fg-tertiary); opacity: 0; transition: opacity var(--dur) var(--ease); }
-.su-planend:hover::after, .su-col:hover .su-planend::after { opacity: 0.8; }
 .su-planghost .w { display: none; }
 .su-planghost.is-resizing { z-index: 5; border-color: var(--fg-tertiary); background: rgba(11, 11, 12, 0.6); }
 .su-planghost.is-resizing .w { display: block; position: absolute; bottom: 4px; left: 9px; font-size: 10px; color: var(--fg); font-variant-numeric: tabular-nums; }
@@ -1859,6 +1860,9 @@ button.fx-label:hover { color: var(--fg); }
 .flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan { background: rgba(11, 11, 12, 0.03); border-color: rgba(11, 11, 12, 0.3); }
 .flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan:hover { background: rgba(11, 11, 12, 0.07); }
 .flex.is-multi .fx-box[data-tone="white"] .su-planghost { border-color: rgba(11, 11, 12, 0.2); }
+.flex.is-multi .fx-box[data-tone="white"] .su-fill { background: rgba(11, 11, 12, 0.12); }
+.flex.is-multi .fx-box[data-tone="white"] .su-fill.is-over { background: rgba(200, 70, 60, 0.2); }
+.flex.is-multi .fx-box[data-tone="white"] .su-block.is-started { border-color: rgba(11, 11, 12, 0.25); }
 .flex.is-multi .fx-box[data-tone="white"] .su-sbreak, .flex.is-multi .fx-box[data-tone="white"] .su-block.is-plan.is-off { background: repeating-linear-gradient(135deg, rgba(11, 11, 12, 0.06) 0 4px, transparent 4px 9px); }
 .flex.is-multi .fx-box[data-tone="white"] .su-block.is-break { background: repeating-linear-gradient(135deg, rgba(11, 11, 12, 0.09) 0 5px, rgba(11, 11, 12, 0.03) 5px 11px); }
 

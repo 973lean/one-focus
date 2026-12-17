@@ -1427,6 +1427,11 @@ async function answerReminder(action) {
     push();
     return snapshot();
   }
+  if (r.kind === 'conflict') {
+    if (action === 'plan') openSetupWindow('today');
+    push();
+    return snapshot();
+  }
   if (r.kind === 'break') {
     if (action === 'start') takeBreak();
     else if (action === 'extend') state.breakTimer = Breaks.snooze(state.breakTimer, Date.now());
@@ -2804,12 +2809,33 @@ function pullPlanToNow(id) {
   if (!early && !late) return;
   const n = new Date();
   n.setSeconds(0, 0);
+  const moveRest = state.settings.startEarly !== 'keep';
+  const before = moveRest ? dayBlocks(localDate(n)) : [];
   m.plan.start = n.toISOString();
   m.goal = new Date(n.getTime() + m.plan.mins * 60e3).toISOString();
   // What it now sits on (the ones queued ahead of it, the one you left): moved
   // back after it, in order (Settings → Planner → Start early), or left.
-  settleDay(localDate(n), id, state.settings.startEarly !== 'keep');
+  settleDay(localDate(n), id, moveRest);
   store.save(state);
+  // Moved back past the end of the work day, or blocked by a Stays put one:
+  // say so quietly (the popup, no alarm) so you can rearrange in the Planner.
+  if (!moveRest) return;
+  const ds = state.settings.dayStructure && planning.structureOn(state.settings.dayStructure, n);
+  const workEnd = ds && !ds.off && /^\d{2}:\d{2}$/.test(ds.end || '') ? new Date(n).setHours(+ds.end.slice(0, 2), +ds.end.slice(3, 5), 0, 0) : Infinity;
+  const ids = planning.startConflicts(before, dayBlocks(localDate(n)), id, workEnd);
+  if (!ids.length) return;
+  const titles = ids.map((x) => (today.open.find((t) => t.id === x) || {}).title).filter(Boolean);
+  setReminder({ id: `conflict:${id}:${Date.now()}`, kind: 'conflict', title: titles[0] + (titles.length > 1 ? ` +${titles.length - 1} more` : ''), noEnd: workEnd === Infinity });
+}
+// Today's open planned blocks on a day, as [{ id, a, b }] (ms).
+function dayBlocks(day) {
+  const out = [];
+  for (const t of today.open || []) {
+    const p = state.taskMeta['g:' + t.id] && state.taskMeta['g:' + t.id].plan;
+    const a = p ? Date.parse(p.start) : NaN;
+    if (!Number.isNaN(a) && localDate(new Date(a)) === day) out.push({ id: t.id, a, b: a + p.mins * 60e3 });
+  }
+  return out;
 }
 
 // Started after sitting idle (from anywhere: Now, View, the Planner, a

@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.87', date: '17 Dec 2026', items: [
+    'Planner: a started task is no longer a separate card; its planned block fills from the top as you work on it (flat, no rounded edge)',
+    'Starting a task planned for later: if what moves back no longer fits the work day (or a Stays put block is in the way), a quiet popup names it, with Open Today to rearrange',
+  ]},
   { v: '0.86', date: '16 Dec 2026', items: [
     'Planner → Week: show 1, 3 or 7 days (top right); the arrows step that many',
     'Planner → Week: smaller cards in the tray and tighter blocks on the days',

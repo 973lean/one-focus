@@ -162,3 +162,17 @@ test('one column: with no anchor (several placed at once), overlaps resolve in t
   const day = [B('a', 540, 600), B('b', 570, 630), B('c', 630, 660)];
   assert.deepEqual(Plan.oneColumn(day, null), [{ id: 'b', a: 600 }, { id: 'c', a: 660 }]);
 });
+
+test('startConflicts: what was moved back past the work day, or still sits on the started one', () => {
+  const P = require('../src/plan.js');
+  // Started X early (now 0–60). A and B moved back; B now runs past the work day (end 300).
+  const before = [{ id: 'X', a: 200, b: 260 }, { id: 'A', a: 0, b: 120 }, { id: 'B', a: 120, b: 240 }];
+  const after = [{ id: 'X', a: 0, b: 60 }, { id: 'A', a: 60, b: 180 }, { id: 'B', a: 200, b: 320 }];
+  assert.deepStrictEqual(P.startConflicts(before, after, 'X', 300), ['B']);
+  // Everything still fits: nothing to say.
+  assert.deepStrictEqual(P.startConflicts(before, after, 'X', 400), []);
+  // Already past the end before the start: not this start's doing.
+  assert.deepStrictEqual(P.startConflicts([{ id: 'B', a: 280, b: 330 }], [{ id: 'X', a: 0, b: 60 }, { id: 'B', a: 280, b: 330 }], 'X', 300), []);
+  // A block that couldn't move (no room before midnight) still sits on the started one.
+  assert.deepStrictEqual(P.startConflicts([], [{ id: 'X', a: 0, b: 60 }, { id: 'S', a: 30, b: 90 }], 'X'), ['S']);
+});
