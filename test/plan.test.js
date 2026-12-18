@@ -176,3 +176,13 @@ test('startConflicts: what was moved back past the work day, or still sits on th
   // A block that couldn't move (no room before midnight) still sits on the started one.
   assert.deepStrictEqual(P.startConflicts([], [{ id: 'X', a: 0, b: 60 }, { id: 'S', a: 30, b: 90 }], 'X'), ['S']);
 });
+
+test('startConflicts: a longer block that already sat on a Stays put one says nothing new', () => {
+  const P = require('../src/plan.js');
+  // Running R 0–60 extended to 0–90; pinned S at 50–80 already overlapped it.
+  assert.deepStrictEqual(P.startConflicts([{ id: 'R', a: 0, b: 60 }, { id: 'S', a: 50, b: 80 }], [{ id: 'R', a: 0, b: 90 }, { id: 'S', a: 50, b: 80 }], 'R'), []);
+  // Extended into a Stays put block it didn't touch before: a conflict.
+  assert.deepStrictEqual(P.startConflicts([{ id: 'R', a: 0, b: 60 }, { id: 'S', a: 70, b: 80 }], [{ id: 'R', a: 0, b: 90 }, { id: 'S', a: 70, b: 80 }], 'R'), ['S']);
+  // No placed block (a shift): only what spills past the work day.
+  assert.deepStrictEqual(P.startConflicts([{ id: 'A', a: 200, b: 280 }], [{ id: 'A', a: 230, b: 310 }], null, 300), ['A']);
+});

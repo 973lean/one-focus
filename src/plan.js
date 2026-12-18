@@ -243,20 +243,23 @@
     return out;
   }
 
-  // Starting a task early brought its plan to now and moved the rest back:
-  // which of the rest no longer fit? blocks before / after: [{ id, a, b }].
-  // A block that now runs past the end of the work day (and didn't before), or
-  // still sits on the started one (a Stays put block, or no room before
-  // midnight), is a conflict. Returns their ids, earliest first.
+  // A day's blocks were moved (a start early, a drag, a longer block, +15m):
+  // which no longer fit? blocks before / after: [{ id, a, b }]; anchorId is
+  // the one you placed yourself (never counted). A block that now runs past
+  // the end of the work day (and didn't before), or newly sits on the placed
+  // one (a Stays put block, or no room before midnight), is a conflict.
+  // Returns their ids, earliest first.
   function startConflicts(before, after, anchorId, workEnd = Infinity) {
     const was = new Map(before.map((x) => [x.id, x]));
     const anc = after.find((x) => x.id === anchorId);
+    const ancWas = was.get(anchorId);
+    const on = (x, y) => !!y && x.a < y.b && x.b > y.a;
     return after
       .filter((x) => x.id !== anchorId && x.b > x.a)
       .filter((x) => {
         const w = was.get(x.id);
         const spills = x.b > workEnd && !(w && w.b > workEnd);
-        const sits = anc && x.a < anc.b && x.b > anc.a;
+        const sits = on(x, anc) && !(w && on(w, ancWas));
         return spills || sits;
       })
       .sort((x, y) => x.a - y.a)

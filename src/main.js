@@ -632,7 +632,7 @@ async function doSync() {
     // One column: the first sync tidies today and later days; new repeat copies settle once listed.
     let settled = 0;
     if (!settledAtStart) (settledAtStart = true), (settled += settleAll());
-    for (const [id, day] of settleSoon) if (today.open.some((t) => t.id === id)) settleSoon.delete(id), (settled += settleDay(day, null));
+    for (const [id, day] of settleSoon) if (today.open.some((t) => t.id === id)) settleSoon.delete(id), (settled += settleDay(day, null, false, { quiet: true }));
     if (settled) store.save(state);
     // Remember what was planned today, so past days in the Planner keep it.
     const planLog = planning.logPlans(state.planLog, [...today.open, ...today.done], state.taskMeta, localDate());
@@ -979,8 +979,31 @@ ipcMain.on('ui:ready', (e) => {
 // blocks never overlap. After a block is placed it keeps its time and whatever
 // is in its way moves later (Plan.oneColumn). Running, done and pinned blocks
 // stay put. Plans are local, so this changes nothing in Google.
-function settleDay(day, anchorId, force = false) {
-  if ((!force && !feat('oneColumn')) || !day) return 0;
+// After it settles: anything moved back past the end of that day's work day
+// (or left sitting on the block just placed) gets the quiet popup, so you can
+// rearrange. opt.before: the day as it was, when the caller moved blocks
+// itself first; opt.quiet: not a change you made (start-up, sync).
+function settleDay(day, anchorId, force = false, opt = {}) {
+  if (!day) return 0;
+  const before = opt.before || dayBlocks(day);
+  const n = force || feat('oneColumn') ? settleBlocks(day, anchorId) : 0;
+  if (!opt.quiet) spillCheck(day, anchorId, before);
+  return n;
+}
+function workEndOn(day) {
+  const [y, mo, d] = day.split('-').map(Number);
+  const ds = state.settings.dayStructure && planning.structureOn(state.settings.dayStructure, new Date(y, mo - 1, d, 12));
+  return ds && !ds.off && /^\d{2}:\d{2}$/.test(ds.end || '') ? new Date(y, mo - 1, d, +ds.end.slice(0, 2), +ds.end.slice(3, 5)).getTime() : Infinity;
+}
+function spillCheck(day, anchorId, before) {
+  const workEnd = workEndOn(day);
+  const ids = planning.startConflicts(before, dayBlocks(day), anchorId, workEnd);
+  if (!ids.length || light()) return;
+  const titles = ids.map((x) => (today.open.find((t) => t.id === x) || {}).title).filter(Boolean);
+  if (!titles.length) return;
+  setReminder({ id: `conflict:${day}:${ids.join(',')}:${Date.now()}`, kind: 'conflict', title: titles[0] + (titles.length > 1 ? ` +${titles.length - 1} more` : ''), noEnd: workEnd === Infinity, day });
+}
+function settleBlocks(day, anchorId) {
   const [y, mo, d] = day.split('-').map(Number);
   const dayEnd = new Date(y, mo - 1, d + 1).getTime();
   const curId = state.current && !isHold(state.current) ? state.current.googleId : null;
@@ -1025,7 +1048,7 @@ function settleAll() {
     if (day && day >= localDate()) days.add(day);
   }
   let n = 0;
-  for (const day of days) n += settleDay(day, null);
+  for (const day of days) n += settleDay(day, null, false, { quiet: true });
   return n;
 }
 // Plans made away from these paths (the next copy of a repeating task) settle
@@ -1063,6 +1086,7 @@ ipcMain.handle('plan:shift', (_e, fromIso, raw) => {
   const from = Date.parse(fromIso);
   if (!ms || Number.isNaN(from) || Math.abs(ms) > 12 * 3600e3) return snapshot();
   const day = localDate(new Date(from));
+  const before = dayBlocks(day);
   for (const t of today.open) {
     const m = state.taskMeta['g:' + t.id];
     if (!m || !m.plan) continue;
@@ -1075,7 +1099,7 @@ ipcMain.handle('plan:shift', (_e, fromIso, raw) => {
     const s = Date.parse(b.start);
     if (s >= from && localDate(new Date(s)) === day) b.start = new Date(s + ms).toISOString();
   }
-  settleDay(day, null);
+  settleDay(day, null, false, { before });
   store.save(state);
   push();
   return snapshot();
@@ -1428,7 +1452,7 @@ async function answerReminder(action) {
     return snapshot();
   }
   if (r.kind === 'conflict') {
-    if (action === 'plan') openSetupWindow('today');
+    if (action === 'plan') openSetupWindow(!r.day || r.day === localDate() ? 'today' : 'week');
     push();
     return snapshot();
   }
@@ -2505,6 +2529,7 @@ function extendCurrent(rawMins) {
   if (m.plan) m.plan.mins = Math.min(12 * 60, Math.round((newEnd - Date.parse(m.plan.start)) / 60e3));
   m.added = (m.added || 0) + mins;
   const day = localDate();
+  const before = dayBlocks(day);
   for (const t of today.open) {
     if (t.id === cur.googleId) continue;
     const tm = state.taskMeta['g:' + t.id];
@@ -2514,7 +2539,7 @@ function extendCurrent(rawMins) {
     tm.plan.start = new Date(st + shift).toISOString();
     tm.goal = new Date(st + shift + tm.plan.mins * 60e3).toISOString();
   }
-  settleDay(day, cur.googleId); // around pinned ones too
+  settleDay(day, cur.googleId, false, { before }); // around pinned ones too
   store.save(state);
   push();
 }
@@ -2647,6 +2672,7 @@ ipcMain.handle('goals:shift', (_e, raw) => {
   const cur = state.current && !isHold(state.current) ? state.current : null;
   const curGoal = cur && state.taskMeta[cur.key] && state.taskMeta[cur.key].goal;
   const base = curGoal ? Date.parse(curGoal) : Date.now();
+  const before = dayBlocks(localDate());
   const keys = new Set(today.open.map((t) => 'g:' + t.id));
   if (cur) keys.add(cur.key);
   for (const k of keys) {
@@ -2656,6 +2682,7 @@ ipcMain.handle('goals:shift', (_e, raw) => {
       if (m.plan) m.plan.start = new Date(Date.parse(m.plan.start) + ms).toISOString(); // planned blocks move too
     }
   }
+  if (ms > 0) spillCheck(localDate(), cur && cur.googleId, before);
   store.save(state);
   push();
   return snapshot();
@@ -2809,23 +2836,12 @@ function pullPlanToNow(id) {
   if (!early && !late) return;
   const n = new Date();
   n.setSeconds(0, 0);
-  const moveRest = state.settings.startEarly !== 'keep';
-  const before = moveRest ? dayBlocks(localDate(n)) : [];
   m.plan.start = n.toISOString();
   m.goal = new Date(n.getTime() + m.plan.mins * 60e3).toISOString();
   // What it now sits on (the ones queued ahead of it, the one you left): moved
   // back after it, in order (Settings → Planner → Start early), or left.
-  settleDay(localDate(n), id, moveRest);
+  settleDay(localDate(n), id, state.settings.startEarly !== 'keep');
   store.save(state);
-  // Moved back past the end of the work day, or blocked by a Stays put one:
-  // say so quietly (the popup, no alarm) so you can rearrange in the Planner.
-  if (!moveRest) return;
-  const ds = state.settings.dayStructure && planning.structureOn(state.settings.dayStructure, n);
-  const workEnd = ds && !ds.off && /^\d{2}:\d{2}$/.test(ds.end || '') ? new Date(n).setHours(+ds.end.slice(0, 2), +ds.end.slice(3, 5), 0, 0) : Infinity;
-  const ids = planning.startConflicts(before, dayBlocks(localDate(n)), id, workEnd);
-  if (!ids.length) return;
-  const titles = ids.map((x) => (today.open.find((t) => t.id === x) || {}).title).filter(Boolean);
-  setReminder({ id: `conflict:${id}:${Date.now()}`, kind: 'conflict', title: titles[0] + (titles.length > 1 ? ` +${titles.length - 1} more` : ''), noEnd: workEnd === Infinity });
 }
 // Today's open planned blocks on a day, as [{ id, a, b }] (ms).
 function dayBlocks(day) {

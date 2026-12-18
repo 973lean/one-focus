@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.88', date: '18 Dec 2026', items: [
+    'The No room left popup now comes up whenever something pushes tasks past the end of the work day, not only a start early: dragging or lengthening a block, +15m / +30m, a split, the Log\'s shift buttons',
+    'It also comes up when a longer block runs into a Stays put one it didn\'t touch before',
+    'Open Today goes to Week when the clash is on another day',
+  ]},
   { v: '0.87', date: '17 Dec 2026', items: [
     'Planner: a started task is no longer a separate card; its planned block fills from the top as you work on it (flat, no rounded edge)',
     'Starting a task planned for later: if what moves back no longer fits the work day (or a Stays put block is in the way), a quiet popup names it, with Open Today to rearrange',
