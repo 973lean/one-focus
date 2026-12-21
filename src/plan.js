@@ -212,8 +212,11 @@
   // other block in the way moves later, in order, just far enough (a block it
   // pushes into is pushed on in turn). Nothing moves earlier; a block that would
   // run past dayEnd stays where it was. Returns [{ id, a }] for the ones that moved.
+  // anchorId can also be a list (a group moved together): those are placed
+  // first, earliest first, each as one anchor.
   function oneColumn(blocks, anchorId, dayEnd = Infinity) {
-    const busy = blocks.filter((x) => x.fixed && x.id !== anchorId && x.b > x.a).map((x) => [x.a, x.b]);
+    const anchors = new Set([].concat(anchorId == null ? [] : anchorId));
+    const busy = blocks.filter((x) => x.fixed && !anchors.has(x.id) && x.b > x.a).map((x) => [x.a, x.b]);
     // The earliest start at or after t where len fits without touching busy.
     const firstFree = (t, len) => {
       for (let guard = 0; guard < 1000; guard++) {
@@ -224,15 +227,14 @@
       return t;
     };
     const out = [];
-    const anchor = blocks.find((x) => x.id === anchorId);
-    if (anchor) {
+    for (const anchor of blocks.filter((x) => anchors.has(x.id)).sort((x, y) => x.a - y.a)) {
       const len = anchor.b - anchor.a;
       let t = firstFree(anchor.a, len);
       if (t + len > dayEnd) t = anchor.a;
       if (t !== anchor.a) out.push({ id: anchor.id, a: t });
       busy.push([t, t + len]);
     }
-    const rest = blocks.filter((x) => !x.fixed && x.id !== anchorId).sort((x, y) => x.a - y.a || x.b - y.b);
+    const rest = blocks.filter((x) => !x.fixed && !anchors.has(x.id)).sort((x, y) => x.a - y.a || x.b - y.b);
     for (const x of rest) {
       const len = x.b - x.a;
       let t = firstFree(x.a, len);
@@ -328,16 +330,16 @@
   // one (a Stays put block, or no room before midnight), is a conflict.
   // Returns their ids, earliest first.
   function startConflicts(before, after, anchorId, workEnd = Infinity) {
+    const anchors = new Set([].concat(anchorId == null ? [] : anchorId));
     const was = new Map(before.map((x) => [x.id, x]));
-    const anc = after.find((x) => x.id === anchorId);
-    const ancWas = was.get(anchorId);
+    const ancs = after.filter((x) => anchors.has(x.id));
     const on = (x, y) => !!y && x.a < y.b && x.b > y.a;
     return after
-      .filter((x) => x.id !== anchorId && x.b > x.a)
+      .filter((x) => !anchors.has(x.id) && x.b > x.a)
       .filter((x) => {
         const w = was.get(x.id);
         const spills = x.b > workEnd && !(w && w.b > workEnd);
-        const sits = on(x, anc) && !(w && on(w, ancWas));
+        const sits = ancs.some((anc) => on(x, anc) && !(w && on(w, was.get(anc.id))));
         return spills || sits;
       })
       .sort((x, y) => x.a - y.a)

@@ -8,6 +8,21 @@
 const HOUR = 48; // px per hour
 const SNAP = 15; // minutes
 let suDrag = null;
+// Ctrl / ⌘ + click on planned blocks: a group, moved together by dragging any one of them.
+const suSel = new Set();
+function toggleSel(id) {
+  if (suSel.has(id)) suSel.delete(id);
+  else suSel.add(id);
+  paintSel();
+}
+function clearSel() {
+  if (!suSel.size) return;
+  suSel.clear();
+  paintSel();
+}
+function paintSel() {
+  document.querySelectorAll('.su-block.is-plan[data-task]').forEach((b) => b.classList.toggle('is-selected', suSel.has(b.dataset.task)));
+}
 let suDraft = null; // an open "new task here" field: re-renders wait for it
 let suSheet = null; // { type: 'task', id } | { type: 'break', id } | { type: 'structure' }
 
@@ -809,6 +824,7 @@ function dayCard(i, now, h0, h1, { wide }) {
   col.style.height = (h1 - h0) * HOUR + 'px';
   // Click an empty spot: type a task right there (like a calendar).
   col.addEventListener('click', (e) => {
+    if (suSel.size && !e.target.closest('.su-block')) return clearSel();
     if (suDraft || suDrag || Date.now() - suDragEnded < 500 || !feat('clickCreate') || e.target.closest('.su-block, .su-break, .su-actual, .su-draft, button')) return;
     if (S.settings.appMode === 'light' || !S.connected || i < 0) return;
     const y = e.clientY - col.getBoundingClientRect().top;
@@ -957,9 +973,18 @@ function dayCard(i, now, h0, h1, { wide }) {
       if (!t.done) {
         blk.addEventListener('contextmenu', (e) => blockMenu(blk, t, e));
         blk.append(el('span', 'h'));
+        if (suSel.has(t.id)) blk.classList.add('is-selected');
         blk.addEventListener('pointerdown', (e) => {
           if (e.target.closest('.su-cut')) return;
-          beginDrag(e, { kind: 'task', task: t, mode: e.target.classList.contains('h') ? 'resize' : 'move', mins: p.mins, start: p.start, block: blk });
+          if ((e.ctrlKey || e.metaKey) && e.button === 0 && !running) {
+            e.preventDefault();
+            e.stopPropagation();
+            return toggleSel(t.id);
+          }
+          // Dragging one of a group moves the group; anything else starts over.
+          const group = suSel.has(t.id) && suSel.size > 1 && !e.target.classList.contains('h');
+          if (!group) clearSel();
+          beginDrag(e, { kind: 'task', task: t, mode: e.target.classList.contains('h') ? 'resize' : 'move', mins: p.mins, start: p.start, block: blk, group });
         });
       }
       items.push({ a: pa, b: pb, nodes: [blk] });
@@ -1865,7 +1890,8 @@ function onDragMove(e) {
   }
   if (d.block) d.block.classList.add('is-dragging');
   if (!d.ghost) {
-    d.ghost = el('div', 'su-ghost', d.kind === 'break' ? 'Break' : d.task.title);
+    d.ghost = el('div', 'su-ghost', d.kind === 'break' ? 'Break' : d.group ? `${suSel.size} tasks` : d.task.title);
+    if (d.group) document.querySelectorAll('.su-block.is-selected').forEach((b) => b.classList.add('is-dragging'));
     document.body.append(d.ghost);
   }
   d.ghost.style.left = e.clientX + 'px';
@@ -1875,7 +1901,21 @@ function onDragMove(e) {
   $('su-tray').classList.remove('is-drop');
   const t = targetAt(e.clientX, e.clientY);
   if (t.list && d.kind === 'task') t.list.classList.add('is-drop');
-  if (t.col) {
+  if (t.col && d.group) {
+    const moves = groupMoves(d, dateAt(t.col.dataset.day, colMinutes(t.col, e.clientY, d)).getTime());
+    const ok = groupFits(moves);
+    for (const mv of moves) {
+      const s0 = new Date(mv.start);
+      const col = document.querySelector(`#su-days .su-col[data-day="${ld(s0)}"], #fx-map .su-col[data-day="${ld(s0)}"]`);
+      if (!col) continue;
+      const min = s0.getHours() * 60 + s0.getMinutes();
+      const p = el('div', 'su-preview' + (ok ? '' : ' is-bad'));
+      p.style.top = (min - +col.dataset.h0 * 60) * (HOUR / 60) + 'px';
+      p.style.height = mv.mins * (HOUR / 60) - 2 + 'px';
+      if (mv.id === d.task.id) p.append(el('span', null, `${hm(s0)} · ${moves.length} tasks`));
+      col.append(p);
+    }
+  } else if (t.col) {
     const m = colMinutes(t.col, e.clientY, d);
     const p = el('div', 'su-preview');
     p.style.top = (m - +t.col.dataset.h0 * 60) * (HOUR / 60) + 'px';
@@ -1884,6 +1924,20 @@ function onDragMove(e) {
     t.col.append(p);
   } else if (t.head && d.mode === 'move') $('su-tray').classList.add('is-drop');
 }
+
+// A group drag: every selected block moves by the same time as the one
+// dragged (across days too). [{ id, task, start (ms), mins }] at the new time.
+function groupMoves(d, newStart) {
+  const delta = newStart - Date.parse(d.start);
+  const out = [];
+  for (const id of suSel) {
+    const t = S.today.open.find((x) => x.id === id);
+    const p = planOf('g:' + id);
+    if (t && p) out.push({ id, task: t, start: Date.parse(p.start) + delta, mins: p.mins });
+  }
+  return out;
+}
+const groupFits = (moves) => moves.every((m) => ld(new Date(m.start)) >= S.todayDate && ld(new Date(m.start)) === ld(new Date(m.start + m.mins * 60e3 - 1)));
 
 async function onDragEnd(e) {
   const d = suDrag;
@@ -1897,6 +1951,7 @@ async function onDragEnd(e) {
   // The release after a drag also fires a click on the column: not a "new task here".
   if (d.moved) suDragEnded = Date.now();
   if (!d.moved) {
+    if (d.group) clearSel();
     // A click, not a drag: open details.
     if (d.kind === 'task') suSheet = { type: 'task', id: d.task.id };
     else if (d.id) suSheet = { type: 'break', id: d.id };
@@ -1908,7 +1963,24 @@ async function onDragEnd(e) {
     if (!(await askRepeat(d.task))) return render();
   }
   if (d.mode === 'resize') S = await save(d.start, d.mins);
-  else {
+  else if (d.group) {
+    const t = targetAt(e.clientX, e.clientY);
+    const ids = [...suSel];
+    if (t.col && t.col.dataset.day >= S.todayDate) {
+      const moves = groupMoves(d, dateAt(t.col.dataset.day, colMinutes(t.col, e.clientY, d)).getTime());
+      if (!groupFits(moves)) return render();
+      // Repeating ones change this time only, as a single drag's "This one".
+      for (const m of moves) if (metaOf('g:' + m.id).repeat) S = await api.repeatScope(m.id, 'one');
+      S = await api.planMany(moves.map((m) => ({ id: m.id, start: new Date(m.start).toISOString(), mins: m.mins })));
+    } else if (t.head) {
+      for (const id of ids) S = await api.plan(id, null);
+      clearSel();
+    } else if (t.list) {
+      for (const id of ids) await api.task('setDay', id, t.list.dataset.day);
+      clearSel();
+    }
+    return render();
+  } else {
     const t = targetAt(e.clientX, e.clientY);
     // Past days are view-only.
     if (t.col && t.col.dataset.day >= S.todayDate) S = await save(dateAt(t.col.dataset.day, colMinutes(t.col, e.clientY, d)).toISOString(), d.mins);
@@ -1923,6 +1995,10 @@ async function onDragEnd(e) {
   }
   render();
 }
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && suSel.size && !e.target.closest('input, textarea')) clearSel();
+});
 
 // ---------- Setup side sheet: task details, a break, or the day structure ----------
 

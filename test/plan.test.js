@@ -254,3 +254,13 @@ test('fitWork: keeps blocks inside work hours; pushes, then shrinks, then takes 
   assert.deepEqual(Plan.fitWork([B('a', 600, 660)], work, [[600, 630]]), { moved: [{ id: 'a', a: 630, len: 60 }], off: [] });
   assert.deepEqual(Plan.fitWork([B('old', 450, 480)], work, [], 600), { moved: [], off: [] });
 });
+
+test('oneColumn: a group moved together anchors as one', () => {
+  const B = (id, a, b, fixed = false) => ({ id, a, b, fixed });
+  // x and y were dropped together onto a and b: both keep their times, a and b move after them in order.
+  assert.deepEqual(
+    Plan.oneColumn([B('a', 600, 660), B('b', 660, 720), B('x', 600, 630), B('y', 630, 660)], ['x', 'y']),
+    [{ id: 'a', a: 660 }, { id: 'b', a: 720 }],
+  );
+  assert.deepEqual(Plan.startConflicts([], [B('x', 600, 630), B('y', 630, 660), B('p', 640, 700)], ['x', 'y']), ['p']);
+});

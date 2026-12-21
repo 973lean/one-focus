@@ -1114,9 +1114,14 @@ const settleSoon = new Map();
 let settledAtStart = false;
 
 // Re-plan several blocks at once ([{ id, start, mins }]); dates follow in the background.
+// A group moved together (Ctrl-click several, drag one): they keep their
+// new times and what they land on moves out of their way.
 ipcMain.handle('plan:many', async (_e, list) => {
   const moved = [];
-  for (const it of Array.isArray(list) ? list.slice(0, 60) : []) {
+  const items = (Array.isArray(list) ? list.slice(0, 60) : []).filter((it) => it && !Number.isNaN(Date.parse(it.start)));
+  const befores = new Map();
+  for (const day of new Set(items.map((it) => localDate(new Date(it.start))))) befores.set(day, dayBlocks(day));
+  for (const it of items) {
     if (!it || Number.isNaN(Date.parse(it.start))) continue;
     const key = 'g:' + it.id;
     const meta = (state.taskMeta[key] = { ...(state.taskMeta[key] || {}) });
@@ -1125,9 +1130,11 @@ ipcMain.handle('plan:many', async (_e, list) => {
     meta.goal = new Date(Date.parse(it.start) + mins * 60e3).toISOString();
     moved.push({ id: it.id, day: localDate(new Date(it.start)) });
   }
-  for (const day of new Set(moved.map((m) => m.day))) settleDay(day, null);
+  for (const day of new Set(moved.map((m) => m.day))) settleDay(day, moved.filter((m) => m.day === day).map((m) => m.id), false, { before: befores.get(day) });
   store.save(state);
   for (const m of moved) {
+    const t = today.open.find((x) => x.id === m.id);
+    if (t && t.due === m.day) continue; // same day: nothing to tell Google
     editLocally(m.id, { due: m.day });
     followDue(m.id);
     const lst = listFor(m.id);

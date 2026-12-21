@@ -2111,3 +2111,8 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .su-list .su-list__add { font-size: 13px !important; --add-y: 8px; }
 .su-list:hover .su-list__add { opacity: 1; }
 #view-setup[data-tab="week"] .su-day.is-list .su-list__row { padding: 6px 5px; font-size: 12px; }
+
+/* Group select (Ctrl / ⌘ + click): a ring in primary ink; a group that
+   wouldn't fit (a day gone, past midnight) previews in tertiary. */
+.su-block.is-plan.is-selected { box-shadow: 0 0 0 1.5px var(--fg-secondary); border-color: transparent; color: var(--fg); }
+.su-preview.is-bad { opacity: 0.35; }

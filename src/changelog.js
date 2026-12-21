@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.92', date: '21 Dec 2026', items: [
+    'Planner: Ctrl-click (⌘ on Mac) planned blocks to select several, on any day; drag one of them and they all move together, keeping their spacing (across days too)',
+    'What they land on moves out of their way; drop the group on the tray to unplan them all, or on a list day to set them for that day',
+    'Esc or a click on an empty spot clears the selection',
+  ]},
   { v: '0.91', date: '21 Dec 2026', items: [
     'Settings → Planner → Work hours: Keep inside (the default) or Allow outside',
     'Keep inside: tasks stay within your Structure\'s work hours. When a task runs over, the ones after it move later in order (whole, past lunch or a Stays put block); with no room left the last ones shrink, and under 30m they come off the calendar (back in the tray, still on that day), with a quiet popup',
