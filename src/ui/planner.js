@@ -36,8 +36,9 @@ const repeatLabel = (rule, fromKey) => window.Plan.describe(rule, fromKey);
 const SETUP_AHEAD = 30; // days you can plan ahead
 const SETUP_BACK = 30; // past days you can look back on
 // Past days: also show what was planned (dashed outlines). Remembered.
-let pastPlans = false;
-try { pastPlans = localStorage.getItem('pastPlans') === '1'; } catch {}
+let pastPlans = true;
+// Past days show what was planned (not only what got done) unless you hide it.
+try { pastPlans = localStorage.getItem('pastPlans') !== '0'; } catch { pastPlans = true; }
 const toMin = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
@@ -541,14 +542,18 @@ function renderSetup() {
       for (const c of nc.children) if (c.dataset.list in colKeep.y) c.scrollTop = colKeep.y[c.dataset.list];
     }
   } else if (planTab === 'today') {
-    const today = dayCard(0, now, h0, h1, { wide: true });
-    const foot = compactFoot(now);
-    if (foot) today.append(foot);
+    const today = dayCard(0, now, h0, h1, { wide: true, planner: true });
+    dayFoot(today, now);
     days.append(today, todaySummary());
     nearCompact();
   } else {
     // Past days (view-only: what you did, and what you'd planned) to a month ahead.
-    for (let i = -SETUP_BACK; i <= SETUP_AHEAD; i++) days.append(dayCard(i, now, h0, h1, {}));
+    for (let i = -SETUP_BACK; i <= SETUP_AHEAD; i++) {
+      const card = dayCard(i, now, h0, h1, {});
+      if (i >= 0) dayFoot(card, now);
+      days.append(card);
+    }
+    nearCompact();
   }
   const f = typing && adds()[typing.i];
   if (f) {
@@ -565,40 +570,81 @@ function renderSetup() {
 // Compact: a pill at the bottom of Today, shown with the pointer near it.
 // It closes the gaps: what's still to come today moves up, in order, inside
 // the work hours. Then it offers Undo for a few seconds.
-let compactUndoUntil = 0;
+// At the bottom of each day (Today, and Week's days from today on), shown
+// with the pointer near it. A day with times: Compact closes the gaps (what's
+// left moves up, in order, within your work hours), then offers Undo for a
+// few seconds. A day as a list: Auto map gives its tasks types, lengths and
+// times (Claude helps with the ones it can't tell), and shows it as Times.
+const compactUndo = {}; // day -> until (ms)
+const footMsg = {}; // day -> { text, until }: what Auto map or Compact had to say
 let compactPointer = null; // the last pointer position over the Planner
-function compactFoot(now) {
-  if (S.settings.appMode === 'light' || !S.connected) return null;
-  const undo = Date.now() < compactUndoUntil;
-  const ahead = S.today.open.some((t) => {
-    const m = metaOf('g:' + t.id);
-    return m.plan && !m.pinned && ld(new Date(m.plan.start)) === S.todayDate && Date.parse(m.plan.start) > now.getTime() && !(S.current && S.current.googleId === t.id);
-  });
-  if (!ahead && !undo) return null;
+const ICON_MAGIC = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2l1.05 2.75L9.8 5 7.05 6.05 6 8.8 4.95 6.05 2.2 5l2.75-1.05z"/><path d="M9.6 8.4l.45 1.15 1.15.45-1.15.45-.45 1.15-.45-1.15L8 10l1.15-.45z"/></svg>';
+function dayFoot(card, now) {
+  if (S.settings.appMode === 'light' || !S.connected) return;
+  const key = card.dataset.day;
+  const isList = card.classList.contains('is-list');
+  const msg = footMsg[key] && Date.now() < footMsg[key].until ? footMsg[key].text : null;
   const foot = el('div', 'su-day__foot');
-  const b = el('button', 'su-compact', undo ? 'Undo' : 'Compact');
-  b.title = undo ? 'Put the tasks back where they were' : 'Close the gaps: move what\'s left today up, in order, within your work hours';
-  b.addEventListener('click', async () => {
-    b.disabled = true;
-    const was = S.today.open.map((t) => (planOf('g:' + t.id) || {}).start).join();
-    S = await api.planCompact(undo);
-    const moved = S.today.open.map((t) => (planOf('g:' + t.id) || {}).start).join() !== was;
-    compactUndoUntil = !undo && moved ? Date.now() + 10e3 : 0;
-    if (compactUndoUntil) setTimeout(() => renderSetup(), 10.1e3);
-    render();
-  });
-  foot.append(b);
-  return foot;
+  if (msg) {
+    // What Auto map had to say (Claude unreachable, some didn't fit), for a few seconds.
+    const n = el('span', 'su-compact su-automap is-note');
+    n.innerHTML = ICON_MAGIC;
+    n.append(el('span', null, msg));
+    foot.append(n);
+    return card.append(foot);
+  }
+  if (isList) {
+    const loose = S.today.open.filter((t) => t.due === key && !planOf('g:' + t.id));
+    if (!loose.length) return;
+    const b = el('button', 'su-compact su-automap');
+    b.innerHTML = ICON_MAGIC;
+    b.append(el('span', null, 'Auto map'));
+    b.title = 'Give these tasks a length from their type and lay them out in your work hours, in this order';
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      b.classList.add('is-busy');
+      b.lastChild.textContent = 'Mapping…';
+      const r = await api.autoMap(key);
+      const bits = [r.error, r.left ? `${r.left} didn’t fit` : null].filter(Boolean);
+      if (bits.length) {
+        footMsg[key] = { text: bits.join(' · '), until: Date.now() + 6e3 };
+        setTimeout(() => renderSetup(), 6.1e3);
+      }
+      render();
+    });
+    foot.append(b);
+  } else {
+    const undo = Date.now() < (compactUndo[key] || 0);
+    const ahead = S.today.open.some((t) => {
+      const m = metaOf('g:' + t.id);
+      return m.plan && !m.pinned && ld(new Date(m.plan.start)) === key && (key !== S.todayDate || Date.parse(m.plan.start) > now.getTime()) && !(S.current && S.current.googleId === t.id);
+    });
+    if (!ahead && !undo) return;
+    const b = el('button', 'su-compact', undo ? 'Undo' : 'Compact');
+    b.title = undo ? 'Put the tasks back where they were' : 'Close the gaps: move this day\'s tasks up, in order, within your work hours';
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      const was = S.today.open.map((t) => (planOf('g:' + t.id) || {}).start).join();
+      S = await api.planCompact(undo, key);
+      const moved = S.today.open.map((t) => (planOf('g:' + t.id) || {}).start).join() !== was;
+      compactUndo[key] = !undo && moved ? Date.now() + 10e3 : 0;
+      if (compactUndo[key]) setTimeout(() => renderSetup(), 10.1e3);
+      render();
+    });
+    foot.append(b);
+  }
+  card.append(foot);
 }
 function nearCompact() {
-  const foot = document.querySelector('#su-days .su-day__foot');
-  if (!foot) return;
   const p = compactPointer;
-  const card = foot.parentElement.getBoundingClientRect();
   const box = $('su-days').getBoundingClientRect();
-  const bottom = Math.min(card.bottom, box.bottom);
-  const near = !!p && p.x >= card.left && p.x <= card.right && p.y <= bottom + 8 && p.y >= bottom - 72;
-  foot.classList.toggle('is-near', near);
+  for (const foot of document.querySelectorAll('#su-days .su-day__foot')) {
+    const card = foot.parentElement.getBoundingClientRect();
+    const bottom = Math.min(card.bottom, box.bottom);
+    const near = !!p && p.x >= Math.max(card.left, box.left) && p.x <= Math.min(card.right, box.right) && p.y <= bottom + 8 && p.y >= bottom - 72;
+    const msg = footMsg[foot.parentElement.dataset.day];
+    foot.classList.toggle('is-near', near || !!(msg && Date.now() < msg.until));
+  }
 }
 document.addEventListener('pointermove', (e) => ((compactPointer = { x: e.clientX, y: e.clientY }), nearCompact()), { passive: true });
 document.documentElement.addEventListener('mouseleave', () => ((compactPointer = null), nearCompact()));
@@ -698,7 +744,12 @@ function pastItems(d, key, px) {
     });
   }
   if (pastPlans) {
-    const plans = (logData && logData.planLog && logData.planLog[key]) || {};
+    const plans = { ...((logData && logData.planLog && logData.planLog[key]) || {}) };
+    // Still open, its plan left on that day: shown too, even if the log missed it.
+    for (const t of S.today.open) {
+      const p = planOf('g:' + t.id);
+      if (p && ld(new Date(p.start)) === key && !plans['g:' + t.id]) plans['g:' + t.id] = { title: t.title, start: p.start, mins: p.mins };
+    }
     for (const [k, p] of Object.entries(plans)) {
       const s = Date.parse(p.start);
       const pa = at(s);
@@ -750,7 +801,7 @@ function modeToggle(key, isList) {
 // The day's tasks: those with a time first (by time), then the rest set for
 // that day, in list order. Drag one onto a day's times to place it, or here
 // from the tray or another day to set it for this day.
-function listCard(i, d, key, h0, h1) {
+function listCard(i, d, key, h0, h1, wide = false) {
   const timed = [];
   const loose = [];
   for (const t of S.today.open) {
@@ -761,7 +812,7 @@ function listCard(i, d, key, h0, h1) {
   timed.sort((x, y) => Date.parse(x[1].start) - Date.parse(y[1].start));
   const list = el('div', 'su-list');
   list.dataset.day = key;
-  list.style.minHeight = (h1 - h0) * HOUR + 'px';
+  if (!wide) list.style.minHeight = (h1 - h0) * HOUR + 'px'; // lines up with the days beside it
   const ul = el('ul', 'su-list__rows');
   for (const [t, p] of [...timed, ...loose]) {
     const m = metaOf('g:' + t.id);
@@ -769,7 +820,8 @@ function listCard(i, d, key, h0, h1) {
     const running = S.current && S.current.googleId === t.id;
     const li = el('li', 'su-list__row' + (running ? ' is-running' : ''));
     li.dataset.task = t.id;
-    li.append(el('span', 'tm', p ? hm(new Date(p.start)) : ''), titleWithSeries(el('span', 't', t.title), t), el('span', 'w', lenLabel(mins) + (m.repeat ? ' · ↻' : '')));
+    const ty = m.type && (S.taskTypes || []).find((x) => x.id === m.type);
+    li.append(el('span', 'tm', p ? hm(new Date(p.start)) : ''), titleWithSeries(el('span', 't', t.title), t), el('span', 'w', (ty ? ty.name + ' · ' : '') + lenLabel(mins) + (m.repeat ? ' · ↻' : '')));
     li.title = t.title + (p ? `\n${hm(new Date(p.start))}–${hm(Date.parse(p.start) + p.mins * 60e3)}` : '') + ` · ${hLen(mins)}`;
     li.addEventListener('pointerdown', (e) => beginDrag(e, { kind: 'task', task: t, mode: p ? 'move' : 'new', mins, start: p && p.start, block: li }));
     ul.append(li);
@@ -790,10 +842,10 @@ function listCard(i, d, key, h0, h1) {
     setTimeout(() => { const again = document.querySelector(`.su-list__add[data-day="${key}"]`); if (again) again.focus(); }, 60);
   });
   list.append(ul, add);
-  const card = el('section', 'su-day is-list' + (i === 0 ? ' is-today' : ''));
+  const card = el('section', 'su-day is-list' + (i === 0 ? ' is-today' : '') + (wide ? ' is-wide' : ''));
   card.dataset.day = key;
   const head = el('div', 'su-day__head');
-  const name = el('span', 'su-day__name', i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : shortDay.format(d));
+  const name = el('span', 'su-day__name', i === 0 ? (wide ? `Today · ${shortDay.format(d)}` : 'Today') : i === 1 ? 'Tomorrow' : shortDay.format(d));
   const total = timed.reduce((x, [, p]) => x + p.mins, 0) + loose.reduce((x, [t]) => x + (metaOf('g:' + t.id).mins || 30), 0);
   if (total) name.title = `${timed.length + loose.length} tasks · ${hLen(total)}`;
   head.append(name, modeToggle(key, true));
@@ -803,13 +855,13 @@ function listCard(i, d, key, h0, h1) {
 
 // One day column: structure bands, hours, now line, repeat previews, breaks,
 // planned tasks (and, on Today, what you actually did beside them).
-function dayCard(i, now, h0, h1, { wide }) {
+function dayCard(i, now, h0, h1, { wide, planner }) {
   const ds = S.settings.dayStructure;
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + i);
   const key = ld(d);
-  if (!wide && i >= 0 && listDay(key)) return listCard(i, d, key, h0, h1);
+  if (i >= 0 && (!wide || planner) && listDay(key)) return listCard(i, d, key, h0, h1, wide);
   const px = (min) => (min - h0 * 60) * (HOUR / 60);
   const span = (cls, fromMin, toMinute, label) => {
     const b = el('div', cls);
@@ -1093,7 +1145,7 @@ function dayCard(i, now, h0, h1, { wide }) {
   const nameEl = el('span', 'su-day__name', name);
   if (total) nameEl.title = `${hLen(total)} planned · ends ${hm(dayEnd)}`;
   head.append(nameEl);
-  if (!wide && i >= 0) head.append(modeToggle(key, false));
+  if (i >= 0 && (!wide || planner)) head.append(modeToggle(key, false));
   if (i < 0) {
     const planned = Object.keys((logData && logData.planLog && logData.planLog[key]) || {}).length;
     const done = pastDone(d).length;
@@ -2000,6 +2052,61 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && suSel.size && !e.target.closest('input, textarea')) clearSel();
 });
 
+// Type (details pane): the task's type sets its length. ✨ asks Claude;
+// picking one yourself corrects it, and the type learns this title's words.
+// The picked type's usual length shows under it.
+let typeMsg = null; // { id, text, until }
+function typeRows(t, m) {
+  const types = S.taskTypes || [];
+  const label = el('span', 'label su-typelabel', 'Type');
+  const magic = el('button', 'su-magic');
+  magic.innerHTML = ICON_MAGIC;
+  magic.title = 'Ask Claude';
+  magic.setAttribute('aria-label', 'Ask Claude for its type and length');
+  magic.addEventListener('click', async () => {
+    magic.classList.add('is-busy');
+    magic.disabled = true;
+    const r = await api.detectType(t.id);
+    if (r && r.state) S = r.state;
+    if (r && r.error) typeMsg = { id: t.id, text: r.error, until: Date.now() + 6e3 };
+    render();
+  });
+  label.append(magic);
+  const row = el('div', 'tabs su-types');
+  for (const ty of types) {
+    const on = m.type === ty.id;
+    const b = el('button', 'tab' + (on && m.typeBy && m.typeBy !== 'you' ? ' is-auto' : ''), `${ty.name} · ${lenLabel(ty.mins)}`);
+    b.setAttribute('aria-selected', String(on));
+    if (on && m.typeBy === 'claude') b.title = 'Set by Claude: pick another to correct it';
+    else if (on && m.typeBy === 'match') b.title = 'Matched by its words: pick another to correct it';
+    b.addEventListener('click', async () => ((S = await api.setType(t.id, on ? null : ty.id)), render()));
+    row.append(b);
+  }
+  const add = el('input', 'su-types__new');
+  add.type = 'text';
+  add.maxLength = 40;
+  add.placeholder = 'New';
+  add.addEventListener('keydown', async (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') return add.blur();
+    if (e.key !== 'Enter' || !add.value.trim()) return;
+    const name = add.value.trim();
+    add.value = '';
+    S = await api.setType(t.id, name);
+    render();
+  });
+  row.append(add);
+  const out = [label, row];
+  if (typeMsg && typeMsg.id === t.id && Date.now() < typeMsg.until) out.push(el('p', 'su-typemsg', typeMsg.text));
+  const ty = types.find((x) => x.id === m.type);
+  if (ty) {
+    const usual = tabsRow(LENGTHS, ty.mins, async (v) => ((S = await api.editType(ty.id, { mins: v })), render()));
+    usual.classList.add('su-usual');
+    out.push(el('span', 'label', `Usual for ${ty.name}`), usual);
+  }
+  return out;
+}
+
 // ---------- Setup side sheet: task details, a break, or the day structure ----------
 
 function tabsRow(options, current, onPick) {
@@ -2165,7 +2272,7 @@ function renderSheet() {
       pickList.classList.add('su-lists');
       sheet.append(el('span', 'label', 'List'), pickList);
     }
-    sheet.append(el('span', 'label', 'When'), when, el('span', 'label', 'Length'), length, repLabel, repeat);
+    sheet.append(el('span', 'label', 'When'), when, el('span', 'label', 'Length'), length, ...typeRows(t, m), repLabel, repeat);
     if (isCustom) sheet.append(custom);
     // Pin: a pinned block stays put when others move around it.
     if (feat('fit')) {

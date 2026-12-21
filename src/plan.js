@@ -323,6 +323,34 @@
     return { moved, off };
   }
 
+  // Auto map: lay a list of tasks out in the order given, each whole in the
+  // first free work time from `from` (after the one before it), around busy
+  // time. items: [{ id, len }]. Returns { placed: [{ id, a }], left: [ids] }
+  // (left: no room for it whole in what's left of the day).
+  function placeInOrder(items, windows, busy = [], from = -Infinity) {
+    const taken = [...busy].sort((p, q) => p[0] - q[0]);
+    const placed = [];
+    const left = [];
+    let cursor = from;
+    for (const it of items) {
+      let at = null;
+      for (const [wa, wb] of windows) {
+        let t = Math.max(cursor, wa);
+        for (let guard = 0; guard < 200 && t + it.len <= wb; guard++) {
+          const hit = taken.find(([x, y]) => t < y && t + it.len > x);
+          if (!hit) { at = t; break; }
+          t = hit[1];
+        }
+        if (at !== null) break;
+      }
+      if (at === null) { left.push(it.id); continue; }
+      placed.push({ id: it.id, a: at });
+      taken.push([at, at + it.len]);
+      cursor = at + it.len;
+    }
+    return { placed, left };
+  }
+
   // A day's blocks were moved (a start early, a drag, a longer block, +15m):
   // which no longer fit? blocks before / after: [{ id, a, b }]; anchorId is
   // the one you placed yourself (never counted). A block that now runs past
@@ -371,7 +399,7 @@
     return { a, b };
   }
 
-  const api = { anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

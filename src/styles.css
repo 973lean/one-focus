@@ -2116,3 +2116,23 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
    wouldn't fit (a day gone, past midnight) previews in tertiary. */
 .su-block.is-plan.is-selected { box-shadow: 0 0 0 1.5px var(--fg-secondary); border-color: transparent; color: var(--fg); }
 .su-preview.is-bad { opacity: 0.35; }
+
+/* Auto map: the day-foot pill with a sparkle, for a day shown as a list. */
+.su-automap { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; max-width: calc(100% - 24px); }
+.su-automap span { overflow: hidden; text-overflow: ellipsis; }
+.su-automap svg, .su-magic svg { width: 12px; height: 12px; fill: currentColor; flex: none; }
+.su-automap.is-busy svg, .su-magic.is-busy svg { animation: magic 1.2s ease-in-out infinite; }
+@keyframes magic { 50% { opacity: 0.35; transform: scale(0.85); } }
+/* Type in the details pane: a sparkle (ask Claude) beside the label; type chips; a New field. */
+.su-typelabel { display: flex; align-items: center; gap: 6px; }
+.su-magic { display: grid; place-items: center; width: 20px; height: 20px; margin: -4px 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--fg-tertiary); cursor: pointer; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.su-magic:hover { color: var(--fg); background: var(--fill); }
+.su-magic:disabled { cursor: default; }
+.su-types .tab.is-auto::before { content: "✦ "; font-size: 9px; color: var(--fg-tertiary); }
+.su-sheet .su-types .su-types__new { width: 64px; height: auto; margin: 0; line-height: 18px; font: inherit; font-size: 12px; padding: 3px 8px; color: var(--fg); background: none; border: 1px dashed var(--hairline); border-radius: 999px; }
+.su-sheet .su-types .su-types__new:focus { outline: none; border-color: var(--fg-tertiary); width: 120px; }
+.su-types__new::placeholder { color: var(--fg-tertiary); }
+.su-typemsg { margin: -6px 0 0; font-size: 12px; color: var(--fg-secondary); }
+/* A wide day (Planner → Today) as a list. */
+.su-day.is-wide.is-list .su-list { padding: 8px 14px 14px; }
+.su-automap.is-note { cursor: default; color: var(--fg-secondary); }

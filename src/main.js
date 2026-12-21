@@ -5,6 +5,7 @@ const store = require('./store');
 const Tracker = require('./tracker');
 const google = require('./google');
 const planning = require('./plan');
+const TaskTypes = require('./types');
 const Breaks = require('./breaks');
 const Flex = require('./flex');
 const Quality = require('./quality');
@@ -84,6 +85,8 @@ function snapshot() {
     shortcutTaken,
     itemMins: Object.fromEntries(Object.entries(state.taskMeta).filter(([k, m]) => k.startsWith('i:') && m.mins).map(([k, m]) => [k.slice(2), m.mins])),
     breaks: state.breaks,
+    taskTypes: TaskTypes.normalize(state.taskTypes),
+    claudeKeySet: !!state.claudeKey,
     breakTimer: breakNow(),
     categories: recentCategories(),
     holdNames: recentHolds(),
@@ -99,8 +102,8 @@ function plansFor(open) {
   const out = {};
   for (const t of open) {
     const m = state.taskMeta['g:' + t.id];
-    if (m && (m.plan || m.repeat || m.mins || m.pinned))
-      out['g:' + t.id] = { plan: m.plan || null, repeat: m.repeat || null, mins: m.mins || null, pinned: !!m.pinned, added: m.added || 0, base: m.base || null };
+    if (m && (m.plan || m.repeat || m.mins || m.pinned || m.type))
+      out['g:' + t.id] = { plan: m.plan || null, repeat: m.repeat || null, mins: m.mins || null, pinned: !!m.pinned, added: m.added || 0, base: m.base || null, type: m.type || null, typeBy: m.typeBy || null };
   }
   return out;
 }
@@ -1148,7 +1151,7 @@ ipcMain.handle('plan:many', async (_e, list) => {
 // clear of breaks, fixed times and blocks that stay put. Nothing moves later.
 // undo: put back what the last Compact moved (for a few seconds after).
 let compactUndo = null; // { at, list: [{ id, start }] }
-ipcMain.handle('plan:compact', (_e, undo) => {
+ipcMain.handle('plan:compact', (_e, undo, dayArg) => {
   if (undo) {
     if (compactUndo && Date.now() - compactUndo.at < 20e3)
       for (const { id, start } of compactUndo.list) {
@@ -1162,12 +1165,12 @@ ipcMain.handle('plan:compact', (_e, undo) => {
     push();
     return snapshot();
   }
-  const day = localDate();
+  const day = typeof dayArg === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dayArg) && dayArg > localDate() ? dayArg : localDate();
   const [y, mo, d] = day.split('-').map(Number);
   const wd = workDay(day);
   const windows = wd ? wd.windows : [[new Date(y, mo - 1, d).getTime(), new Date(y, mo - 1, d + 1).getTime()]];
   const busy = wd ? wd.busy : (state.breaks || []).filter((b) => localDate(new Date(b.start)) === day).map((b) => [Date.parse(b.start), Date.parse(b.start) + b.mins * 60e3]);
-  const from = Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3;
+  const from = day === localDate() ? Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3 : -Infinity;
   const moved = planning.closeGaps(planBlocks(day), windows, busy, from);
   if (!moved.length) return snapshot();
   compactUndo = { at: Date.now(), list: moved.map(({ id }) => ({ id, start: state.taskMeta['g:' + id].plan.start })) };
@@ -1175,6 +1178,235 @@ ipcMain.handle('plan:compact', (_e, undo) => {
   store.save(state);
   push();
   return snapshot();
+});
+
+// ---------- Task types and Auto map ----------
+// A type ("Write ad · 1h") gives a task its length. A task's type comes from
+// you (the details pane), else its title's words (Types.match), else Claude.
+// What you set teaches the type that title's words, so matches get better.
+
+// Claude: the key from Settings → Claude, else the usual SDK credentials
+// (ANTHROPIC_API_KEY, or an `ant auth login` profile on this computer).
+let anthropic = null;
+let anthropicFor;
+function claudeClient() {
+  const key = state.claudeKey ? store.getSecret(state.claudeKey) : null;
+  if (anthropic && anthropicFor === key) return anthropic;
+  anthropicFor = key;
+  try {
+    const sdk = require('@anthropic-ai/sdk');
+    const Anthropic = sdk.Anthropic || sdk.default || sdk;
+    anthropic = new Anthropic(key ? { apiKey: key } : {});
+  } catch {
+    anthropic = null;
+  }
+  return anthropic;
+}
+ipcMain.handle('claude:key', (_e, raw) => {
+  const k = typeof raw === 'string' ? raw.trim() : '';
+  state.claudeKey = k ? store.makeSecret(k.slice(0, 400)) : null;
+  anthropic = null;
+  store.save(state);
+  push();
+  return snapshot();
+});
+
+const TYPE_SCHEMA = {
+  type: 'object',
+  properties: {
+    tasks: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, type: { type: 'string' }, mins: { type: 'integer' } },
+        required: ['id', 'type', 'mins'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['tasks'],
+  additionalProperties: false,
+};
+const TYPE_PROMPT = `You sort a person's to-do items into their task types and say how long each will take, so their day can be laid out on a calendar.
+For each task, pick the best fitting type by name from the list given. When none fits, give a short new type name (one to three words, like "Admin" or "Write ad") that later tasks of the same kind could share.
+Minutes: a length written in the title wins. Otherwise use the type's usual length, changed only when the title or notes clearly say the task is bigger or smaller. Use multiples of 15, from 15 to 480.
+Return every task id you were given, once.`;
+// Ask Claude for each task's type and length. tasks: [{ id, title, notes }].
+// Returns [{ id, type (name), mins }]; throws with a short message on failure.
+async function claudeTypes(tasks) {
+  const client = claudeClient();
+  if (!client) throw new Error('Add a Claude API key in Settings → Claude.');
+  const types = TaskTypes.normalize(state.taskTypes).map((t) => ({ name: t.name, mins: t.mins, notes: t.notes || undefined, keywords: t.keywords.slice(0, 12) }));
+  const input = { types, tasks: tasks.map((t) => ({ id: t.id, title: t.title, notes: (t.notes || '').slice(0, 400) || undefined })) };
+  let r;
+  try {
+    r = await client.beta.messages.create({
+      model: 'claude-opus-5-6',
+      max_tokens: 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: TYPE_SCHEMA } },
+      system: TYPE_PROMPT,
+      messages: [{ role: 'user', content: JSON.stringify(input) }],
+    });
+  } catch (e) {
+    const sdk = require('@anthropic-ai/sdk');
+    const A = sdk.Anthropic || sdk.default || sdk;
+    if (A.AuthenticationError && e instanceof A.AuthenticationError) throw new Error('Claude didn’t accept the API key (Settings → Claude).');
+    if (A.RateLimitError && e instanceof A.RateLimitError) throw new Error('Claude is busy right now. Try again in a minute.');
+    if (A.APIConnectionError && e instanceof A.APIConnectionError) throw new Error('Couldn’t reach Claude.');
+    if (/api key|apiKey|authentication|credentials/i.test(String(e && e.message))) throw new Error('Add a Claude API key in Settings → Claude.');
+    throw new Error('Claude couldn’t sort these (' + String((e && e.message) || e).slice(0, 80) + ').');
+  }
+  if (r.stop_reason !== 'end_turn') throw new Error(r.stop_reason === 'refusal' ? 'Claude declined to sort these.' : 'Claude couldn’t sort these. Try again.');
+  const text = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  let out;
+  try {
+    out = JSON.parse(text);
+  } catch {
+    throw new Error('Claude couldn’t sort these. Try again.');
+  }
+  return (out.tasks || []).filter((x) => x && typeof x.id === 'string' && typeof x.type === 'string');
+}
+// A type by name; a new name becomes a type (seeded with that task's words).
+function typeNamed(name, mins, title) {
+  const types = TaskTypes.normalize(state.taskTypes);
+  const n = String(name || '').trim().slice(0, 40);
+  if (!n) return null;
+  let t = types.find((x) => x.name.toLowerCase() === n.toLowerCase());
+  if (!t) {
+    t = { id: 'ty' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: n, mins: mins || 30, notes: '', keywords: TaskTypes.words(title) };
+    types.push(t);
+  }
+  state.taskTypes = types;
+  return t;
+}
+// Work out types and lengths for these tasks. Yours stay; then title words;
+// then Claude for the rest (all of them when `ask`). Sets each task's length.
+// Returns { error } when Claude was needed and couldn't help.
+async function detectTypes(tasks, ask = false) {
+  const types = () => TaskTypes.normalize(state.taskTypes);
+  const need = [];
+  for (const t of tasks) {
+    const m = (state.taskMeta['g:' + t.id] = state.taskMeta['g:' + t.id] || {});
+    const written = TaskTypes.lengthIn(t.title);
+    const mine = !ask && m.typeBy === 'you' && types().find((x) => x.id === m.type);
+    const hit = !ask && !mine && TaskTypes.match(types(), t.title);
+    const ty = mine || (hit && types().find((x) => x.id === hit.id));
+    if (ty) {
+      if (!mine) (m.type = ty.id), (m.typeBy = 'match');
+      m.mins = written || ty.mins;
+    } else need.push(t);
+  }
+  if (!need.length) return {};
+  try {
+    for (const r of await claudeTypes(need)) {
+      const t = need.find((x) => x.id === r.id);
+      if (!t) continue;
+      const mins = Math.min(Math.max(Math.round(+r.mins / 15) * 15 || 30, 15), 8 * 60);
+      const ty = typeNamed(r.type, mins, t.title);
+      if (!ty) continue;
+      const m = state.taskMeta['g:' + t.id];
+      m.type = ty.id;
+      m.typeBy = 'claude';
+      m.mins = TaskTypes.lengthIn(t.title) || mins;
+    }
+    return {};
+  } catch (e) {
+    for (const t of need) {
+      const m = state.taskMeta['g:' + t.id];
+      const written = TaskTypes.lengthIn(t.title);
+      if (written) m.mins = written;
+    }
+    return { error: e.message };
+  }
+}
+// The details pane's ✨: ask Claude for this task's type and length.
+ipcMain.handle('type:detect', async (_e, id) => {
+  const t = today.open.find((x) => x.id === id);
+  if (!t) return { error: 'Task not found.' };
+  const r = await detectTypes([t], true);
+  const m = state.taskMeta['g:' + id];
+  if (!r.error && m && m.plan && !(state.current && state.current.googleId === id)) {
+    m.plan = { ...m.plan, mins: m.mins };
+    m.goal = new Date(Date.parse(m.plan.start) + m.mins * 60e3).toISOString();
+    settleDay(localDate(new Date(m.plan.start)), id);
+  }
+  store.save(state);
+  push();
+  return { ...r, state: snapshot() };
+});
+// You set a task's type (an id, or a new name), or clear it (null). It takes
+// the type's length, and the type learns this title's words.
+ipcMain.handle('type:set', (_e, id, typeRef) => {
+  const t = today.open.find((x) => x.id === id);
+  if (!t) return snapshot();
+  const m = (state.taskMeta['g:' + id] = state.taskMeta['g:' + id] || {});
+  if (!typeRef) {
+    delete m.type;
+    delete m.typeBy;
+  } else {
+    const types = TaskTypes.normalize(state.taskTypes);
+    const ty = types.find((x) => x.id === typeRef) || typeNamed(typeRef, m.mins || 30, t.title);
+    if (!ty) return snapshot();
+    state.taskTypes = TaskTypes.learn(TaskTypes.normalize(state.taskTypes), ty.id, t.title);
+    m.type = ty.id;
+    m.typeBy = 'you';
+    m.mins = TaskTypes.lengthIn(t.title) || ty.mins;
+    if (m.plan && !(state.current && state.current.googleId === id)) {
+      m.plan = { ...m.plan, mins: m.mins };
+      m.goal = new Date(Date.parse(m.plan.start) + m.mins * 60e3).toISOString();
+      settleDay(localDate(new Date(m.plan.start)), id);
+    }
+  }
+  store.save(state);
+  push();
+  return snapshot();
+});
+// A type's name, length or notes; or { remove: true }.
+ipcMain.handle('type:edit', (_e, typeId, patch = {}) => {
+  let types = TaskTypes.normalize(state.taskTypes);
+  if (patch.remove) {
+    types = types.filter((x) => x.id !== typeId);
+    for (const m of Object.values(state.taskMeta)) if (m && m.type === typeId) delete m.type, delete m.typeBy;
+  } else
+    types = types.map((x) =>
+      x.id !== typeId ? x : { ...x, ...(typeof patch.name === 'string' && patch.name.trim() ? { name: patch.name.trim() } : {}), ...(patch.mins ? { mins: +patch.mins } : {}), ...(typeof patch.notes === 'string' ? { notes: patch.notes } : {}) }
+    );
+  state.taskTypes = TaskTypes.normalize(types);
+  store.save(state);
+  push();
+  return snapshot();
+});
+// Auto map: a day sketched as a list gets its times. Its untimed tasks, in
+// list order, get a type and length (see detectTypes), then go into the
+// day's work hours one after another, around what's already planned, breaks
+// and fixed times (from now, today). The day then shows as Times. Tasks
+// with no room left stay in the tray. Returns { placed, left, error }.
+ipcMain.handle('plan:automap', async (_e, day) => {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < localDate()) return { error: 'Pick today or a later day.' };
+  const tasks = today.open.filter((t) => t.due === day && !(state.taskMeta['g:' + t.id] && state.taskMeta['g:' + t.id].plan));
+  const r = tasks.length ? await detectTypes(tasks) : {};
+  const [y, mo, d] = day.split('-').map(Number);
+  const at = (h, mi) => new Date(y, mo - 1, d, h, mi).getTime();
+  const wd = workDay(day);
+  const windows = wd ? wd.windows : [[at(9, 0), at(18, 0)]];
+  const busy = [...(wd ? wd.busy : []), ...planBlocks(day).map((x) => [x.a, x.b])];
+  const isToday = day === localDate();
+  const from = isToday ? Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3 : -Infinity;
+  const items = tasks.map((t) => ({ id: t.id, len: ((state.taskMeta['g:' + t.id] || {}).mins || 30) * 60e3 }));
+  const { placed, left } = planning.placeInOrder(items, windows, busy, from);
+  for (const { id, a } of placed) {
+    const m = state.taskMeta['g:' + id];
+    const mins = m.mins || 30;
+    m.plan = { start: new Date(a).toISOString(), mins };
+    m.goal = new Date(a + mins * 60e3).toISOString();
+  }
+  if (placed.length) settleDay(day, placed.map((p) => p.id));
+  state.settings.listDays = (state.settings.listDays || []).filter((x) => x !== day);
+  store.save(state);
+  push();
+  return { placed: placed.length, left: left.length, error: r.error };
 });
 
 // Behind plan: push today's remaining planned blocks (and breaks) from a time.

@@ -26,6 +26,15 @@ for (const [id, key] of [['s-blur-close', 'plannerBlurClose'], ['s-shortcuts', '
 document.querySelectorAll('#s-start-early .tab').forEach((t) =>
   t.addEventListener('click', async () => (S = await api.updateSettings({ startEarly: t.dataset.v })) && render())
 );
+$('cl-key-save').addEventListener('click', async () => {
+  const v = $('cl-key').value.trim();
+  if (!v) return;
+  S = await api.claudeKey(v);
+  $('cl-key').value = '';
+  render();
+});
+$('cl-key').addEventListener('keydown', (e) => e.key === 'Enter' && $('cl-key-save').click());
+$('cl-key-off').addEventListener('click', async () => ((S = await api.claudeKey('')), render()));
 document.querySelectorAll('#s-work-hours .tab').forEach((t) =>
   t.addEventListener('click', async () => (S = await api.updateSettings({ workHours: t.dataset.v })) && render())
 );
@@ -262,6 +271,9 @@ function renderSettings() {
   $('s-remind-blocks').checked = s.remindBlocks !== false;
   $('s-remind-over').checked = s.remindOver !== false;
   $('s-color-time').checked = !!s.colorTime;
+  $('cl-key-st').textContent = S.claudeKeySet ? 'Key saved' : '';
+  $('cl-key-off').hidden = !S.claudeKeySet;
+  $('cl-key').hidden = $('cl-key-save').hidden = !!S.claudeKeySet;
   document.querySelectorAll('#s-work-hours .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.workHours === 'free' ? 'free' : 'fit'))));
   document.querySelectorAll('#s-start-early .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.startEarly === 'keep' ? 'keep' : 'push'))));
   document.querySelectorAll('#s-planner-tab .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.plannerTab || 'today'))));

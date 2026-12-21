@@ -1,6 +1,14 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.94', date: '21 Dec 2026', items: [
+    'Compact now shows at the bottom of every day with times in Week too (from today on), not only on Today',
+    'Planner → Today can be a list as well as times (the two icons in its header, on hover)',
+    'Auto map: at the bottom of a day shown as a list, it gives each task a type and length and lays them out in your work hours in the list\'s order, then shows the day as times',
+    'Task types: in a task\'s details, Type sets its length ("Write ad · 1h"). Pick one yourself or type a new one; the ✨ asks Claude. What you pick teaches the type that title\'s words, so later tasks match it without asking',
+    'Settings → Claude → Planner: a Claude API key for Auto map and the ✨ (or this computer\'s Claude sign-in)',
+    'Past days show what was planned again, not only what got done, including unfinished tasks still planned there',
+  ]},
   { v: '0.93', date: '21 Dec 2026', items: [
     'Off the calendar now means fully off: a task with no room in the work day loses its time and its day (unscheduled, in Google Tasks too), not just its slot',
     'The running task always sits on the now line: started ahead of its plan it comes to now, running over it stretches with the time, and coming back to it later moves it to when you restarted',
