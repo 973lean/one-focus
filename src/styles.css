@@ -2212,3 +2212,44 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .su-seg.is-full { display: flex; }
 .su-seg.is-full .su-seg__b { flex: 1; }
 .su-props .su-custom__row { flex-wrap: nowrap; }
+
+/* Task types window (Settings → Planner → Task types). */
+.ty-box { position: relative; width: min(560px, 92%); max-height: 84vh; overflow-y: auto; display: flex; flex-direction: column; gap: 26px; padding: 26px 28px 30px; background: var(--bg); border: 1px solid var(--hairline); border-radius: 16px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); }
+.ty-box::-webkit-scrollbar { width: 6px; }
+.ty-box::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 3px; }
+.ty-top { display: flex; align-items: center; justify-content: space-between; }
+.ty-title { font-size: 20px; font-weight: 500; }
+.ty-score { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ty-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; background: rgba(245, 245, 244, 0.04); border-radius: 12px; }
+.ty-card__k { font-size: 12px; color: var(--fg-tertiary); }
+.ty-card__n { font-size: 30px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ty-card__d { font-size: 12px; color: var(--fg-secondary); font-variant-numeric: tabular-nums; }
+.ty-sec { display: flex; flex-direction: column; gap: 4px; }
+.ty-sec__head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-bottom: 4px; }
+.ty-sec .label { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-tertiary); }
+.ty-reset { height: 24px; padding: 0 4px; font-size: 12px; }
+.ty-log { list-style: none; margin: 0; padding: 0; }
+.ty-log li { display: grid; grid-template-columns: 1fr auto 48px; gap: 12px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--hairline); font-size: 13px; }
+.ty-log .t { color: var(--fg-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ty-log .ch { color: var(--fg); white-space: nowrap; }
+.ty-log .by { font-size: 11px; color: var(--fg-tertiary); text-align: right; }
+.ty-type { display: flex; flex-direction: column; gap: 10px; padding: 14px 0 16px; border-bottom: 1px solid var(--hairline); }
+.ty-type__line { display: flex; align-items: center; gap: 10px; }
+.ty-box .ty-name { flex: 1; min-width: 0; height: 30px; margin: 0; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 500; color: var(--fg); background: none; border: 0; border-bottom: 1px solid transparent; border-radius: 0; outline: none; }
+.ty-box .ty-name:hover { border-bottom-color: var(--hairline); }
+.ty-box .ty-name:focus { border-bottom-color: var(--fg-tertiary); }
+.ty-count { font-size: 12px; color: var(--fg-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ty-del { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--fg-tertiary); cursor: pointer; opacity: 0; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease); }
+.ty-del svg { width: 9px; height: 9px; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.ty-type:hover .ty-del, .ty-del:focus-visible { opacity: 1; }
+.ty-del:hover { background: rgba(245, 245, 244, 0.07); color: var(--fg); }
+.ty-words { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ty-word { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 10px; font-size: 12px; color: var(--fg-secondary); background: rgba(245, 245, 244, 0.05); border-radius: 999px; }
+.ty-word button { width: 18px; height: 18px; padding: 0; font-size: 13px; line-height: 1; color: var(--fg-tertiary); background: none; border: 0; border-radius: 50%; cursor: pointer; }
+.ty-word button:hover { color: var(--fg); background: rgba(245, 245, 244, 0.08); }
+.ty-box .ty-addword { width: 76px; height: 24px; margin: 0; padding: 0 10px; font: inherit; font-size: 12px; color: var(--fg); background: none; border: 1px dashed var(--hairline); border-radius: 999px; outline: none; }
+.ty-box .ty-addword:focus { width: 120px; border-color: var(--fg-tertiary); }
+.ty-box .ty-notes { height: 32px; margin: 0; padding: 0 10px; font: inherit; font-size: 12.5px; color: var(--fg-secondary); background: rgba(245, 245, 244, 0.03); border: 1px solid transparent; border-radius: 8px; outline: none; }
+.ty-box .ty-notes:focus { border-color: var(--hairline); color: var(--fg); }
+.ty-box .ty-new { height: 44px; margin: 6px 0 0; padding: 0 2px; font: inherit; font-size: 14px; color: var(--fg); background: none; border: 0; border-bottom: 1px dashed var(--hairline); border-radius: 0; outline: none; }
+.ty-box input::placeholder { color: var(--fg-tertiary); }

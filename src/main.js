@@ -86,6 +86,7 @@ function snapshot() {
     itemMins: Object.fromEntries(Object.entries(state.taskMeta).filter(([k, m]) => k.startsWith('i:') && m.mins).map(([k, m]) => [k.slice(2), m.mins])),
     breaks: state.breaks,
     taskTypes: TaskTypes.normalize(state.taskTypes),
+    typeStats: typeStats(),
     claudeKeySet: !!state.claudeKey,
     breakTimer: breakNow(),
     categories: recentCategories(),
@@ -1281,6 +1282,19 @@ function typeNamed(name, mins, title) {
   state.taskTypes = types;
   return t;
 }
+// How the sorting is doing (Settings → Planner → Task types): per source
+// (Claude, title words) how many tasks it sorted and how many you corrected,
+// and the last corrections. state.typeStats = { claude: { set, fixed }, match: {...}, log: [...] }.
+function typeStats() {
+  const st = state.typeStats || {};
+  const z = (x) => ({ set: (x && x.set) || 0, fixed: (x && x.fixed) || 0 });
+  return { claude: z(st.claude), match: z(st.match), log: (st.log || []).slice(0, 12) };
+}
+function countSorted(by, m, typeId) {
+  if (m.type === typeId && m.typeBy === by) return; // already counted
+  const st = (state.typeStats = state.typeStats || {});
+  st[by] = { ...(st[by] || {}), set: ((st[by] && st[by].set) || 0) + 1, fixed: (st[by] && st[by].fixed) || 0 };
+}
 // Work out types and lengths for these tasks. Yours stay; then title words;
 // then Claude for the rest (all of them when `ask`). Sets each task's length.
 // Returns { error } when Claude was needed and couldn't help.
@@ -1294,7 +1308,7 @@ async function detectTypes(tasks, ask = false) {
     const hit = !ask && !mine && TaskTypes.match(types(), t.title);
     const ty = mine || (hit && types().find((x) => x.id === hit.id));
     if (ty) {
-      if (!mine) (m.type = ty.id), (m.typeBy = 'match');
+      if (!mine) countSorted('match', m, ty.id), (m.type = ty.id), (m.typeBy = 'match');
       m.mins = written || ty.mins;
     } else need.push(t);
   }
@@ -1307,6 +1321,7 @@ async function detectTypes(tasks, ask = false) {
       const ty = typeNamed(r.type, mins, t.title);
       if (!ty) continue;
       const m = state.taskMeta['g:' + t.id];
+      countSorted('claude', m, ty.id);
       m.type = ty.id;
       m.typeBy = 'claude';
       m.mins = TaskTypes.lengthIn(t.title) || mins;
@@ -1349,6 +1364,14 @@ ipcMain.handle('type:set', (_e, id, typeRef) => {
     const types = TaskTypes.normalize(state.taskTypes);
     const ty = types.find((x) => x.id === typeRef) || typeNamed(typeRef, m.mins || 30, t.title);
     if (!ty) return snapshot();
+    // Sorted by Claude or by words, and you picked another: a correction.
+    if ((m.typeBy === 'claude' || m.typeBy === 'match') && m.type !== ty.id) {
+      const st = (state.typeStats = state.typeStats || {});
+      const by = m.typeBy;
+      st[by] = { set: (st[by] && st[by].set) || 1, fixed: ((st[by] && st[by].fixed) || 0) + 1 };
+      const was = (TaskTypes.normalize(state.taskTypes).find((x) => x.id === m.type) || {}).name || '?';
+      st.log = [{ title: t.title.slice(0, 80), by, from: was, to: ty.name, at: new Date().toISOString() }, ...(st.log || [])].slice(0, 12);
+    }
     state.taskTypes = TaskTypes.learn(TaskTypes.normalize(state.taskTypes), ty.id, t.title);
     m.type = ty.id;
     m.typeBy = 'you';
@@ -1371,13 +1394,36 @@ ipcMain.handle('type:edit', (_e, typeId, patch = {}) => {
     for (const m of Object.values(state.taskMeta)) if (m && m.type === typeId) delete m.type, delete m.typeBy;
   } else
     types = types.map((x) =>
-      x.id !== typeId ? x : { ...x, ...(typeof patch.name === 'string' && patch.name.trim() ? { name: patch.name.trim() } : {}), ...(patch.mins ? { mins: +patch.mins } : {}), ...(typeof patch.notes === 'string' ? { notes: patch.notes } : {}) }
+      x.id !== typeId
+        ? x
+        : {
+            ...x,
+            ...(typeof patch.name === 'string' && patch.name.trim() ? { name: patch.name.trim() } : {}),
+            ...(patch.mins ? { mins: +patch.mins } : {}),
+            ...(typeof patch.notes === 'string' ? { notes: patch.notes } : {}),
+            ...(Array.isArray(patch.keywords) ? { keywords: [...new Set(patch.keywords.flatMap((k) => TaskTypes.words(k)))] } : {}),
+          }
     );
   state.taskTypes = TaskTypes.normalize(types);
   store.save(state);
   push();
   return snapshot();
 });
+// A new type from Settings (no task needed).
+ipcMain.handle('type:add', (_e, name, mins) => {
+  typeNamed(name, Math.min(Math.max(Math.round(+mins / 5) * 5 || 30, 5), 12 * 60), '');
+  store.save(state);
+  push();
+  return snapshot();
+});
+// Start the score over.
+ipcMain.handle('type:resetStats', () => {
+  state.typeStats = {};
+  store.save(state);
+  push();
+  return snapshot();
+});
+
 // Auto map: a day sketched as a list gets its times. Its untimed tasks, in
 // list order, get a type and length (see detectTypes), then go into the
 // day's work hours one after another, around what's already planned, breaks

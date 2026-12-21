@@ -26,6 +26,7 @@ for (const [id, key] of [['s-blur-close', 'plannerBlurClose'], ['s-shortcuts', '
 document.querySelectorAll('#s-start-early .tab').forEach((t) =>
   t.addEventListener('click', async () => (S = await api.updateSettings({ startEarly: t.dataset.v })) && render())
 );
+$('s-types').addEventListener('click', () => openTypes());
 $('cl-key-save').addEventListener('click', async () => {
   const v = $('cl-key').value.trim();
   if (!v) return;
@@ -271,6 +272,11 @@ function renderSettings() {
   $('s-remind-blocks').checked = s.remindBlocks !== false;
   $('s-remind-over').checked = s.remindOver !== false;
   $('s-color-time').checked = !!s.colorTime;
+  {
+    const n = (S.taskTypes || []).length;
+    const c = S.typeStats && S.typeStats.claude;
+    $('s-types-n').textContent = [n ? `${n} type${n > 1 ? 's' : ''}` : '', c && c.set ? `Claude ${Math.round(((c.set - c.fixed) / c.set) * 100)}%` : ''].filter(Boolean).join(' · ');
+  }
   $('cl-key-st').textContent = S.claudeKeySet ? 'Key saved' : '';
   $('cl-key-off').hidden = !S.claudeKeySet;
   $('cl-key').hidden = $('cl-key-save').hidden = !!S.claudeKeySet;

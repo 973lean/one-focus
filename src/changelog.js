@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.96', date: '21 Dec 2026', items: [
+    'Settings → Planner → Task types opens a window: how well Claude and title-word matching sort your tasks (how many each sorted, how many you corrected), your last corrections, and every type to edit by hand: its name, usual length, the words it\'s recognised by and notes for Claude; add or delete types there too',
+    'A task\'s details no longer show the type\'s usual length; that lives in Task types now',
+  ]},
   { v: '0.95', date: '21 Dec 2026', items: [
     'Planner: the task details pane is redesigned: one row per setting (When, Length, Type, Repeat, Stays put), each with a compact dropdown or a switch, with more room around everything',
     'Dropdowns open a small menu with a check on the current choice; arrow keys and Enter work, Esc closes. Type\'s menu has a New type line',

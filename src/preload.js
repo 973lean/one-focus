@@ -54,6 +54,8 @@ contextBridge.exposeInMainWorld('oneFocus', {
   detectType: (id) => ipcRenderer.invoke('type:detect', id),
   setType: (id, ref) => ipcRenderer.invoke('type:set', id, ref),
   editType: (id, patch) => ipcRenderer.invoke('type:edit', id, patch),
+  addType: (name, mins) => ipcRenderer.invoke('type:add', name, mins),
+  resetTypeStats: () => ipcRenderer.invoke('type:resetStats'),
   claudeKey: (key) => ipcRenderer.invoke('claude:key', key),
   reminderAct: (action) => ipcRenderer.invoke('reminder:act', action),
   extend: (mins) => ipcRenderer.invoke('current:extend', mins),

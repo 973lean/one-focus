@@ -2083,12 +2083,149 @@ function typeRows(t, m) {
   ctl.append(magic, pick);
   const out = [propRow('Type', ctl)];
   if (typeMsg && typeMsg.id === t.id && Date.now() < typeMsg.until) out.push(el('p', 'su-typemsg', typeMsg.text));
-  // The type's usual length: what its tasks get.
-  if (ty) {
-    const opts = [...new Set([...LENGTHS.map(([v]) => v), 240, ty.mins])].sort((x, y) => x - y).map((v) => ({ v, label: hLenShort(v) }));
-    out.push(propRow(`Usual for ${ty.name}`, selectBox(opts, ty.mins, async (v) => ((S = await api.editType(ty.id, { mins: v })), render())), 'is-sub'));
-  }
   return out;
+}
+
+// ---------- Task types window (Settings → Planner → Task types) ----------
+// How the sorting is doing (Claude, and matching by title words: how many it
+// sorted, how many you corrected, the last corrections), and the types
+// themselves: name, usual length, the words they're recognised by, notes for Claude.
+function openTypes() {
+  document.querySelectorAll('.ty-modal').forEach((x) => x.remove());
+  const back = el('div', 'su-modal ty-modal');
+  const box = el('div', 'ty-box');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Task types');
+  back.append(box);
+  const close = () => (closeMenu(), back.remove(), document.removeEventListener('keydown', onKey, true));
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || suMenu) return;
+    if (e.target.closest && e.target.closest('.ty-box input') && e.target.value) return; // Esc in a field: just leave it
+    e.stopPropagation();
+    close();
+  };
+  document.addEventListener('keydown', onKey, true);
+  back.addEventListener('pointerdown', (e) => e.target === back && close());
+  const lengths = (cur) => [...new Set([...LENGTHS.map(([v]) => v), 240, cur])].sort((x, y) => x - y).map((v) => ({ v, label: hLenShort(v) }));
+  const act = async (fn) => ((S = await fn()), paint());
+  function paint() {
+    const keep = box.scrollTop;
+    const types = S.taskTypes || [];
+    const st = S.typeStats || { claude: { set: 0, fixed: 0 }, match: { set: 0, fixed: 0 }, log: [] };
+    const counts = {};
+    for (const m of Object.values(S.plans || {})) if (m && m.type) counts[m.type] = (counts[m.type] || 0) + 1;
+    box.replaceChildren();
+    const top = el('div', 'ty-top');
+    const x = el('button', 'su-tool su-close');
+    x.innerHTML = '<svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg>';
+    x.setAttribute('aria-label', 'Close');
+    x.addEventListener('click', close);
+    top.append(el('span', 'ty-title', 'Task types'), x);
+    // The score.
+    const score = el('div', 'ty-score');
+    for (const [k, name] of [['claude', 'Claude'], ['match', 'Title words']]) {
+      const c = st[k];
+      const card = el('div', 'ty-card');
+      const right = c.set ? Math.round(((c.set - c.fixed) / c.set) * 100) : null;
+      card.append(el('span', 'ty-card__k', name), el('span', 'ty-card__n', right === null ? '—' : right + '%'), el('span', 'ty-card__d', c.set ? `${c.set} sorted · ${c.fixed} corrected` : '0 sorted'));
+      card.title = right === null ? '' : `${right}% kept as sorted`;
+      score.append(card);
+    }
+    const parts = [top, score];
+    if (st.log.length) {
+      const sec = el('div', 'ty-sec');
+      const head = el('div', 'ty-sec__head');
+      const reset = el('button', 'su-btn is-quiet ty-reset', 'Reset');
+      reset.title = 'Start the score over';
+      reset.addEventListener('click', () => act(() => api.resetTypeStats()));
+      head.append(el('span', 'label', 'Corrected'), reset);
+      const ul = el('ul', 'ty-log');
+      for (const r of st.log.slice(0, 6)) {
+        const li = el('li');
+        li.append(el('span', 't', r.title), el('span', 'ch', `${r.from} → ${r.to}`), el('span', 'by', r.by === 'claude' ? 'Claude' : 'Words'));
+        ul.append(li);
+      }
+      sec.append(head, ul);
+      parts.push(sec);
+    }
+    // The types.
+    const list = el('div', 'ty-sec');
+    const typesHead = el('div', 'ty-sec__head');
+    typesHead.append(el('span', 'label', 'Types'));
+    list.append(typesHead);
+    for (const ty of types) {
+      const row = el('div', 'ty-type');
+      const line = el('div', 'ty-type__line');
+      const name = el('input', 'ty-name');
+      name.type = 'text';
+      name.maxLength = 40;
+      name.value = ty.name;
+      name.setAttribute('aria-label', 'Type name');
+      onCommit(name, (v) => v.trim() && v.trim() !== ty.name && act(() => api.editType(ty.id, { name: v.trim() })));
+      const n = counts[ty.id] || 0;
+      const del = el('button', 'ty-del');
+      del.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
+      del.title = 'Delete type' + (n ? ` (${n} task${n > 1 ? 's' : ''} lose it)` : '');
+      del.setAttribute('aria-label', 'Delete type');
+      del.addEventListener('click', () => act(() => api.editType(ty.id, { remove: true })));
+      line.append(name, el('span', 'ty-count', n ? `${n} task${n > 1 ? 's' : ''}` : ''), selectBox(lengths(ty.mins), ty.mins, (v) => act(() => api.editType(ty.id, { mins: v }))), del);
+      // The words it's recognised by.
+      const words = el('div', 'ty-words');
+      for (const w of ty.keywords || []) {
+        const chip = el('span', 'ty-word', w);
+        const rm = el('button', null, '×');
+        rm.setAttribute('aria-label', `Remove ${w}`);
+        rm.addEventListener('click', () => act(() => api.editType(ty.id, { keywords: ty.keywords.filter((k) => k !== w) })));
+        chip.append(rm);
+        words.append(chip);
+      }
+      const addW = el('input', 'ty-addword');
+      addW.type = 'text';
+      addW.maxLength = 30;
+      addW.placeholder = '+ word';
+      addW.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') return addW.blur();
+        if (e.key !== 'Enter' || !addW.value.trim()) return;
+        const v = addW.value.trim();
+        act(() => api.editType(ty.id, { keywords: [...(ty.keywords || []), v] })).then(() => {
+          const again = box.querySelectorAll('.ty-addword')[types.indexOf(ty)];
+          if (again) again.focus();
+        });
+      });
+      words.append(addW);
+      const notes = el('input', 'ty-notes');
+      notes.type = 'text';
+      notes.maxLength = 300;
+      notes.value = ty.notes || '';
+      notes.placeholder = 'Notes for Claude';
+      onCommit(notes, (v) => v !== (ty.notes || '') && act(() => api.editType(ty.id, { notes: v })));
+      row.append(line, words, notes);
+      list.append(row);
+    }
+    const add = el('input', 'ty-new');
+    add.type = 'text';
+    add.maxLength = 40;
+    add.placeholder = 'New type';
+    add.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') return add.blur();
+      if (e.key !== 'Enter' || !add.value.trim()) return;
+      const v = add.value.trim();
+      act(() => api.addType(v, 30)).then(() => {
+        const again = box.querySelector('.ty-new');
+        if (again) again.focus();
+      });
+    });
+    list.append(add);
+    parts.push(list);
+    box.append(...parts);
+    box.scrollTop = keep;
+  }
+  paint();
+  appEl.append(back);
+  const first = box.querySelector('.ty-new');
+  if (first && !(S.taskTypes || []).length) first.focus();
 }
 
 // ---------- Details pane controls: rows, dropdowns, switches, segments ----------
@@ -2131,7 +2268,7 @@ function selectBox(items, value, onPick, { display = null, mark = false } = {}) 
 }
 function openMenu(btn, items, value, onPick) {
   closeMenu();
-  const host = btn.closest('#su-sheet') || document.body;
+  const host = btn.closest('#su-sheet, .ty-box') || document.body;
   const menu = el('div', 'su-menu');
   menu.setAttribute('role', 'listbox');
   menu.owner = btn;
