@@ -987,8 +987,57 @@ function settleDay(day, anchorId, force = false, opt = {}) {
   if (!day) return 0;
   const before = opt.before || dayBlocks(day);
   const n = force || feat('oneColumn') ? settleBlocks(day, anchorId) : 0;
+  const fit = fitDay(day);
   if (!opt.quiet) spillCheck(day, anchorId, before);
-  return n;
+  return n + fit;
+}
+// Settings → Planner → Work hours: Keep inside (the default) or Allow outside.
+const fitOn = () => state.settings.workHours !== 'free';
+// A day's work hours from the Day structure, in ms: { windows, busy } (busy:
+// its breaks, fixed times and the breaks you placed). null: no structure, or a day off.
+function workDay(day) {
+  const [y, mo, d] = day.split('-').map(Number);
+  const ds = state.settings.dayStructure && planning.structureOn(state.settings.dayStructure, new Date(y, mo - 1, d, 12));
+  if (!ds || ds.off) return null;
+  const at = (hhmm) => new Date(y, mo - 1, d, +hhmm.slice(0, 2), +hhmm.slice(3, 5)).getTime();
+  const ok = (x) => /^\d{2}:\d{2}$/.test(x || '');
+  const windows = (ds.work.length ? ds.work : [[ds.start, ds.end]]).filter(([a, b]) => ok(a) && ok(b)).map(([a, b]) => [at(a), at(b)]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
+  if (!windows.length) return null;
+  const busy = [];
+  for (const [a, b] of [...ds.breaks, ...(ds.fixed || [])]) if (ok(a) && ok(b)) busy.push([at(a), at(b)]);
+  for (const b of state.breaks || []) {
+    const s = Date.parse(b.start);
+    if (localDate(new Date(s)) === day) busy.push([s, s + b.mins * 60e3]);
+  }
+  return { windows, busy };
+}
+// Keep a day's blocks inside its work hours (Plan.fitWork): Stays put, running
+// and done blocks come first; the rest move later in order, then shrink, and
+// under 30m come off the calendar (back to the tray, still on that day). A
+// task running over its plan holds its place until now. Returns how many changed.
+function fitDay(day) {
+  if (!fitOn() || !day) return 0;
+  const wd = workDay(day);
+  if (!wd) return 0;
+  const isToday = day === localDate();
+  const now = Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3;
+  const curId = state.current && !isHold(state.current) ? state.current.googleId : null;
+  const blocks = planBlocks(day).map((x) => (isToday && x.id === curId ? { ...x, b: Math.max(x.b, now) } : x));
+  const { moved, off } = planning.fitWork(blocks, wd.windows, wd.busy, isToday ? Date.now() : -Infinity, 30 * 60e3);
+  for (const { id, a, len } of moved) {
+    const m = state.taskMeta['g:' + id];
+    m.plan = { ...m.plan, start: new Date(a).toISOString(), mins: Math.round(len / 60e3) };
+    m.goal = new Date(a + m.plan.mins * 60e3).toISOString();
+  }
+  for (const id of off) {
+    const m = state.taskMeta['g:' + id];
+    if (m) delete m.plan, delete m.goal;
+  }
+  if (off.length && !light()) {
+    const titles = off.map((x) => (today.open.find((t) => t.id === x) || {}).title).filter(Boolean);
+    if (titles.length) setReminder({ id: `conflict:off:${day}:${off.join(',')}:${Date.now()}`, kind: 'conflict', off: true, title: titles[0] + (titles.length > 1 ? ` +${titles.length - 1} more` : ''), day });
+  }
+  return moved.length + off.length;
 }
 function workEndOn(day) {
   const [y, mo, d] = day.split('-').map(Number);
@@ -1109,20 +1158,9 @@ ipcMain.handle('plan:compact', (_e, undo) => {
   }
   const day = localDate();
   const [y, mo, d] = day.split('-').map(Number);
-  const at = (hhmm) => new Date(y, mo - 1, d, +hhmm.slice(0, 2), +hhmm.slice(3, 5)).getTime();
-  const ok = (x) => /^\d{2}:\d{2}$/.test(x || '');
-  const ds = state.settings.dayStructure && planning.structureOn(state.settings.dayStructure, new Date(y, mo - 1, d, 12));
-  let windows = [[new Date(y, mo - 1, d).getTime(), new Date(y, mo - 1, d + 1).getTime()]];
-  const busy = [];
-  if (ds && !ds.off) {
-    const w = (ds.work.length ? ds.work : [[ds.start, ds.end]]).filter(([a, b]) => ok(a) && ok(b)).map(([a, b]) => [at(a), at(b)]).filter(([a, b]) => b > a);
-    if (w.length) windows = w.sort((p, q) => p[0] - q[0]);
-    for (const [a, b] of [...ds.breaks, ...(ds.fixed || [])]) if (ok(a) && ok(b)) busy.push([at(a), at(b)]);
-  }
-  for (const b of state.breaks || []) {
-    const s = Date.parse(b.start);
-    if (localDate(new Date(s)) === day) busy.push([s, s + b.mins * 60e3]);
-  }
+  const wd = workDay(day);
+  const windows = wd ? wd.windows : [[new Date(y, mo - 1, d).getTime(), new Date(y, mo - 1, d + 1).getTime()]];
+  const busy = wd ? wd.busy : (state.breaks || []).filter((b) => localDate(new Date(b.start)) === day).map((b) => [Date.parse(b.start), Date.parse(b.start) + b.mins * 60e3]);
   const from = Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3;
   const moved = planning.closeGaps(planBlocks(day), windows, busy, from);
   if (!moved.length) return snapshot();
@@ -2475,6 +2513,13 @@ setInterval(() => {
   lastTimeList = l;
 }, 20e3);
 
+// Each minute: a task running over its plan pushes what follows, inside the
+// work hours (Work hours: Keep inside).
+setInterval(() => {
+  if (!state || !fitOn()) return;
+  if (fitDay(localDate())) store.save(state), push();
+}, 60e3);
+
 // Each minute: holds that ran out give their slot back (auto fill), then any starts due.
 setInterval(() => {
   if (!state || !state.backlog || !state.backlog.on) return;
@@ -2735,6 +2780,7 @@ ipcMain.handle('goals:shift', (_e, raw) => {
       if (m.plan) m.plan.start = new Date(Date.parse(m.plan.start) + ms).toISOString(); // planned blocks move too
     }
   }
+  fitDay(localDate());
   if (ms > 0) spillCheck(localDate(), cur && cur.googleId, before);
   store.save(state);
   push();
@@ -3249,6 +3295,12 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   if ('weekDays' in patch) state.settings.weekDays = [1, 3, 7].includes(+patch.weekDays) ? +patch.weekDays : 7;
   if ('trayLists' in patch) state.settings.trayLists = Array.isArray(patch.trayLists) ? patch.trayLists.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 20) : null;
   if ('startEarly' in patch) state.settings.startEarly = patch.startEarly === 'keep' ? 'keep' : 'push';
+  if ('workHours' in patch) {
+    state.settings.workHours = patch.workHours === 'free' ? 'free' : 'fit';
+    if (fitOn()) for (let i = 0; i < 31; i++) fitDay(localDate(new Date(Date.now() + i * 86400e3)));
+  }
+  // Planner → Week: days shown as a list rather than on the clock (dates, today on).
+  if ('listDays' in patch) state.settings.listDays = Array.isArray(patch.listDays) ? [...new Set(patch.listDays.filter((x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= localDate()))].slice(0, 60) : [];
   if ('plannerTab' in patch) state.settings.plannerTab = ['today', 'week', 'tasks'].includes(patch.plannerTab) ? patch.plannerTab : 'today';
   if ('autoPlan' in patch) {
     const a = patch.autoPlan || {};

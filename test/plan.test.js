@@ -215,3 +215,42 @@ test('closeGaps: moves blocks up in order, inside work windows, around busy time
   // A block that started before `from` stays, and the next goes after it.
   assert.deepEqual(Plan.closeGaps([B('late', 590, 650), B('n', 700, 730)], work, [], 600), [{ id: 'n', a: 650 }]);
 });
+
+test('fitWork: keeps blocks inside work hours; pushes, then shrinks, then takes off', () => {
+  const B = (id, a, b, fixed = false) => ({ id, a, b, fixed });
+  const work = [[540, 720], [780, 1050]]; // 9–12, 13–17:30
+  // Already fine: nothing changes.
+  assert.deepEqual(Plan.fitWork([B('a', 600, 660), B('b', 800, 860)], work), { moved: [], off: [] });
+  // Running over (fixed until 10:30) pushes the next; the gap after it absorbs the push.
+  assert.deepEqual(
+    Plan.fitWork([B('run', 540, 630, true), B('a', 600, 660), B('b', 720 + 120, 900)], work),
+    { moved: [{ id: 'a', a: 630, len: 60 }], off: [] },
+  );
+  // Across lunch: moves whole to after it, and what follows moves on in order.
+  assert.deepEqual(
+    Plan.fitWork([B('a', 690, 750), B('b', 750, 810)], work),
+    { moved: [{ id: 'a', a: 780, len: 60 }, { id: 'b', a: 840, len: 60 }], off: [] },
+  );
+  // Before work: moves into it. After work: shrinks into what's left, or comes off under 30m.
+  assert.deepEqual(Plan.fitWork([B('early', 480, 510)], work), { moved: [{ id: 'early', a: 540, len: 30 }], off: [] });
+  assert.deepEqual(
+    Plan.fitWork([B('a', 960, 1020), B('b', 1020, 1080), B('c', 1080, 1110)], work),
+    { moved: [{ id: 'b', a: 1020, len: 30 }], off: ['c'] },
+  );
+  // Stays put has priority: the others shrink or go around it, it never moves.
+  assert.deepEqual(
+    Plan.fitWork([B('a', 960, 1020), B('pin', 1000, 1050, true)], work),
+    { moved: [{ id: 'a', a: 960, len: 40 }], off: [] },
+  );
+  assert.deepEqual(
+    Plan.fitWork([B('a', 990, 1050), B('pin', 1010, 1050, true)], work),
+    { moved: [], off: ['a'] },
+  );
+  assert.deepEqual(
+    Plan.fitWork([B('a', 900, 960), B('pin', 990, 1050, true)], work),
+    { moved: [], off: [] },
+  );
+  // Breaks and fixed times are busy; blocks that already ended are left alone.
+  assert.deepEqual(Plan.fitWork([B('a', 600, 660)], work, [[600, 630]]), { moved: [{ id: 'a', a: 630, len: 60 }], off: [] });
+  assert.deepEqual(Plan.fitWork([B('old', 450, 480)], work, [], 600), { moved: [], off: [] });
+});

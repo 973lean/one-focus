@@ -13,6 +13,7 @@ const nudged = (x) => !!x && x.kind === 'over' && x.added > 0 && (x.added >= 30 
 function kindText() {
   if (!r) return '';
   if (r.kind === 'break') return 'Time for a break';
+  if (r.kind === 'conflict' && r.off) return 'Off the calendar · no room in the work day';
   if (r.kind === 'conflict') return r.noEnd ? 'No room left today · rearrange' : 'No room left in the work day · rearrange';
   if (r.kind === 'quality') return r.style === 'bar' ? '' : r.line || '';
   if (r.kind === 'block') return r.curTitle ? `Planned now · you're on “${r.curTitle}”` : 'Planned to start now';

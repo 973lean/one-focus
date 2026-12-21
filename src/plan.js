@@ -275,6 +275,52 @@
     return out;
   }
 
+  // Keep a day inside its work hours (Settings → Planner → Work hours: Keep
+  // inside). Fixed blocks (running, done, Stays put) and busy time (breaks,
+  // fixed times) never move: they come first. Every other block, in order,
+  // starts at the first free work time at or after its own start and after
+  // the one before it; nothing moves earlier, and nothing overlaps. A block
+  // that doesn't fit in that stretch moves whole to the next free stretch
+  // (after lunch, after a Stays put block). In the day's last stretch, with
+  // no room left, it shrinks into the room it has; under `minLen` it comes
+  // off the calendar. Blocks that ended before `from` are left alone.
+  // blocks: [{ id, a, b, fixed }]; windows / busy: [[x, y]].
+  // Returns { moved: [{ id, a, len }], off: [ids] } (len = its new length).
+  function fitWork(blocks, windows, busy = [], from = -Infinity, minLen = 30) {
+    const taken = [...busy, ...blocks.filter((x) => x.fixed && x.b > x.a).map((x) => [x.a, x.b])].sort((p, q) => p[0] - q[0]);
+    // Free stretches: the work windows minus everything taken.
+    const free = [];
+    for (const [wa, wb] of [...windows].sort((p, q) => p[0] - q[0])) {
+      let t = wa;
+      for (const [x, y] of taken) {
+        if (y <= t || x >= wb) continue;
+        if (x > t) free.push([t, Math.min(x, wb)]);
+        t = Math.max(t, y);
+      }
+      if (wb > t) free.push([t, wb]);
+    }
+    const moved = [];
+    const off = [];
+    let cursor = -Infinity;
+    for (const x of blocks.filter((b) => !b.fixed && b.b > b.a && b.b > from).sort((p, q) => p.a - q.a || p.b - q.b)) {
+      const len = x.b - x.a;
+      const p = Math.max(x.a, cursor);
+      const ahead = free.filter(([, y]) => y > p);
+      let at = null;
+      let size = len;
+      for (let i = 0; i < ahead.length; i++) {
+        const s = Math.max(p, ahead[i][0]);
+        const room = ahead[i][1] - s;
+        if (room >= len) { at = s; break; }
+        if (i === ahead.length - 1 && room >= minLen) { at = s; size = room; }
+      }
+      if (at === null) { off.push(x.id); continue; }
+      if (at !== x.a || size !== len) moved.push({ id: x.id, a: at, len: size });
+      cursor = at + size;
+    }
+    return { moved, off };
+  }
+
   // A day's blocks were moved (a start early, a drag, a longer block, +15m):
   // which no longer fit? blocks before / after: [{ id, a, b }]; anchorId is
   // the one you placed yourself (never counted). A block that now runs past
@@ -298,7 +344,7 @@
       .map((x) => x.id);
   }
 
-  const api = { closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

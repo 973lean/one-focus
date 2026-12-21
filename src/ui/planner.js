@@ -490,7 +490,7 @@ function renderSetup() {
   if (!S.connected) tray.append(el('span', 'su-note', 'Connect Google Tasks in Settings to plan your tasks here.'));
   else {
     const inTray = trayLists();
-    const unplanned = S.today.open.filter((t) => !planOf('g:' + t.id) && inTray.has(t.list || S.mainListId));
+    const unplanned = S.today.open.filter((t) => !planOf('g:' + t.id) && inTray.has(t.list || S.mainListId) && !(t.due && listDay(t.due)));
     for (const t of unplanned) {
       const m = metaOf('g:' + t.id);
       const tag = t.due ? (t.due === S.todayDate ? 'today' : t.due < S.todayDate ? 'overdue' : shortDay.format(new Date(t.due + 'T12:00:00'))) : null;
@@ -708,6 +708,84 @@ function pastItems(d, key, px) {
   return items;
 }
 
+// ---------- Week: a day as a list (sketch the day before giving it times) ----------
+const listDay = (key) => (S.settings.listDays || []).includes(key);
+const ICON_CLOCK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1.5v9"/><rect x="4" y="2" width="6" height="3" rx="0.9"/><rect x="4" y="7" width="6" height="2.5" rx="0.9"/></svg>';
+const ICON_LIST = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3h5.5M4.5 6h5.5M4.5 9h5.5"/><path d="M2 3h.01M2 6h.01M2 9h.01" stroke-width="1.8"/></svg>';
+// Map / List for one day, in its header; shown with the pointer on the header.
+function modeToggle(key, isList) {
+  const w = el('div', 'su-mode');
+  for (const [list, icon, label] of [[false, ICON_CLOCK, 'Times'], [true, ICON_LIST, 'List']]) {
+    const b = el('button', 'su-mode__b');
+    b.innerHTML = icon;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.setAttribute('aria-pressed', String(list === isList));
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (list === isList) return;
+      const days = (S.settings.listDays || []).filter((x) => x !== key && x >= S.todayDate);
+      S = await api.updateSettings({ listDays: list ? [...days, key] : days });
+      render();
+    });
+    w.append(b);
+  }
+  return w;
+}
+// The day's tasks: those with a time first (by time), then the rest set for
+// that day, in list order. Drag one onto a day's times to place it, or here
+// from the tray or another day to set it for this day.
+function listCard(i, d, key, h0, h1) {
+  const timed = [];
+  const loose = [];
+  for (const t of S.today.open) {
+    const p = planOf('g:' + t.id);
+    if (p && ld(new Date(p.start)) === key) timed.push([t, p]);
+    else if (!p && t.due === key) loose.push([t, null]);
+  }
+  timed.sort((x, y) => Date.parse(x[1].start) - Date.parse(y[1].start));
+  const list = el('div', 'su-list');
+  list.dataset.day = key;
+  list.style.minHeight = (h1 - h0) * HOUR + 'px';
+  const ul = el('ul', 'su-list__rows');
+  for (const [t, p] of [...timed, ...loose]) {
+    const m = metaOf('g:' + t.id);
+    const mins = p ? p.mins : m.mins || 30;
+    const running = S.current && S.current.googleId === t.id;
+    const li = el('li', 'su-list__row' + (running ? ' is-running' : ''));
+    li.dataset.task = t.id;
+    li.append(el('span', 'tm', p ? hm(new Date(p.start)) : ''), titleWithSeries(el('span', 't', t.title), t), el('span', 'w', lenLabel(mins) + (m.repeat ? ' · ↻' : '')));
+    li.title = t.title + (p ? `\n${hm(new Date(p.start))}–${hm(Date.parse(p.start) + p.mins * 60e3)}` : '') + ` · ${hLen(mins)}`;
+    li.addEventListener('pointerdown', (e) => beginDrag(e, { kind: 'task', task: t, mode: p ? 'move' : 'new', mins, start: p && p.start, block: li }));
+    ul.append(li);
+  }
+  const add = el('input', 'su-tasks__add su-list__add');
+  add.type = 'text';
+  add.maxLength = 300;
+  add.placeholder = 'Add';
+  add.dataset.day = key;
+  add.addEventListener('pointerdown', (e) => e.stopPropagation());
+  add.addEventListener('keydown', async (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') return add.blur();
+    if (e.key !== 'Enter' || !add.value.trim()) return;
+    const title = add.value.trim();
+    add.value = '';
+    await api.task('add', 'day:' + key, title);
+    setTimeout(() => { const again = document.querySelector(`.su-list__add[data-day="${key}"]`); if (again) again.focus(); }, 60);
+  });
+  list.append(ul, add);
+  const card = el('section', 'su-day is-list' + (i === 0 ? ' is-today' : ''));
+  card.dataset.day = key;
+  const head = el('div', 'su-day__head');
+  const name = el('span', 'su-day__name', i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : shortDay.format(d));
+  const total = timed.reduce((x, [, p]) => x + p.mins, 0) + loose.reduce((x, [t]) => x + (metaOf('g:' + t.id).mins || 30), 0);
+  if (total) name.title = `${timed.length + loose.length} tasks · ${hLen(total)}`;
+  head.append(name, modeToggle(key, true));
+  card.append(head, list);
+  return card;
+}
+
 // One day column: structure bands, hours, now line, repeat previews, breaks,
 // planned tasks (and, on Today, what you actually did beside them).
 function dayCard(i, now, h0, h1, { wide }) {
@@ -716,6 +794,7 @@ function dayCard(i, now, h0, h1, { wide }) {
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + i);
   const key = ld(d);
+  if (!wide && i >= 0 && listDay(key)) return listCard(i, d, key, h0, h1);
   const px = (min) => (min - h0 * 60) * (HOUR / 60);
   const span = (cls, fromMin, toMinute, label) => {
     const b = el('div', cls);
@@ -989,6 +1068,7 @@ function dayCard(i, now, h0, h1, { wide }) {
   const nameEl = el('span', 'su-day__name', name);
   if (total) nameEl.title = `${hLen(total)} planned · ends ${hm(dayEnd)}`;
   head.append(nameEl);
+  if (!wide && i >= 0) head.append(modeToggle(key, false));
   if (i < 0) {
     const planned = Object.keys((logData && logData.planLog && logData.planLog[key]) || {}).length;
     const done = pastDone(d).length;
@@ -1754,7 +1834,7 @@ function beginDrag(e, d) {
 function targetAt(x, y) {
   const hit = document.elementFromPoint(x, y);
   const col = hit && hit.closest('.su-col');
-  return { col: col && !col.closest('.su-day.is-past') ? col : null, head: hit && hit.closest('.su-head') };
+  return { col: col && !col.closest('.su-day.is-past') ? col : null, head: hit && hit.closest('.su-head'), list: hit && hit.closest('.su-list') };
 }
 
 function onDragMove(e) {
@@ -1791,8 +1871,10 @@ function onDragMove(e) {
   d.ghost.style.left = e.clientX + 'px';
   d.ghost.style.top = e.clientY + 'px';
   document.querySelectorAll('.su-preview').forEach((p) => p.remove());
+  document.querySelectorAll('.su-list.is-drop').forEach((x) => x.classList.remove('is-drop'));
   $('su-tray').classList.remove('is-drop');
   const t = targetAt(e.clientX, e.clientY);
+  if (t.list && d.kind === 'task') t.list.classList.add('is-drop');
   if (t.col) {
     const m = colMinutes(t.col, e.clientY, d);
     const p = el('div', 'su-preview');
@@ -1807,6 +1889,7 @@ async function onDragEnd(e) {
   const d = suDrag;
   document.removeEventListener('pointermove', onDragMove);
   document.querySelectorAll('.su-preview').forEach((p) => p.remove());
+  document.querySelectorAll('.su-list.is-drop').forEach((x) => x.classList.remove('is-drop'));
   $('su-tray').classList.remove('is-drop');
   if (d && d.ghost) d.ghost.remove();
   suDrag = null;
@@ -1829,6 +1912,13 @@ async function onDragEnd(e) {
     const t = targetAt(e.clientX, e.clientY);
     // Past days are view-only.
     if (t.col && t.col.dataset.day >= S.todayDate) S = await save(dateAt(t.col.dataset.day, colMinutes(t.col, e.clientY, d)).toISOString(), d.mins);
+    // Onto a day shown as a list: set for that day, without a time.
+    else if (t.list && d.kind === 'task') {
+      const day = t.list.dataset.day;
+      const p = planOf('g:' + d.task.id);
+      if (p && ld(new Date(p.start)) === day) S = await save(null);
+      if (d.task.due !== day || p) await api.task('setDay', d.task.id, day);
+    }
     else if (t.head && d.mode === 'move') S = await save(null);
   }
   render();

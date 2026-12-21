@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.91', date: '21 Dec 2026', items: [
+    'Settings → Planner → Work hours: Keep inside (the default) or Allow outside',
+    'Keep inside: tasks stay within your Structure\'s work hours. When a task runs over, the ones after it move later in order (whole, past lunch or a Stays put block); with no room left the last ones shrink, and under 30m they come off the calendar (back in the tray, still on that day), with a quiet popup',
+    'Stays put, running and done tasks never move or shrink',
+    'Planner → Week: each day can be Times or List (two small icons in the day\'s header, on hover). A list day shows its tasks (timed ones first) with an Add line; drag tasks onto it from the tray or another day, or from it onto a day\'s times',
+  ]},
   { v: '0.90', date: '21 Dec 2026', items: [
     'New installs start with Category and Rating after Done off (Settings → Features turns them on; existing setups keep their choice)',
   ]},
