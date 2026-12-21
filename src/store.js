@@ -13,8 +13,8 @@ const DEFAULTS = {
     extraLists: [], // more Google Tasks lists shown as their own sections (ids)
     clientId: '',
     clientSecret: '',
-    askCategory: true, // category chips after Done
-    askRating: true, // 1–5 stars after Done
+    askCategory: false, // category chips after Done (off on a new install)
+    askRating: false, // 1–5 stars after Done (off on a new install)
     joltMinutes: 60, // 0 = off
     goalDisplay: 'ring', // ring | ringPct | text
     setupMode: 'modal', // modal = its own window on the main monitor; inline = inside One Focus

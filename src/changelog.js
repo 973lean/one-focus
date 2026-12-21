@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.90', date: '21 Dec 2026', items: [
+    'New installs start with Category and Rating after Done off (Settings → Features turns them on; existing setups keep their choice)',
+  ]},
   { v: '0.89', date: '21 Dec 2026', items: [
     'Planner → Today: Compact, at the bottom of the day when the pointer is near: closes the gaps, moving what\'s left today up in order, inside your work hours and around breaks and Stays put blocks; Undo for a few seconds after',
   ]},
