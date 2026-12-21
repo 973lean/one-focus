@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.93', date: '21 Dec 2026', items: [
+    'Off the calendar now means fully off: a task with no room in the work day loses its time and its day (unscheduled, in Google Tasks too), not just its slot',
+    'The running task always sits on the now line: started ahead of its plan it comes to now, running over it stretches with the time, and coming back to it later moves it to when you restarted',
+    'A Stays put block right after the running task cuts the running one short, instead of clashing',
+    'Fixed: placing a task where it had no room could fail',
+  ]},
   { v: '0.92', date: '21 Dec 2026', items: [
     'Planner: Ctrl-click (⌘ on Mac) planned blocks to select several, on any day; drag one of them and they all move together, keeping their spacing (across days too)',
     'What they land on moves out of their way; drop the group on the tray to unplan them all, or on a list day to set them for that day',

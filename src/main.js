@@ -1013,8 +1013,9 @@ function workDay(day) {
 }
 // Keep a day's blocks inside its work hours (Plan.fitWork): Stays put, running
 // and done blocks come first; the rest move later in order, then shrink, and
-// under 30m come off the calendar (back to the tray, still on that day). A
-// task running over its plan holds its place until now. Returns how many changed.
+// under 30m come off the calendar entirely: no time and no day (unscheduled,
+// in Google too). A task running over its plan holds its place until now.
+// Returns how many changed.
 function fitDay(day) {
   if (!fitOn() || !day) return 0;
   const wd = workDay(day);
@@ -1029,10 +1030,7 @@ function fitDay(day) {
     m.plan = { ...m.plan, start: new Date(a).toISOString(), mins: Math.round(len / 60e3) };
     m.goal = new Date(a + m.plan.mins * 60e3).toISOString();
   }
-  for (const id of off) {
-    const m = state.taskMeta['g:' + id];
-    if (m) delete m.plan, delete m.goal;
-  }
+  for (const id of off) setDue(id, null); // its time and its day both go
   if (off.length && !light()) {
     const titles = off.map((x) => (today.open.find((t) => t.id === x) || {}).title).filter(Boolean);
     if (titles.length) setReminder({ id: `conflict:off:${day}:${off.join(',')}:${Date.now()}`, kind: 'conflict', off: true, title: titles[0] + (titles.length > 1 ? ` +${titles.length - 1} more` : ''), day });
@@ -1134,6 +1132,7 @@ ipcMain.handle('plan:many', async (_e, list) => {
   store.save(state);
   for (const m of moved) {
     const t = today.open.find((x) => x.id === m.id);
+    if (!(state.taskMeta['g:' + m.id] || {}).plan) continue; // no room: it came off the calendar (no day)
     if (t && t.due === m.day) continue; // same day: nothing to tell Google
     editLocally(m.id, { due: m.day });
     followDue(m.id);
@@ -2520,11 +2519,14 @@ setInterval(() => {
   lastTimeList = l;
 }, 20e3);
 
-// Each minute: a task running over its plan pushes what follows, inside the
-// work hours (Work hours: Keep inside).
+// Each minute: the running task holds the now line (anchorActive); what it
+// pushes moves later, inside the work hours (Work hours: Keep inside).
 setInterval(() => {
-  if (!state || !fitOn()) return;
-  if (fitDay(localDate())) store.save(state), push();
+  if (!state) return;
+  let n = 0;
+  if (anchorActive()) n = 1 + settleDay(localDate(), null, false, { quiet: true });
+  else if (fitOn()) n = fitDay(localDate());
+  if (n) store.save(state), push();
 }, 60e3);
 
 // Each minute: holds that ran out give their slot back (auto fill), then any starts due.
@@ -2589,6 +2591,8 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
     meta.goal = new Date(start.getTime() + mins * 60e3).toISOString();
     settleDay(localDate(start), id);
     store.save(state);
+    // No room for it in the work day: it came off the calendar (no time, no day).
+    if (!state.taskMeta[key] || !state.taskMeta[key].plan) return push(), snapshot();
     const due = localDate(new Date(meta.plan.start)); // it may have moved off a fixed block
     editLocally(id, { due });
     followDue(id);
@@ -2949,6 +2953,38 @@ function pullPlanToNow(id) {
   settleDay(localDate(n), id, state.settings.startEarly !== 'keep');
   store.save(state);
 }
+// The running task always holds the now line (Plan.anchorRunning): ahead of
+// now it comes to now, run over it stretches to now (or, coming back to it
+// after other work, it moves to when you started again), and a Stays put
+// block after it cuts it short instead of moving. A plan on another day
+// comes to now. Returns true when its plan changed (the caller settles the day).
+function anchorActive() {
+  const id = state.current && !isHold(state.current) ? state.current.googleId : null;
+  const m = id && state.taskMeta['g:' + id];
+  if (!m || !m.plan) return false;
+  const day = localDate();
+  const n = new Date();
+  n.setSeconds(0, 0);
+  const now = n.getTime();
+  const len = m.plan.mins * 60e3;
+  let a = Date.parse(m.plan.start);
+  if (Number.isNaN(a) || localDate(new Date(a)) !== day) a = now;
+  const doneIds = new Set((today.done || []).map((t) => t.id));
+  const others = planBlocks(day)
+    .filter((x) => x.id !== id)
+    .map((x) => {
+      const base = String(x.id).split('#')[0];
+      return { a: x.a, b: x.b, pinned: !doneIds.has(base) && !!(state.taskMeta['g:' + base] || {}).pinned };
+    });
+  const since = state.open && state.open.key === 'g:' + id ? Date.parse(state.open.start) : null;
+  const r = planning.anchorRunning({ a, b: a + len }, now, others, since);
+  const mins = Math.max(5, Math.round((r.b - r.a) / 60e3));
+  if (r.a === Date.parse(m.plan.start) && mins === m.plan.mins) return false;
+  m.plan = { ...m.plan, start: new Date(r.a).toISOString(), mins };
+  m.goal = new Date(r.a + mins * 60e3).toISOString();
+  return true;
+}
+
 // Today's open planned blocks on a day, as [{ id, a, b }] (ms).
 function dayBlocks(day) {
   const out = [];
@@ -2981,6 +3017,7 @@ ipcMain.handle('current:start', async (_e, rawId) => {
   tracker.setCurrent({ key: 'g:' + t.id, title: t.title, googleId: t.id });
   // After the switch: the task you left no longer holds its slot, so the plan comes to now.
   pullPlanToNow(t.id);
+  if (anchorActive()) settleDay(localDate(), null, false, { quiet: true }), store.save(state);
   offerClaim(was);
   push();
   // Instant: moving it to the top of the list happens in Google in the background.

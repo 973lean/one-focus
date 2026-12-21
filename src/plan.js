@@ -346,7 +346,32 @@
       .map((x) => x.id);
   }
 
-  const api = { fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  // The running task's block always holds the now line. Ahead of now: it
+  // moves to now (same length). Run over: it stretches to now (in `step`s) —
+  // or, if other planned work sits between its end and now (you came back to
+  // it later), it moves to when this stretch began. A Stays put block after
+  // it wins: the running one ends where that one starts (never under a step).
+  // run: { a, b } (ms); others: the day's other blocks [{ a, b, pinned }];
+  // since: when the current stretch on it began (ms) or null. Returns { a, b }.
+  function anchorRunning(run, now, others = [], since = null, step = 5 * 60e3) {
+    let { a, b } = run;
+    const len = b - a;
+    if (a > now) {
+      a = now;
+      b = now + len;
+    } else if (b < now) {
+      const between = others.some((x) => x.b > b && x.a < now);
+      if (between && since != null && since > b) {
+        a = since;
+        b = Math.max(since + len, a + Math.ceil((now - a) / step) * step);
+      } else b = a + Math.ceil((now - a) / step) * step;
+    }
+    const pin = others.filter((x) => x.pinned && x.a > a && x.a < b).sort((p, q) => p.a - q.a)[0];
+    if (pin) b = Math.max(a + step, pin.a);
+    return { a, b };
+  }
+
+  const api = { anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

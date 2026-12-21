@@ -264,3 +264,27 @@ test('oneColumn: a group moved together anchors as one', () => {
   );
   assert.deepEqual(Plan.startConflicts([], [B('x', 600, 630), B('y', 630, 660), B('p', 640, 700)], ['x', 'y']), ['p']);
 });
+
+// ---------- the running task holds the now line ----------
+const { anchorRunning } = require('../src/plan');
+const M = 60e3;
+test('anchorRunning: ahead of now moves to now; run over stretches to now', () => {
+  const now = 600 * M;
+  assert.deepEqual(anchorRunning({ a: 660 * M, b: 690 * M }, now), { a: 600 * M, b: 630 * M });
+  assert.deepEqual(anchorRunning({ a: 540 * M, b: 570 * M }, now + 2 * M), { a: 540 * M, b: 605 * M });
+  assert.deepEqual(anchorRunning({ a: 580 * M, b: 620 * M }, now), { a: 580 * M, b: 620 * M }); // holds now: unchanged
+});
+test('anchorRunning: came back to it later -> it moves to when this stretch began', () => {
+  const now = 800 * M;
+  const others = [{ a: 600 * M, b: 700 * M }];
+  assert.deepEqual(anchorRunning({ a: 540 * M, b: 570 * M }, now, others, 780 * M), { a: 780 * M, b: 810 * M });
+});
+test('anchorRunning: a Stays put block after it shortens the running one', () => {
+  const now = 600 * M;
+  const pin = [{ a: 620 * M, b: 650 * M, pinned: true }];
+  assert.deepEqual(anchorRunning({ a: 590 * M, b: 650 * M }, now, pin), { a: 590 * M, b: 620 * M });
+  // started early onto the pin: moved to now, then cut where the pin starts
+  assert.deepEqual(anchorRunning({ a: 700 * M, b: 760 * M }, now, pin), { a: 600 * M, b: 620 * M });
+  // a plain (not pinned) block after it doesn't shorten it
+  assert.deepEqual(anchorRunning({ a: 590 * M, b: 650 * M }, now, [{ a: 620 * M, b: 650 * M }]), { a: 590 * M, b: 650 * M });
+});
