@@ -2253,3 +2253,12 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .ty-box .ty-notes:focus { border-color: var(--hairline); color: var(--fg); }
 .ty-box .ty-new { height: 44px; margin: 6px 0 0; padding: 0 2px; font: inherit; font-size: 14px; color: var(--fg); background: none; border: 0; border-bottom: 1px dashed var(--hairline); border-radius: 0; outline: none; }
 .ty-box input::placeholder { color: var(--fg-tertiary); }
+
+/* Reorder on drop: a guide line where the task will go, and faint outlines
+   of where the shifted ones land. */
+.su-preview.su-guide { height: 2px; border: 0; border-radius: 1px; background: var(--fg); z-index: 6; overflow: visible; }
+.su-preview.su-guide::before { content: ""; position: absolute; left: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--fg); }
+.su-preview.su-preview--slot.is-it > span { display: block; padding: 3px 9px; font-size: 11px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.su-preview.su-preview--slot { border-style: dashed; border-color: var(--fg-tertiary); background: rgba(245, 245, 244, 0.03); }
+.su-preview.su-preview--slot.is-it { border-style: solid; border-color: var(--fg-secondary); background: rgba(245, 245, 244, 0.06); }
+.su-block.is-shifting { opacity: 0.3; transition: opacity 120ms var(--ease); }

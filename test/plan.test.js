@@ -288,3 +288,24 @@ test('anchorRunning: a Stays put block after it shortens the running one', () =>
   // a plain (not pinned) block after it doesn't shorten it
   assert.deepEqual(anchorRunning({ a: 590 * M, b: 650 * M }, now, [{ a: 620 * M, b: 650 * M }]), { a: 590 * M, b: 650 * M });
 });
+
+// ---------- reorder: drop a block on another, only the order changes ----------
+const { reorder } = require('../src/plan');
+test('reorder: a short task dropped under the next one swaps places, lengths kept', () => {
+  // A 9:00-9:30, B 9:30-10:30 -> drop A after B: B 9:00-10:00, A 10:00-10:30
+  const blocks = [{ id: 'A', a: 540, b: 570 }, { id: 'B', a: 570, b: 630 }];
+  assert.deepEqual(reorder(blocks, 'A', 'B', true), [{ id: 'B', a: 540 }, { id: 'A', a: 600 }]);
+  // and back
+  assert.deepEqual(reorder([{ id: 'B', a: 540, b: 600 }, { id: 'A', a: 600, b: 630 }], 'A', 'B', false), [{ id: 'A', a: 540 }, { id: 'B', a: 570 }]);
+});
+test('reorder: only the run between moves; gaps stay where they were; later blocks untouched', () => {
+  // A 9-10, gap 10-10:30, B 10:30-11, C 11-12, D 13-14 ; move A after C
+  const blocks = [{ id: 'A', a: 540, b: 600 }, { id: 'B', a: 630, b: 660 }, { id: 'C', a: 660, b: 720 }, { id: 'D', a: 780, b: 840 }];
+  // new order B, C, A in the slots starting 9:00 with the 30m gap kept after the first: B 9-9:30, gap, C 10-11, A 11-12
+  assert.deepEqual(reorder(blocks, 'A', 'C', true), [{ id: 'B', a: 540 }, { id: 'C', a: 600 }, { id: 'A', a: 660 }]);
+});
+test('reorder: a fixed block in the way -> null; same place -> nothing', () => {
+  const blocks = [{ id: 'A', a: 540, b: 570 }, { id: 'P', a: 570, b: 600, fixed: true }, { id: 'B', a: 600, b: 630 }];
+  assert.equal(reorder(blocks, 'A', 'B', true), null);
+  assert.deepEqual(reorder(blocks, 'A', 'P', false), []);
+});

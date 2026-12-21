@@ -399,7 +399,38 @@
     return { a, b };
   }
 
-  const api = { placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  // Reorder (Map / Planner: drop a block on another): move block `id` to just
+  // before or after `target` in the day's sequence. Only the run of blocks
+  // between the two places moves: each keeps its length, and the gaps between
+  // the run's slots stay where they were, so only the order changes. A fixed
+  // block (running, done, Stays put) inside the run: null (drop by time instead).
+  // blocks: [{ id, a, b, fixed }]. Returns [{ id, a }] for the blocks that move.
+  function reorder(blocks, id, target, after) {
+    const seq = blocks.filter((x) => x.b > x.a).sort((p, q) => p.a - q.a || p.b - q.b);
+    const i = seq.findIndex((x) => x.id === id);
+    if (i < 0 || id === target || !seq.some((x) => x.id === target)) return null;
+    const order = seq.map((x) => x.id);
+    order.splice(i, 1);
+    order.splice(order.indexOf(target) + (after ? 1 : 0), 0, id);
+    const ni = order.indexOf(id);
+    if (ni === i) return [];
+    const lo = Math.min(i, ni);
+    const hi = Math.max(i, ni);
+    const run = seq.slice(lo, hi + 1);
+    if (run.some((x) => x.fixed)) return null;
+    const gaps = run.slice(1).map((x, n) => Math.max(0, x.a - run[n].b));
+    const byId = new Map(seq.map((x) => [x.id, x]));
+    const out = [];
+    let t = run[0].a;
+    order.slice(lo, hi + 1).forEach((bid, n) => {
+      const x = byId.get(bid);
+      if (x.a !== t) out.push({ id: bid, a: t });
+      t += x.b - x.a + (n < gaps.length ? gaps[n] : 0);
+    });
+    return out;
+  }
+
+  const api = { reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

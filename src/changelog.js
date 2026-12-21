@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.97', date: '21 Dec 2026', items: [
+    'Map and Planner: drag a task onto another and only the order changes. A line shows where it will start, an outline where it lands, and the tasks that shift dim; on drop they swap places, each keeping its length and the gaps staying put',
+    'Across a running, done or Stays put block, or onto an empty spot, a drop goes by time as before',
+  ]},
   { v: '0.96', date: '21 Dec 2026', items: [
     'Settings → Planner → Task types opens a window: how well Claude and title-word matching sort your tasks (how many each sorted, how many you corrected), your last corrections, and every type to edit by hand: its name, usual length, the words it\'s recognised by and notes for Claude; add or delete types there too',
     'A task\'s details no longer show the type\'s usual length; that lives in Task types now',

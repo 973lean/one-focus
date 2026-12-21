@@ -1898,6 +1898,40 @@ function colMinutes(col, clientY, d) {
   return Math.max(0, Math.min(24 * 60 - SNAP, Math.round(m / SNAP) * SNAP));
 }
 
+// Reorder on drop (Map and Planner): dragging a planned task onto another
+// block on its own day shows a guide line where it will go (before or after
+// that block, by which half you're over) and outlines where the shifted ones
+// end up; dropping only changes the order (Plan.reorder: lengths and gaps
+// kept). Running, done and Stays put blocks don't move: across one, or
+// anywhere else in the column, the drop is by time as before.
+function dayBlocksFor(day) {
+  const cur = S.current && S.current.googleId;
+  const doneIds = new Set((S.today.done || []).map((t) => t.id));
+  const out = [];
+  for (const t of [...S.today.open, ...(S.today.done || [])]) {
+    const p = planOf('g:' + t.id);
+    if (!p || ld(new Date(p.start)) !== day || out.some((x) => x.id === t.id)) continue;
+    const s0 = new Date(p.start);
+    const a = s0.getHours() * 60 + s0.getMinutes();
+    out.push({ id: t.id, title: t.title, a, b: a + p.mins, fixed: t.id === cur || doneIds.has(t.id) || !!metaOf('g:' + t.id).pinned });
+  }
+  return out;
+}
+function reorderAt(col, clientY, d) {
+  if (!col || d.kind !== 'task' || d.mode !== 'move' || d.group || !d.start) return null;
+  const day = col.dataset.day;
+  if (day !== ld(new Date(d.start)) || day < S.todayDate) return null;
+  const r = col.getBoundingClientRect();
+  const m = +col.dataset.h0 * 60 + ((clientY - r.top) / HOUR) * 60;
+  const blocks = dayBlocksFor(day);
+  const over = blocks.find((x) => x.id !== d.task.id && m >= x.a && m < x.b);
+  if (!over) return null;
+  const after = m >= (over.a + over.b) / 2;
+  const moves = window.Plan.reorder(blocks, d.task.id, over.id, after);
+  if (!moves || !moves.length) return null;
+  return { day, over, after, moves, blocks };
+}
+
 let suDragEnded = 0;
 function beginDrag(e, d) {
   if (e.button !== 0) return;
@@ -1949,6 +1983,7 @@ function onDragMove(e) {
   d.ghost.style.left = e.clientX + 'px';
   d.ghost.style.top = e.clientY + 'px';
   document.querySelectorAll('.su-preview').forEach((p) => p.remove());
+  document.querySelectorAll('.su-block.is-shifting').forEach((x) => x.classList.remove('is-shifting'));
   document.querySelectorAll('.su-list.is-drop').forEach((x) => x.classList.remove('is-drop'));
   $('su-tray').classList.remove('is-drop');
   const t = targetAt(e.clientX, e.clientY);
@@ -1966,6 +2001,23 @@ function onDragMove(e) {
       p.style.height = mv.mins * (HOUR / 60) - 2 + 'px';
       if (mv.id === d.task.id) p.append(el('span', null, `${hm(s0)} · ${moves.length} tasks`));
       col.append(p);
+    }
+  } else if (t.col && (d.reorder = reorderAt(t.col, e.clientY, d))) {
+    const ro = d.reorder;
+    const px = (min) => (min - +t.col.dataset.h0 * 60) * (HOUR / 60);
+    // The guide sits where the dragged task will start; its outline carries its name.
+    const it = ro.moves.find((mv) => mv.id === d.task.id);
+    const line = el('div', 'su-preview su-guide');
+    line.style.top = px(it.a) - 1 + 'px';
+    t.col.append(line);
+    for (const mv of ro.moves) {
+      const x = ro.blocks.find((b) => b.id === mv.id);
+      const o = el('div', 'su-preview su-preview--slot' + (mv.id === d.task.id ? ' is-it' : ''));
+      o.style.top = px(mv.a) + 'px';
+      o.style.height = (x.b - x.a) * (HOUR / 60) - 2 + 'px';
+      if (mv.id === d.task.id) o.append(el('span', null, `${hm(dateAt(ro.day, mv.a))} · ${x.title}`));
+      else t.col.querySelectorAll(`.su-block[data-task="${CSS.escape(mv.id)}"]`).forEach((b) => b.classList.add('is-shifting'));
+      t.col.append(o);
     }
   } else if (t.col) {
     const m = colMinutes(t.col, e.clientY, d);
@@ -1995,6 +2047,7 @@ async function onDragEnd(e) {
   const d = suDrag;
   document.removeEventListener('pointermove', onDragMove);
   document.querySelectorAll('.su-preview').forEach((p) => p.remove());
+  document.querySelectorAll('.su-block.is-shifting').forEach((x) => x.classList.remove('is-shifting'));
   document.querySelectorAll('.su-list.is-drop').forEach((x) => x.classList.remove('is-drop'));
   $('su-tray').classList.remove('is-drop');
   if (d && d.ghost) d.ghost.remove();
@@ -2034,6 +2087,18 @@ async function onDragEnd(e) {
     return render();
   } else {
     const t = targetAt(e.clientX, e.clientY);
+    const ro = t.col ? reorderAt(t.col, e.clientY, d) : null;
+    if (ro) {
+      // Only the order changes: every block in the run keeps its length.
+      for (const mv of ro.moves) if (mv.id !== d.task.id && metaOf('g:' + mv.id).repeat) S = await api.repeatScope(mv.id, 'one');
+      S = await api.planMany(
+        ro.moves.map((mv) => {
+          const x = ro.blocks.find((b) => b.id === mv.id);
+          return { id: mv.id, start: dateAt(ro.day, mv.a).toISOString(), mins: x.b - x.a };
+        })
+      );
+      return render();
+    }
     // Past days are view-only.
     if (t.col && t.col.dataset.day >= S.todayDate) S = await save(dateAt(t.col.dataset.day, colMinutes(t.col, e.clientY, d)).toISOString(), d.mins);
     // Onto a day shown as a list: set for that day, without a time.
