@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.95', date: '21 Dec 2026', items: [
+    'Planner: the task details pane is redesigned: one row per setting (When, Length, Type, Repeat, Stays put), each with a compact dropdown or a switch, with more room around everything',
+    'Dropdowns open a small menu with a check on the current choice; arrow keys and Enter work, Esc closes. Type\'s menu has a New type line',
+    'The actions are real buttons pinned to the bottom of the pane: Start now across the full width, then Move to now, Unplan, Edit time and Duplicate two by two, and Delete last',
+    'Custom repeats: a − / + stepper, Days / Weeks / Months as one control, and the weekdays',
+  ]},
   { v: '0.94', date: '21 Dec 2026', items: [
     'Compact now shows at the bottom of every day with times in Week too (from today on), not only on Today',
     'Planner → Today can be a list as well as times (the two icons in its header, on hover)',

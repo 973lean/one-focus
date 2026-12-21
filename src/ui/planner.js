@@ -2058,7 +2058,7 @@ document.addEventListener('keydown', (e) => {
 let typeMsg = null; // { id, text, until }
 function typeRows(t, m) {
   const types = S.taskTypes || [];
-  const label = el('span', 'label su-typelabel', 'Type');
+  const ty = types.find((x) => x.id === m.type);
   const magic = el('button', 'su-magic');
   magic.innerHTML = ICON_MAGIC;
   magic.title = 'Ask Claude';
@@ -2071,40 +2071,149 @@ function typeRows(t, m) {
     if (r && r.error) typeMsg = { id: t.id, text: r.error, until: Date.now() + 6e3 };
     render();
   });
-  label.append(magic);
-  const row = el('div', 'tabs su-types');
-  for (const ty of types) {
-    const on = m.type === ty.id;
-    const b = el('button', 'tab' + (on && m.typeBy && m.typeBy !== 'you' ? ' is-auto' : ''), `${ty.name} · ${lenLabel(ty.mins)}`);
-    b.setAttribute('aria-selected', String(on));
-    if (on && m.typeBy === 'claude') b.title = 'Set by Claude: pick another to correct it';
-    else if (on && m.typeBy === 'match') b.title = 'Matched by its words: pick another to correct it';
-    b.addEventListener('click', async () => ((S = await api.setType(t.id, on ? null : ty.id)), render()));
-    row.append(b);
-  }
-  const add = el('input', 'su-types__new');
-  add.type = 'text';
-  add.maxLength = 40;
-  add.placeholder = 'New';
-  add.addEventListener('keydown', async (e) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') return add.blur();
-    if (e.key !== 'Enter' || !add.value.trim()) return;
-    const name = add.value.trim();
-    add.value = '';
-    S = await api.setType(t.id, name);
-    render();
-  });
-  row.append(add);
-  const out = [label, row];
+  const auto = ty && m.typeBy && m.typeBy !== 'you';
+  const pick = selectBox(
+    [{ v: null, label: 'None' }, ...(types.length ? [{ sep: true }] : []), ...types.map((x) => ({ v: x.id, label: x.name, meta: hLenShort(x.mins) })), { sep: true }, { input: true, placeholder: 'New type', onEnter: async (name) => ((S = await api.setType(t.id, name)), render()) }],
+    ty ? ty.id : null,
+    async (v) => ((S = await api.setType(t.id, v)), render()),
+    { display: ty ? ty.name : 'None', mark: auto }
+  );
+  if (auto) pick.title = m.typeBy === 'claude' ? 'Set by Claude: pick another to correct it' : 'Matched by its words: pick another to correct it';
+  const ctl = el('div', 'su-prop__pair');
+  ctl.append(magic, pick);
+  const out = [propRow('Type', ctl)];
   if (typeMsg && typeMsg.id === t.id && Date.now() < typeMsg.until) out.push(el('p', 'su-typemsg', typeMsg.text));
-  const ty = types.find((x) => x.id === m.type);
+  // The type's usual length: what its tasks get.
   if (ty) {
-    const usual = tabsRow(LENGTHS, ty.mins, async (v) => ((S = await api.editType(ty.id, { mins: v })), render()));
-    usual.classList.add('su-usual');
-    out.push(el('span', 'label', `Usual for ${ty.name}`), usual);
+    const opts = [...new Set([...LENGTHS.map(([v]) => v), 240, ty.mins])].sort((x, y) => x - y).map((v) => ({ v, label: hLenShort(v) }));
+    out.push(propRow(`Usual for ${ty.name}`, selectBox(opts, ty.mins, async (v) => ((S = await api.editType(ty.id, { mins: v })), render())), 'is-sub'));
   }
   return out;
+}
+
+// ---------- Details pane controls: rows, dropdowns, switches, segments ----------
+const hLenShort = (m) => (m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''));
+const ICON_CHEV = '<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 4.75 6 7.25l2.5-2.5"/></svg>';
+const ICON_CHECK = '<svg class="ok" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.6-5.3"/></svg>';
+function propRow(label, control, cls = '') {
+  const row = el('div', 'su-prop' + (cls ? ' ' + cls : ''));
+  const v = el('div', 'su-prop__v');
+  v.append(control);
+  row.append(el('span', 'su-prop__k', label), v);
+  return row;
+}
+// A dropdown: the value and a chevron; a menu of options opens under it
+// (above, if there's no room). items: { v, label, meta } | { sep } |
+// { input, placeholder, onEnter(text) }. Arrows move, Enter picks, Esc closes.
+let suMenu = null;
+function closeMenu() {
+  if (!suMenu) return;
+  const owner = suMenu.owner;
+  suMenu.remove();
+  suMenu = null;
+  if (owner && owner.isConnected) owner.setAttribute('aria-expanded', 'false');
+}
+function selectBox(items, value, onPick, { display = null, mark = false } = {}) {
+  const b = el('button', 'su-select');
+  b.setAttribute('aria-haspopup', 'listbox');
+  b.setAttribute('aria-expanded', 'false');
+  const cur = items.find((x) => !x.sep && !x.input && x.v === value);
+  const v = el('span', 'v', display || (cur ? cur.label : '—'));
+  if (mark) v.prepend(el('span', 'mark', '✦'));
+  b.append(v);
+  b.insertAdjacentHTML('beforeend', ICON_CHEV);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (suMenu && suMenu.owner === b) return closeMenu();
+    openMenu(b, items, value, onPick);
+  });
+  return b;
+}
+function openMenu(btn, items, value, onPick) {
+  closeMenu();
+  const host = btn.closest('#su-sheet') || document.body;
+  const menu = el('div', 'su-menu');
+  menu.setAttribute('role', 'listbox');
+  menu.owner = btn;
+  for (const it of items) {
+    if (it.sep) {
+      menu.append(el('div', 'su-menu__sep'));
+      continue;
+    }
+    if (it.input) {
+      const i = el('input', 'su-menu__input');
+      i.type = 'text';
+      i.maxLength = 40;
+      i.placeholder = it.placeholder;
+      i.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') return closeMenu(), btn.focus();
+        if (e.key === 'ArrowUp') return e.preventDefault(), moveIn(menu, -1);
+        if (e.key !== 'Enter' || !i.value.trim()) return;
+        const text = i.value.trim();
+        closeMenu();
+        it.onEnter(text);
+      });
+      menu.append(i);
+      continue;
+    }
+    const o = el('button', 'su-menu__opt' + (it.v === value ? ' is-on' : ''));
+    o.setAttribute('role', 'option');
+    o.setAttribute('aria-selected', String(it.v === value));
+    o.append(el('span', 'l', it.label));
+    if (it.meta) o.append(el('span', 'm', it.meta));
+    o.insertAdjacentHTML('beforeend', ICON_CHECK);
+    o.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeMenu();
+      if (it.v !== value) onPick(it.v);
+    });
+    menu.append(o);
+  }
+  host.append(menu);
+  const hr = host.getBoundingClientRect();
+  const br = btn.getBoundingClientRect();
+  const top = br.bottom - hr.top + host.scrollTop + 6;
+  menu.style.right = Math.max(8, hr.right - br.right) + 'px';
+  menu.style.top = top + 'px';
+  const mh = menu.offsetHeight;
+  if (br.bottom + 6 + mh > hr.bottom - 8 && br.top - hr.top > mh + 6) menu.style.top = br.top - hr.top + host.scrollTop - 6 - mh + 'px';
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), moveIn(menu, e.key === 'ArrowDown' ? 1 : -1);
+    else if (e.key === 'Escape') e.stopPropagation(), closeMenu(), btn.focus();
+  });
+  suMenu = menu;
+  btn.setAttribute('aria-expanded', 'true');
+  (menu.querySelector('.su-menu__opt.is-on') || menu.querySelector('.su-menu__opt, .su-menu__input')).focus({ preventScroll: true });
+}
+function moveIn(menu, dir) {
+  const all = [...menu.querySelectorAll('.su-menu__opt, .su-menu__input')];
+  const i = all.indexOf(document.activeElement);
+  const next = all[Math.min(Math.max(i + dir, 0), all.length - 1)];
+  if (next) next.focus({ preventScroll: true });
+}
+document.addEventListener('pointerdown', (e) => {
+  if (suMenu && !suMenu.contains(e.target) && !(suMenu.owner && suMenu.owner.contains(e.target))) closeMenu();
+}, true);
+// An on/off switch.
+function switchBox(on, onChange, label) {
+  const b = el('button', 'su-switch');
+  b.setAttribute('role', 'switch');
+  b.setAttribute('aria-checked', String(on));
+  b.setAttribute('aria-label', label);
+  b.addEventListener('click', () => onChange(!on));
+  return b;
+}
+// A segmented control: a few options side by side on one track.
+function segmented(options, current, onPick) {
+  const w = el('div', 'su-seg');
+  for (const [v, label] of options) {
+    const b = el('button', 'su-seg__b', label);
+    b.setAttribute('aria-pressed', String(v === current));
+    b.addEventListener('click', () => v !== current && onPick(v));
+    w.append(b);
+  }
+  return w;
 }
 
 // ---------- Setup side sheet: task details, a break, or the day structure ----------
@@ -2136,14 +2245,18 @@ function renderSheet() {
   const sheet = $('su-sheet');
   // Don't rebuild while you're typing in it; tab clicks still refresh it.
   const typing = document.activeElement && sheet.contains(document.activeElement) && document.activeElement.matches('input, textarea');
-  if (!suSheet || (typing && sheet.dataset.for === JSON.stringify(suSheet))) {
+  // Nor while one of its dropdowns is open (a state push would close it mid-pick).
+  const menuOpen = !!(suMenu && suMenu.isConnected);
+  if (!suSheet || ((typing || menuOpen) && sheet.dataset.for === JSON.stringify(suSheet))) {
     sheet.hidden = !suSheet;
     return;
   }
   sheet.dataset.for = JSON.stringify(suSheet);
   sheet.replaceChildren();
+  suMenu = null; // went with the old content
   sheet.hidden = false;
   sheet.classList.toggle('is-structure', suSheet.type === 'structure');
+  sheet.classList.toggle('is-task', suSheet.type === 'task');
 
   if (suSheet.type === 'task') {
     const t = S.today.open.find((x) => x.id === suSheet.id);
@@ -2163,36 +2276,41 @@ function renderSheet() {
     notes.placeholder = 'Notes';
     notes.value = t.notes || '';
     onCommit(notes, async (v) => ((S = await api.taskDetail(t.id, { notes: v })), render()));
-    const when = el(
-      'p',
-      'when',
-      p ? `${shortDay.format(new Date(p.start))} · ${hm(p.start)}–${hm(Date.parse(p.start) + p.mins * 60e3)}` : 'Not on the calendar yet. Drag it onto a day.'
-    );
-    const length = tabsRow(LENGTHS, (p && p.mins) || m.mins || 30, async (v) => {
+    const when = el('span', 'su-prop__text', p ? `${shortDay.format(new Date(p.start))} · ${hm(p.start)}–${hm(Date.parse(p.start) + p.mins * 60e3)}` : 'Not planned');
+    const curLen = (p && p.mins) || m.mins || 30;
+    const lengthOpts = [...new Set([...LENGTHS.map(([v]) => v), 240, curLen])].sort((x, y) => x - y).map((v) => ({ v, label: hLenShort(v) }));
+    const length = selectBox(lengthOpts, curLen, async (v) => {
       if (m.repeat && !(await askRepeat(t))) return render();
       S = await api.taskDetail(t.id, { mins: v });
       render();
     });
     // Repeat: presets, or Custom (every N days/weeks/months, chosen weekdays).
-    const isCustom = m.repeat && typeof m.repeat === 'object';
     // (Repeats live in One Focus: finishing one adds the next to Google Tasks.)
+    const isCustom = m.repeat && typeof m.repeat === 'object';
     const setRepeat = async (v) => ((S = await api.taskDetail(t.id, { repeat: v })), render());
-    const repeat = tabsRow(
-      [[null, 'Never'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['custom', 'Custom']],
+    const repeat = selectBox(
+      [{ v: null, label: 'Never' }, { v: 'daily', label: 'Daily' }, { v: 'weekdays', label: 'Weekdays' }, { v: 'weekly', label: 'Weekly' }, { sep: true }, { v: 'custom', label: 'Custom' }],
       isCustom ? 'custom' : m.repeat || null,
-      (v) => setRepeat(v === 'custom' ? { every: 1, unit: 'week', days: [dateAt(t.due || S.todayDate, 12 * 60).getDay()] } : v)
+      (v) => setRepeat(v === 'custom' ? { every: 1, unit: 'week', days: [dateAt(t.due || S.todayDate, 12 * 60).getDay()] } : v),
+      { display: isCustom ? repeatLabel(m.repeat, t.due || S.todayDate) : null }
     );
+    repeat.title = 'Repeats live in One Focus: finishing it adds the next one to Google Tasks. A repeat set in the Google Tasks app can’t be seen here.';
     const custom = el('div', 'su-custom');
     if (isCustom) {
       const r = m.repeat;
       const row = el('div', 'su-custom__row');
+      const stepper = el('div', 'su-stepper');
       const minus = el('button', 'su-step', '−');
       const plus = el('button', 'su-step', '+');
+      minus.setAttribute('aria-label', 'Less often');
+      plus.setAttribute('aria-label', 'More apart');
       minus.addEventListener('click', () => r.every > 1 && setRepeat({ ...r, every: r.every - 1 }));
       plus.addEventListener('click', () => setRepeat({ ...r, every: r.every + 1 }));
-      row.append(el('span', null, 'Every'), minus, el('span', 'su-every', String(r.every)), plus);
-      row.append(tabsRow([['day', r.every > 1 ? 'days' : 'day'], ['week', r.every > 1 ? 'weeks' : 'week'], ['month', r.every > 1 ? 'months' : 'month']], r.unit, (u) => setRepeat({ ...r, unit: u })));
-      custom.append(row);
+      stepper.append(minus, el('span', 'su-every', String(r.every)), plus);
+      const unit = segmented([['day', r.every > 1 ? 'Days' : 'Day'], ['week', r.every > 1 ? 'Weeks' : 'Week'], ['month', r.every > 1 ? 'Months' : 'Month']], r.unit, (u) => setRepeat({ ...r, unit: u }));
+      unit.classList.add('is-full');
+      row.append(el('span', 'su-prop__k', 'Every'), stepper);
+      custom.append(row, unit);
       if (r.unit === 'week') {
         const dow = el('div', 'su-dow');
         // Monday first, like the rest of the week.
@@ -2208,77 +2326,69 @@ function renderSheet() {
         }
         custom.append(dow);
       }
-      custom.append(el('p', 'hint', repeatLabel(r, t.due || S.todayDate)));
     }
-    const acts = el('div', 'acts-row');
-    if (!t.done && !(S.current && S.current.googleId === t.id)) {
+    // Actions: Start now on its own, the rest two by two, Delete last.
+    const acts = el('div', 'su-acts');
+    const grid = el('div', 'su-acts__grid');
+    const act = (label, fn, cls = '') => {
+      const b = el('button', 'su-btn' + cls, label);
+      b.addEventListener('click', fn);
+      return b;
+    };
+    if (!t.done && !(S.current && S.current.googleId === t.id))
       // Start it now: begin tracking and move its plan to now (same length).
-      const go = el('button', 'act is-main', 'Start now');
-      go.addEventListener('click', async () => {
-        const n = new Date();
-        n.setSeconds(0, 0);
-        suSheet = null;
-        if (p || m.mins) S = await api.plan(t.id, { start: n.toISOString(), mins: (p && p.mins) || m.mins || 30 });
-        await startWithClaim(t.id);
-        render();
-      });
-      acts.append(go);
-    }
-    if (!t.done) {
+      acts.append(
+        act('Start now', async () => {
+          const n = new Date();
+          n.setSeconds(0, 0);
+          suSheet = null;
+          if (p || m.mins) S = await api.plan(t.id, { start: n.toISOString(), mins: (p && p.mins) || m.mins || 30 });
+          await startWithClaim(t.id);
+          render();
+        }, ' is-main')
+      );
+    if (!t.done)
       // Plan it from the now-line exactly (not the 15-minute grid).
-      const nowBtn = el('button', 'act', 'Move to now');
-      nowBtn.addEventListener('click', async () => {
-        const n = new Date();
-        n.setSeconds(0, 0);
-        S = await api.plan(t.id, { start: n.toISOString(), mins: (p && p.mins) || m.mins || 30 });
-        render();
-      });
-      acts.append(nowBtn);
-    }
-    if (p) {
-      const un = el('button', 'act', 'Take off calendar');
-      un.addEventListener('click', async () => ((S = await api.plan(t.id, null)), render()));
-      acts.append(un);
-    }
+      grid.append(
+        act('Move to now', async () => {
+          const n = new Date();
+          n.setSeconds(0, 0);
+          S = await api.plan(t.id, { start: n.toISOString(), mins: (p && p.mins) || m.mins || 30 });
+          render();
+        })
+      );
+    if (p) grid.append(act('Unplan', async () => ((S = await api.plan(t.id, null)), render())));
     // Edit time: fix the logged stretches (started earlier, ran longer, forgot to stop).
-    const timeBtn = el('button', 'act' + (suTimeFor === t.id ? ' is-on' : ''), 'Edit time');
-    timeBtn.addEventListener('click', () => {
+    const timeBtn = act('Edit time', () => {
       suTimeFor = suTimeFor === t.id ? null : t.id;
       if (suTimeFor && !logData) api.getLog().then((d) => ((logData = d), renderSetup()));
       renderSetup();
-    });
-    acts.append(timeBtn);
-    const dup = el('button', 'act', 'Duplicate');
-    dup.addEventListener('click', () => openDuplicate(t));
-    acts.append(dup);
-    const del = el('button', 'act', 'Delete task');
-    del.addEventListener('click', async () => {
-      suSheet = null;
-      await api.task('delete', t.id);
-    });
-    acts.append(del);
-    const repLabel = el('span', 'label', 'Repeat');
-    repLabel.title = 'Repeats live in One Focus: finishing it adds the next one to Google Tasks. A repeat set in the Google Tasks app can’t be seen here.';
+    }, suTimeFor === t.id ? ' is-on' : '');
+    grid.append(timeBtn, act('Duplicate', () => openDuplicate(t)));
+    if (grid.children.length % 2) grid.lastChild.classList.add('is-wide');
+    acts.append(grid);
+    acts.append(
+      act('Delete', async () => {
+        suSheet = null;
+        await api.task('delete', t.id);
+      }, ' is-quiet')
+    );
     sheet.append(sheetTop(name), notes);
+    // The details, one row each: label left, control right.
+    const props = el('div', 'su-props');
+    props.append(propRow('When', when), propRow('Length', length));
+    props.append(...typeRows(t, m));
+    props.append(propRow('Repeat', repeat));
+    if (isCustom) props.append(custom);
     // List: which Google list it's in; another one moves it there. Only with several lists on.
     const lists = S.shownLists || [];
     if (lists.length > 1) {
       const inList = t.list || S.mainListId;
-      const pickList = tabsRow(lists.map((l) => [l.id, l.name]), inList, async (v) => {
-        if (v === inList) return;
-        S = await api.taskDetail(t.id, { list: v });
-        render();
-      });
-      pickList.classList.add('su-lists');
-      sheet.append(el('span', 'label', 'List'), pickList);
+      props.append(propRow('List', selectBox(lists.map((l) => ({ v: l.id, label: l.name })), inList, async (v) => ((S = await api.taskDetail(t.id, { list: v })), render()))));
     }
-    sheet.append(el('span', 'label', 'When'), when, el('span', 'label', 'Length'), length, ...typeRows(t, m), repLabel, repeat);
-    if (isCustom) sheet.append(custom);
-    // Pin: a pinned block stays put when others move around it.
-    if (feat('fit')) {
-      const pin = tabsRow([[false, 'Moves up'], [true, 'Stays put']], !!m.pinned, async (v) => ((S = await api.setMeta('g:' + t.id, { pinned: v })), render()));
-      sheet.append(el('span', 'label', 'Pin'), pin);
-    }
+    // Stays put: a pinned block stays where it is when others move around it.
+    if (feat('fit')) props.append(propRow('Stays put', switchBox(!!m.pinned, async (v) => ((S = await api.setMeta('g:' + t.id, { pinned: v })), render()), 'Stays put')));
+    sheet.append(props);
     // Items: Google subtasks, as a checklist.
     const items = el('ul', 'su-items');
     for (const it of t.items || []) {
@@ -2305,7 +2415,7 @@ function renderSheet() {
       li.append(check, el('span', 't', it.title), time, x);
       items.append(li);
     }
-    const addItem = el('input');
+    const addItem = el('input', 'su-items__add');
     addItem.type = 'text';
     addItem.placeholder = 'Add a subtask';
     addItem.addEventListener('keydown', async (e) => {
@@ -2321,8 +2431,13 @@ function renderSheet() {
     });
     const doneItems = (t.items || []).filter((x) => x.done).length;
     const itemsTime = (t.items || []).reduce((a, x) => a + ((S.itemMins || {})[x.id] || 0), 0);
-    if (feat('items'))
-      sheet.append(el('span', 'label', (t.items && t.items.length ? `Subtasks · ${doneItems}/${t.items.length}` : 'Subtasks') + (itemsTime ? ` · ${hLen(itemsTime)}` : '')), items, addItem);
+    if (feat('items')) {
+      const sec = el('section', 'su-section');
+      const head = el('div', 'su-section__head');
+      head.append(el('span', 'label', 'Subtasks'), el('span', 'su-section__meta', [t.items && t.items.length ? `${doneItems}/${t.items.length}` : '', itemsTime ? hLen(itemsTime) : ''].filter(Boolean).join(' · ')));
+      sec.append(head, items, addItem);
+      sheet.append(sec);
+    }
     if (suTimeFor === t.id) sheet.append(...timeEditor(t));
     sheet.append(acts);
     return;
