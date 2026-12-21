@@ -1003,9 +1003,9 @@ function spillCheck(day, anchorId, before) {
   if (!titles.length) return;
   setReminder({ id: `conflict:${day}:${ids.join(',')}:${Date.now()}`, kind: 'conflict', title: titles[0] + (titles.length > 1 ? ` +${titles.length - 1} more` : ''), noEnd: workEnd === Infinity, day });
 }
-function settleBlocks(day, anchorId) {
-  const [y, mo, d] = day.split('-').map(Number);
-  const dayEnd = new Date(y, mo - 1, d + 1).getTime();
+// A day's planned blocks as [{ id, a, b, fixed }] (ms): running, done and
+// pinned ones are fixed; a done one holds only the time really worked on it.
+function planBlocks(day) {
   const curId = state.current && !isHold(state.current) ? state.current.googleId : null;
   const doneIds = new Set((today.done || []).map((t) => t.id));
   const seen = new Set();
@@ -1031,12 +1031,20 @@ function settleBlocks(day, anchorId) {
     }
     blocks.push({ id: t.id, a, b: a + m.plan.mins * 60e3, fixed: doneIds.has(t.id) || t.id === curId || !!m.pinned });
   }
-  const moved = planning.oneColumn(blocks, anchorId, dayEnd);
+  return blocks;
+}
+function movePlans(moved) {
   for (const { id, a } of moved) {
     const m = state.taskMeta['g:' + id];
     m.plan = { ...m.plan, start: new Date(a).toISOString() };
     m.goal = new Date(a + m.plan.mins * 60e3).toISOString();
   }
+}
+function settleBlocks(day, anchorId) {
+  const [y, mo, d] = day.split('-').map(Number);
+  const dayEnd = new Date(y, mo - 1, d + 1).getTime();
+  const moved = planning.oneColumn(planBlocks(day), anchorId, dayEnd);
+  movePlans(moved);
   return moved.length;
 }
 // Today and every later day with a plan (when One column is switched on, at start-up).
@@ -1076,6 +1084,51 @@ ipcMain.handle('plan:many', async (_e, list) => {
     const lst = listFor(m.id);
     toGoogle((c) => c.patch(lst, rid(m.id), { due: m.day + 'T00:00:00.000Z' }), confirmEdit(m.id));
   }
+  push();
+  return snapshot();
+});
+
+// Compact (Planner → Today): close the gaps. Today's blocks still to come
+// move up, in order, from now, each inside the work hours (Day structure) and
+// clear of breaks, fixed times and blocks that stay put. Nothing moves later.
+// undo: put back what the last Compact moved (for a few seconds after).
+let compactUndo = null; // { at, list: [{ id, start }] }
+ipcMain.handle('plan:compact', (_e, undo) => {
+  if (undo) {
+    if (compactUndo && Date.now() - compactUndo.at < 20e3)
+      for (const { id, start } of compactUndo.list) {
+        const m = state.taskMeta['g:' + id];
+        if (!m || !m.plan) continue;
+        m.plan = { ...m.plan, start };
+        m.goal = new Date(Date.parse(start) + m.plan.mins * 60e3).toISOString();
+      }
+    compactUndo = null;
+    store.save(state);
+    push();
+    return snapshot();
+  }
+  const day = localDate();
+  const [y, mo, d] = day.split('-').map(Number);
+  const at = (hhmm) => new Date(y, mo - 1, d, +hhmm.slice(0, 2), +hhmm.slice(3, 5)).getTime();
+  const ok = (x) => /^\d{2}:\d{2}$/.test(x || '');
+  const ds = state.settings.dayStructure && planning.structureOn(state.settings.dayStructure, new Date(y, mo - 1, d, 12));
+  let windows = [[new Date(y, mo - 1, d).getTime(), new Date(y, mo - 1, d + 1).getTime()]];
+  const busy = [];
+  if (ds && !ds.off) {
+    const w = (ds.work.length ? ds.work : [[ds.start, ds.end]]).filter(([a, b]) => ok(a) && ok(b)).map(([a, b]) => [at(a), at(b)]).filter(([a, b]) => b > a);
+    if (w.length) windows = w.sort((p, q) => p[0] - q[0]);
+    for (const [a, b] of [...ds.breaks, ...(ds.fixed || [])]) if (ok(a) && ok(b)) busy.push([at(a), at(b)]);
+  }
+  for (const b of state.breaks || []) {
+    const s = Date.parse(b.start);
+    if (localDate(new Date(s)) === day) busy.push([s, s + b.mins * 60e3]);
+  }
+  const from = Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3;
+  const moved = planning.closeGaps(planBlocks(day), windows, busy, from);
+  if (!moved.length) return snapshot();
+  compactUndo = { at: Date.now(), list: moved.map(({ id }) => ({ id, start: state.taskMeta['g:' + id].plan.start })) };
+  movePlans(moved);
+  store.save(state);
   push();
   return snapshot();
 });

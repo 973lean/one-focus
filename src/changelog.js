@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.89', date: '21 Dec 2026', items: [
+    'Planner → Today: Compact, at the bottom of the day when the pointer is near: closes the gaps, moving what\'s left today up in order, inside your work hours and around breaks and Stays put blocks; Undo for a few seconds after',
+  ]},
   { v: '0.88', date: '18 Dec 2026', items: [
     'The No room left popup now comes up whenever something pushes tasks past the end of the work day, not only a start early: dragging or lengthening a block, +15m / +30m, a split, the Log\'s shift buttons',
     'It also comes up when a longer block runs into a Stays put one it didn\'t touch before',

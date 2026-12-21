@@ -2080,3 +2080,10 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 #view-setup[data-tab="week"] .su-day .su-block { padding: 3px 7px; font-size: 12px; border-radius: 7px; }
 #view-setup[data-tab="week"] .su-day .su-block .w { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #view-setup[data-tab="week"] .su-day .su-block.is-short { padding-top: 0; padding-bottom: 0; }
+
+/* Compact (Planner → Today): a pill at the card's bottom edge (kept in view
+   while the day scrolls), shown only with the pointer near it. */
+.su-day__foot { position: sticky; bottom: 0; z-index: 4; height: 0; }
+.su-compact { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font: inherit; font-size: 12px; line-height: 26px; height: 28px; padding: 0 14px; color: var(--fg-secondary); background: var(--bg); border: 1px solid var(--hairline); border-radius: 999px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease); }
+.su-day__foot.is-near .su-compact, .su-compact:focus-visible { opacity: 1; pointer-events: auto; }
+.su-compact:hover { color: var(--fg); }

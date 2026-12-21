@@ -243,6 +243,38 @@
     return out;
   }
 
+  // Close the gaps: a day's movable blocks move up, in the order they're in,
+  // each to the earliest time from `from` that lies wholly inside a work
+  // window and clear of everything busy (fixed blocks, breaks), and never
+  // before the one ahead of it ends. Nothing moves later: a block with no
+  // earlier room stays, and the next waits behind it. Blocks that started
+  // before `from` stay. blocks: [{ id, a, b, fixed }]; windows: [[x, y]]
+  // (sorted); busy: [[x, y]]. Returns [{ id, a }] for the ones that moved.
+  function closeGaps(blocks, windows, busy = [], from = -Infinity) {
+    const taken = [...busy, ...blocks.filter((x) => x.fixed && x.b > x.a).map((x) => [x.a, x.b])];
+    const fits = (t, len) => {
+      for (let guard = 0; guard < 1000; guard++) {
+        const w = windows.find(([x, y]) => y - Math.max(t, x) >= len);
+        if (!w) return null;
+        t = Math.max(t, w[0]);
+        const hit = taken.find(([x, y]) => t < y && t + len > x);
+        if (!hit) return t;
+        t = hit[1];
+      }
+      return null;
+    };
+    const out = [];
+    let cursor = from;
+    for (const x of blocks.filter((b) => !b.fixed && b.b > b.a).sort((p, q) => p.a - q.a || p.b - q.b)) {
+      const len = x.b - x.a;
+      let t = x.a >= from ? fits(cursor, len) : null;
+      if (t === null || t >= x.a) t = x.a;
+      else out.push({ id: x.id, a: t });
+      cursor = Math.max(cursor, t + len);
+    }
+    return out;
+  }
+
   // A day's blocks were moved (a start early, a drag, a longer block, +15m):
   // which no longer fit? blocks before / after: [{ id, a, b }]; anchorId is
   // the one you placed yourself (never counted). A block that now runs past
@@ -266,7 +298,7 @@
       .map((x) => x.id);
   }
 
-  const api = { startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

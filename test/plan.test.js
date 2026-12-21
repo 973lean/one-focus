@@ -186,3 +186,32 @@ test('startConflicts: a longer block that already sat on a Stays put one says no
   // No placed block (a shift): only what spills past the work day.
   assert.deepStrictEqual(P.startConflicts([{ id: 'A', a: 200, b: 280 }], [{ id: 'A', a: 230, b: 310 }], null, 300), ['A']);
 });
+
+test('closeGaps: moves blocks up in order, inside work windows, around busy time', () => {
+  const B = (id, a, b, fixed = false) => ({ id, a, b, fixed });
+  const work = [[540, 720], [780, 1050]]; // 9–12, 13–17:30
+  // Gaps close from `from`; the lunch gap is skipped; order kept.
+  assert.deepEqual(
+    Plan.closeGaps([B('a', 600, 660), B('b', 700, 760), B('c', 900, 960)], work, [], 560),
+    [{ id: 'a', a: 560 }, { id: 'b', a: 620 }, { id: 'c', a: 780 }],
+  );
+  // b (150m) can't fit before 12, so it goes to 13:00 and c follows it, even though c alone would fit at 10:00.
+  assert.deepEqual(
+    Plan.closeGaps([B('a', 540, 600), B('b', 840, 990), B('c', 1000, 1030)], work, [], 540),
+    [{ id: 'b', a: 780 }, { id: 'c', a: 930 }],
+  );
+  // Fixed blocks and busy time are stepped around; fixed ones never move.
+  assert.deepEqual(
+    Plan.closeGaps([B('p', 600, 630, true), B('a', 700, 760)], work, [[540, 570]], 540),
+    [{ id: 'a', a: 630 }],
+  );
+  // Nothing moves later; a block with no earlier room stays and the next waits behind it.
+  assert.deepEqual(Plan.closeGaps([B('a', 560, 620), B('b', 620, 680)], work, [], 600), []);
+  assert.deepEqual(Plan.closeGaps([B('long', 900, 1140), B('c', 1150, 1180)], work, [], 540), [{ id: 'long', a: 780 }, { id: 'c', a: 1020 }]);
+  // Too long for any window: stays.
+  assert.deepEqual(Plan.closeGaps([B('x', 800, 1100)], [[540, 720], [780, 1000]], [], 540), []);
+  // No structure: one window for the whole day.
+  assert.deepEqual(Plan.closeGaps([B('a', 900, 960)], [[0, 1440]], [], 610), [{ id: 'a', a: 610 }]);
+  // A block that started before `from` stays, and the next goes after it.
+  assert.deepEqual(Plan.closeGaps([B('late', 590, 650), B('n', 700, 730)], work, [], 600), [{ id: 'n', a: 650 }]);
+});

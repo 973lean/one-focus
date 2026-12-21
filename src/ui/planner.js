@@ -526,7 +526,11 @@ function renderSetup() {
       for (const c of nc.children) if (c.dataset.list in colKeep.y) c.scrollTop = colKeep.y[c.dataset.list];
     }
   } else if (planTab === 'today') {
-    days.append(dayCard(0, now, h0, h1, { wide: true }), todaySummary());
+    const today = dayCard(0, now, h0, h1, { wide: true });
+    const foot = compactFoot(now);
+    if (foot) today.append(foot);
+    days.append(today, todaySummary());
+    nearCompact();
   } else {
     // Past days (view-only: what you did, and what you'd planned) to a month ahead.
     for (let i = -SETUP_BACK; i <= SETUP_AHEAD; i++) days.append(dayCard(i, now, h0, h1, {}));
@@ -542,6 +546,48 @@ function renderSetup() {
   updateSetupRange();
   renderSheet();
 }
+
+// Compact: a pill at the bottom of Today, shown with the pointer near it.
+// It closes the gaps: what's still to come today moves up, in order, inside
+// the work hours. Then it offers Undo for a few seconds.
+let compactUndoUntil = 0;
+let compactPointer = null; // the last pointer position over the Planner
+function compactFoot(now) {
+  if (S.settings.appMode === 'light' || !S.connected) return null;
+  const undo = Date.now() < compactUndoUntil;
+  const ahead = S.today.open.some((t) => {
+    const m = metaOf('g:' + t.id);
+    return m.plan && !m.pinned && ld(new Date(m.plan.start)) === S.todayDate && Date.parse(m.plan.start) > now.getTime() && !(S.current && S.current.googleId === t.id);
+  });
+  if (!ahead && !undo) return null;
+  const foot = el('div', 'su-day__foot');
+  const b = el('button', 'su-compact', undo ? 'Undo' : 'Compact');
+  b.title = undo ? 'Put the tasks back where they were' : 'Close the gaps: move what\'s left today up, in order, within your work hours';
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    const was = S.today.open.map((t) => (planOf('g:' + t.id) || {}).start).join();
+    S = await api.planCompact(undo);
+    const moved = S.today.open.map((t) => (planOf('g:' + t.id) || {}).start).join() !== was;
+    compactUndoUntil = !undo && moved ? Date.now() + 10e3 : 0;
+    if (compactUndoUntil) setTimeout(() => renderSetup(), 10.1e3);
+    render();
+  });
+  foot.append(b);
+  return foot;
+}
+function nearCompact() {
+  const foot = document.querySelector('#su-days .su-day__foot');
+  if (!foot) return;
+  const p = compactPointer;
+  const card = foot.parentElement.getBoundingClientRect();
+  const box = $('su-days').getBoundingClientRect();
+  const bottom = Math.min(card.bottom, box.bottom);
+  const near = !!p && p.x >= card.left && p.x <= card.right && p.y <= bottom + 8 && p.y >= bottom - 72;
+  foot.classList.toggle('is-near', near);
+}
+document.addEventListener('pointermove', (e) => ((compactPointer = { x: e.clientX, y: e.clientY }), nearCompact()), { passive: true });
+document.documentElement.addEventListener('mouseleave', () => ((compactPointer = null), nearCompact()));
+$('su-days').addEventListener('scroll', nearCompact, { passive: true });
 
 // A finished task's block: click or right-click → Not done (a mistaken tick).
 function undoOn(blk, t) {

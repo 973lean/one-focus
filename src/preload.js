@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   ready: () => ipcRenderer.send('ui:ready'),
   shiftPlan: (fromIso, ms) => ipcRenderer.invoke('plan:shift', fromIso, ms),
   planMany: (list) => ipcRenderer.invoke('plan:many', list),
+  planCompact: (undo) => ipcRenderer.invoke('plan:compact', !!undo),
   reminderAct: (action) => ipcRenderer.invoke('reminder:act', action),
   extend: (mins) => ipcRenderer.invoke('current:extend', mins),
   clearDone: (ids) => ipcRenderer.invoke('done:clear', ids),

@@ -168,6 +168,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Click an empty spot to type a new task right there (snaps to 15 min, 30 min long).
 - Behind: amber dashed outline with a ⚠️ mark; one chip in the header.
 - Off hours: a block outside the Day structure's work windows is hatched with quieter text and "off hours". Pinned tasks ("Stays put") stay where they are when other blocks move. (The Fit button was removed 2026-12-14.)
+- Compact (Today tab): a 28px hairline pill centred at the bottom of the Today card (sticky while the day scrolls), shown only with the pointer within 72px of that edge. Closes the gaps from now: blocks move up in order, whole, inside work windows and around breaks, fixed times, running and Stays put blocks; nothing moves later. Reads Undo for 10s after.
 
 ## Planner clock (v0.29)
 - Top left of the Planner: the time (30px, weight 300, tabular; AM/PM small and tertiary) with the date beneath (12px, tertiary), a hairline, then Today / Week. The Today tab's date lives only in the clock. When the header is narrow the tools drop to a second row, right-aligned.
