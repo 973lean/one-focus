@@ -139,6 +139,8 @@ function renderNow() {
       ? 'What are you doing?'
       : S.today.error
       ? 'Can’t reach Google Tasks'
+      : S.today.open.length
+      ? 'Nothing for today'
       : 'Your list is empty';
   if (!activeStep()) taskEl.title = S.connected ? 'Open today’s list' : 'Click to type what you’re doing';
   // Reminders pop up on the main monitor; here they only jolt.

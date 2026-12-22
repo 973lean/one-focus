@@ -319,3 +319,18 @@ test('foldBreaks: cut out of work blocks (tint kept) or bare hours; breaks alrea
   assert.deepEqual(foldBreaks({ start: '09:00', end: '17:00', work: [], breaks: [['12:00', '13:00']] }), [['09:00', '12:00'], ['13:00', '17:00']]);
   assert.deepEqual(foldBreaks({ start: '09:00', end: '17:00', work: [] }), []);
 });
+
+// ---------- nextUp: Now's next task, today's only ----------
+const { nextUp } = require('../src/plan');
+test('nextUp: skips later days; today done means none, even with undated left; undated lists still work', () => {
+  const day = (t) => t.d;
+  const T = '2026-12-22';
+  const [now, old, tom, any] = [{ id: 'n', d: T }, { id: 'o', d: '2026-12-20' }, { id: 't', d: '2026-12-23' }, { id: 'a' }];
+  assert.equal(nextUp([tom, any, now, old], [], T, day), now); // today's lead, in list order
+  assert.equal(nextUp([tom, any], [], T, day), any);
+  assert.equal(nextUp([tom, old], [now], T, day), old); // overdue counts as today
+  assert.equal(nextUp([tom], [now], T, day), null);
+  assert.equal(nextUp([tom, any], [now], T, day), null);
+  assert.equal(nextUp([tom, any], [{ id: 'b' }], T, day), any); // a list without dates
+  assert.equal(nextUp([], [], T, day), null);
+});

@@ -50,13 +50,21 @@ function makeClient() {
   client = refreshToken && clientId ? new google.Client({ clientId, clientSecret, refreshToken }) : null;
 }
 
+// A task's day, as the lists show it: the day set in View, else its planned day, else its date.
+function taskDay(t) {
+  const it = ((state.backlog && state.backlog.items) || {})[t.id] || {};
+  const plan = (state.taskMeta['g:' + t.id] || {}).plan;
+  return it.day || (plan ? localDate(new Date(plan.start)) : t.due ? String(t.due).slice(0, 10) : null);
+}
+
 function snapshot() {
   const cur = state.current;
   const held = state.held;
-  // Now's next task: the top of its list(s), in your own list order.
+  // Now's next task: the top of its list(s), in your own list order, today's only.
   const nl = nowLists();
   const nowList = nl.ids[0] || null;
-  const next = today.open.find((t) => nl.ids.includes(t.list || state.google.listId) && (!cur || t.id !== cur.googleId) && (!held || t.id !== held.googleId)) || null;
+  const inNow = (t) => nl.ids.includes(t.list || state.google.listId);
+  const next = planning.nextUp(today.open.filter((t) => inNow(t) && (!cur || t.id !== cur.googleId) && (!held || t.id !== held.googleId)), today.done.filter(inNow), localDate(), taskDay);
   const names = Object.fromEntries(shownLists().map((l) => [l.id, l.name]));
   return {
     nowList: nowList ? { id: nowList, name: nl.ids.map((id) => names[id] || '').filter(Boolean).join(' · ') } : null,
@@ -1642,7 +1650,7 @@ function cleanFlex(f) {
     // Tasks container's own settings: which days show, how many steps, done steps.
     tasks: (() => {
       const u = (o.tasks && typeof o.tasks === 'object' && o.tasks) || {};
-      return { day: ['today', 'tomorrow'].includes(u.day) ? u.day : 'all', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide', num: !!u.num, backlog: !!u.backlog, lists: (() => {
+      return { day: ['all', 'tomorrow'].includes(u.day) ? u.day : 'today', steps: u.steps === 0 || u.steps === 'all' ? u.steps : 1, done: u.done === 'strike' ? 'strike' : 'hide', num: !!u.num, backlog: !!u.backlog, lists: (() => {
         // Follow Now's list ('now'), every list ('all'), or the lists picked.
         if (u.lists === 'all') return 'all';
         const ids = Array.isArray(u.lists) ? u.lists.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 20) : [];
@@ -3735,6 +3743,12 @@ app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return;
   state = store.load();
   state.settings.dayStructure = cleanStructure(state.settings.dayStructure);
+  // Flex's Tasks box shows today by default (0.99); set once for older setups.
+  if (!state.flexToday) {
+    state.flexToday = true;
+    const fo = state.settings.flex && state.settings.flex.opts;
+    if (fo && fo.tasks) fo.tasks.day = 'today';
+  }
   tracker = new Tracker(state, () => store.save(state));
   tracker.idleOff = beforeWorkday(); // set before recover opens a session
   tracker.recover();

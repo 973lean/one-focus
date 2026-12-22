@@ -8,7 +8,7 @@ const FX_DOCK = ['map', 'tasks', 'subtasks', 'upnext', 'ring', 'insights', 'qual
 // Flex's own settings (the dock's settings pill); the main process fills the defaults.
 const fxOpts = () => {
   const o = (S && S.settings.flex && S.settings.flex.opts) || {};
-  return { active: 'step', autoHide: false, hideAfter: 60, showAfter: 0, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'all', steps: 1, done: 'hide', num: false, backlog: false, lists: 'now', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
+  return { active: 'step', autoHide: false, hideAfter: 60, showAfter: 0, stay: ['subtasks'], upNext: 3, empty: 'keep', cornerPill: 'hide', ...o, sub: { head: false, done: 'show', last: false, num: false, ...(o.sub || {}) }, tasks: { day: 'today', steps: 1, done: 'hide', num: false, backlog: false, lists: 'now', ...(o.tasks || {}) }, map: { hours: false, ...(o.map || {}) }, time: { list: null, at: 0, title: false, sched: [], ...(o.time || {}) }, quality: Quality.clean(o.quality) };
 };
 // Everything Flex keeps, sent whole so nothing drops out.
 async function fxStore(patch) {
@@ -910,7 +910,7 @@ function fxTMenuPaint() {
     menu.replaceChildren(
       ...listRow,
       row('Backlog', seg([[false, 'Off'], [true, 'On']], !!t.backlog, (v) => set({ backlog: v })), 'Active and Queued, as in View: what is in flight, what needs you, what waits'),
-      row('Show', seg([['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'),
+      row('Show', seg([['today', 'Today'], ['tomorrow', 'Tomorrow'], ['all', 'All']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'),
       ...(t.backlog ? [] : [row('Numbers', seg([[false, 'Off'], [true, 'On']], !!t.num, (v) => set({ num: v })), 'Each task’s place in its list')])
     );
     if (feat('items') && !t.backlog)

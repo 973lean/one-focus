@@ -124,6 +124,15 @@
     return cut ? out : work;
   }
 
+  // Now's next task: the first in list order dated today (or overdue),
+  // never one for a later day. Tasks with no day come after those, unless some
+  // dated today got done: then the day is finished (null) and Hop off can show.
+  // `dayOf(t)` gives "YYYY-MM-DD" or nothing; `done` is what got done today.
+  function nextUp(open, done, today, dayOf) {
+    const dated = (t) => !!dayOf(t) && dayOf(t) <= today;
+    return open.find(dated) || (done.some(dated) ? null : open.find((t) => !dayOf(t))) || null;
+  }
+
   // Plan history: what was planned on each day, kept after the day passes so
   // the Planner can show it. log = { 'YYYY-MM-DD': { key: { title, start, mins } } }.
   // Today's entries follow the live plans; a task moved to another day drops
@@ -447,7 +456,7 @@
     return out;
   }
 
-  const api = { foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

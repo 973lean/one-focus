@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.99', date: '22 Dec 2026', items: [
+    'Hop off shows once today\'s tasks are done: tasks for tomorrow or later no longer count as next, and neither do ones with no day once everything dated today is finished',
+    'Now offers today\'s tasks first, before ones with no day',
+    'Flex → Tasks shows just today by default (switched over once for you); All and Tomorrow are still in its settings',
+  ]},
   { v: '0.98', date: '22 Dec 2026', items: [
     'Planner → Structure: Breaks is gone; time off is just the gap between work blocks. Breaks you had set become those gaps, so that time stays free',
     'Structure: Duplicate copies a day type (hours, work blocks, fixed times) under a new name, on no days yet',

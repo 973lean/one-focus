@@ -191,6 +191,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 
 ## Hop off
 
+- Shows with "All done for today" when nothing is left for today: tasks for later days never count, undated ones only while no task dated today got done.
 - The left and right borders close in: two `--bg` panels grow from each side to the centre over 720ms (`cubic-bezier(0.7, 0, 0.2, 1)`), each with a 1px secondary-ink inner edge that fades as they meet. Then the app quits.
 
 ## Hold

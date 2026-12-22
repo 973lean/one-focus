@@ -320,6 +320,10 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Structure has no Breaks section; old breaks become gaps between work blocks.
 - [x] Duplicate a day type; the copy starts on no days, and days other types use are blocked.
 
+## v0.99 — Today first
+- [x] Now's next task is never one for a later day; Hop off shows once today's dated tasks are done.
+- [x] Flex Tasks shows Today by default.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 
