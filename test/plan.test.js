@@ -309,3 +309,13 @@ test('reorder: a fixed block in the way -> null; same place -> nothing', () => {
   assert.equal(reorder(blocks, 'A', 'B', true), null);
   assert.deepEqual(reorder(blocks, 'A', 'P', false), []);
 });
+
+// ---------- old structure breaks become gaps between work blocks ----------
+const { foldBreaks } = require('../src/plan');
+test('foldBreaks: cut out of work blocks (tint kept) or bare hours; breaks already in a gap change nothing', () => {
+  const work = [['09:00', '12:00'], ['13:00', '17:30', 'sage']];
+  assert.deepEqual(foldBreaks({ work, breaks: [['12:00', '13:00']] }), work);
+  assert.deepEqual(foldBreaks({ work, breaks: [['15:00', '15:15']] }), [work[0], ['13:00', '15:00', 'sage'], ['15:15', '17:30', 'sage']]);
+  assert.deepEqual(foldBreaks({ start: '09:00', end: '17:00', work: [], breaks: [['12:00', '13:00']] }), [['09:00', '12:00'], ['13:00', '17:00']]);
+  assert.deepEqual(foldBreaks({ start: '09:00', end: '17:00', work: [] }), []);
+});

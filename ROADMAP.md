@@ -316,6 +316,10 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] one_focus_sessions: just the Claude sessions active right now (Claude Code, chats, sessions One Focus started), waiting on the user first with what they need and for how long.
 - [x] one_focus_today: today's planned (with times), due or set-for-today, running and done tasks — locally and through the cloud relay.
 
+## v0.98 — Simpler Structure
+- [x] Structure has no Breaks section; old breaks become gaps between work blocks.
+- [x] Duplicate a day type; the copy starts on no days, and days other types use are blocked.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

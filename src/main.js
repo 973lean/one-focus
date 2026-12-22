@@ -998,7 +998,7 @@ function settleDay(day, anchorId, force = false, opt = {}) {
 // Settings → Planner → Work hours: Keep inside (the default) or Allow outside.
 const fitOn = () => state.settings.workHours !== 'free';
 // A day's work hours from the Day structure, in ms: { windows, busy } (busy:
-// its breaks, fixed times and the breaks you placed). null: no structure, or a day off.
+// its fixed times and the breaks you placed). null: no structure, or a day off.
 function workDay(day) {
   const [y, mo, d] = day.split('-').map(Number);
   const ds = state.settings.dayStructure && planning.structureOn(state.settings.dayStructure, new Date(y, mo - 1, d, 12));
@@ -1008,7 +1008,7 @@ function workDay(day) {
   const windows = (ds.work.length ? ds.work : [[ds.start, ds.end]]).filter(([a, b]) => ok(a) && ok(b)).map(([a, b]) => [at(a), at(b)]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
   if (!windows.length) return null;
   const busy = [];
-  for (const [a, b] of [...ds.breaks, ...(ds.fixed || [])]) if (ok(a) && ok(b)) busy.push([at(a), at(b)]);
+  for (const [a, b] of ds.fixed) if (ok(a) && ok(b)) busy.push([at(a), at(b)]);
   for (const b of state.breaks || []) {
     const s = Date.parse(b.start);
     if (localDate(new Date(s)) === day) busy.push([s, s + b.mins * 60e3]);
@@ -1913,12 +1913,15 @@ function cleanStructure(d) {
     (Array.isArray(list) ? list : [])
       .map(([a, b, c]) => (TINTS.includes(c) ? [hm(a), hm(b), c] : [hm(a), hm(b)]))
       .filter(([a, b]) => a && b && a < b)
-      .slice(0, 8);
+      .slice(0, 16);
+  // Breaks from older versions become gaps between work blocks.
+  const blocks = (t, from, to) => work(planning.foldBreaks({ start: from, end: to, work: work(t.work), breaks: ranges(t.breaks) }));
   // Fixed: named, timed commitments (a review, a call) — [from, to, name].
   const fixed = (list) =>
     (Array.isArray(list) ? list : []).map(([a, b, n]) => [hm(a), hm(b), String(n || '').trim().slice(0, 30)]).filter(([a, b]) => a && b && a < b).slice(0, 8);
   const start = hm(d.start) || '09:00';
-  const end = hm(d.end) || '17:30';
+  const e0 = hm(d.end) || '17:30';
+  const end = e0 > start ? e0 : '17:30';
   // More day types (Weekend…), which type each weekday is, and dates set apart.
   const types = (Array.isArray(d.types) ? d.types : [])
     .filter((t) => t && /^[\w-]{1,20}$/.test(t.id) && t.id !== 'base' && t.id !== 'off')
@@ -1926,14 +1929,15 @@ function cleanStructure(d) {
     .map((t) => {
       const ts = hm(t.start) || start;
       const te = hm(t.end) || end;
-      return { id: t.id, name: String(t.name || 'Day').trim().slice(0, 24) || 'Day', start: ts, end: te > ts ? te : end, work: work(t.work), breaks: ranges(t.breaks), fixed: fixed(t.fixed) };
+      const to = te > ts ? te : end;
+      return { id: t.id, name: String(t.name || 'Day').trim().slice(0, 24) || 'Day', start: ts, end: to, work: blocks(t, ts, to), fixed: fixed(t.fixed) };
     });
   const refs = new Set(['base', 'off', ...types.map((t) => t.id)]);
   const week = Array.isArray(d.week) && d.week.length === 7 ? d.week.map((r) => (refs.has(r) ? r : 'base')) : [0, 1, 2, 3, 4, 5, 6].map((i) => (i === 0 || i === 6 ? (d.weekends ? 'base' : 'off') : 'base'));
   const old = localDate(new Date(Date.now() - 2 * 86400e3));
   const dates = {};
   for (const [k, r] of Object.entries(d.dates || {}).slice(0, 80)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && k >= old && refs.has(r)) dates[k] = r;
-  return { start, end: end > start ? end : '17:30', work: work(d.work), breaks: ranges(d.breaks), fixed: fixed(d.fixed), weekends: week[0] !== 'off' || week[6] !== 'off', types, week, dates };
+  return { start, end, work: blocks(d, start, end), fixed: fixed(d.fixed), weekends: week[0] !== 'off' || week[6] !== 'off', types, week, dates };
 }
 
 // Task details from Setup: title and notes go to Google; length and repeat stay here.
@@ -3730,6 +3734,7 @@ app.whenReady().then(() => {
   if (process.platform === 'win32') app.setAppUserModelId('com.onefocus.app'); // so Windows shows its notifications
   if (!app.hasSingleInstanceLock()) return;
   state = store.load();
+  state.settings.dayStructure = cleanStructure(state.settings.dayStructure);
   tracker = new Tracker(state, () => store.save(state));
   tracker.idleOff = beforeWorkday(); // set before recover opens a session
   tracker.recover();

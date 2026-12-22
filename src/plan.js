@@ -95,7 +95,7 @@
   // more types (Weekend, Studio day…) live in ds.types. Each weekday maps to
   // a type or 'off' (ds.week, Sunday first) and a date can override that
   // (ds.dates). Older structures: weekends off unless ds.weekends.
-  // Returns { off: true } or { off: false, id, name, start, end, work, breaks }.
+  // Returns { off: true } or { off: false, id, name, start, end, work, fixed }.
   function structureOn(ds, d) {
     if (!ds) return null;
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -104,7 +104,24 @@
     if (ref === 'off') return { off: true };
     const t = ref !== 'base' ? (ds.types || []).find((x) => x.id === ref) : null;
     const s = t || ds;
-    return { off: false, id: t ? t.id : 'base', name: t ? t.name : 'Workday', start: s.start, end: s.end, work: s.work || [], breaks: s.breaks || [], fixed: s.fixed || [] };
+    return { off: false, id: t ? t.id : 'base', name: t ? t.name : 'Workday', start: s.start, end: s.end, work: s.work || [], fixed: s.fixed || [] };
+  }
+
+  // Structures used to have breaks of their own; time off is now just the gap
+  // between work blocks. Cuts old breaks out of a type's work blocks (or its
+  // hours, if it has none) so that time stays free. Times are "HH:MM".
+  function foldBreaks(t) {
+    const work = t.work || [];
+    let out = work.length ? work : [[t.start, t.end]];
+    let cut = false;
+    for (const [x, y] of t.breaks || []) {
+      out = out.flatMap(([a, b, ...tint]) => {
+        if (y <= a || x >= b) return [[a, b, ...tint]];
+        cut = true;
+        return [[a, x, ...tint], [y, b, ...tint]].filter(([p, q]) => p < q);
+      });
+    }
+    return cut ? out : work;
   }
 
   // Plan history: what was planned on each day, kept after the day passes so
@@ -430,7 +447,7 @@
     return out;
   }
 
-  const api = { reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

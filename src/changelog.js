@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.98', date: '22 Dec 2026', items: [
+    'Planner → Structure: Breaks is gone; time off is just the gap between work blocks. Breaks you had set become those gaps, so that time stays free',
+    'Structure: Duplicate copies a day type (hours, work blocks, fixed times) under a new name, on no days yet',
+    'Structure: a weekday another day type uses is blocked; free it there (or in Off) first',
+  ]},
   { v: '0.97', date: '21 Dec 2026', items: [
     'Planner: on a day shown as a list, Auto map no longer sits on top of the Add line',
     'Map and Planner: drag a task onto another and only the order changes. A line shows where it will start, an outline where it lands, and the tasks that shift dim; on drop they swap places, each keeping its length and the gaps staying put',

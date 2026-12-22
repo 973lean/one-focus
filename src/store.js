@@ -32,7 +32,7 @@ const DEFAULTS = {
     colorTime: false, // green/red planned blocks by how long they really took
     popupStyle: 'corner', // reminder popup: corner (bottom right) | bar (top middle) | center
     settingsMode: 'inline', // inline = inside One Focus; modal = in the Planner window on the main monitor
-    dayStructure: null, // { start, end, work: [[from, to]], breaks: [[from, to]], weekends } or null
+    dayStructure: null, // { start, end, work: [[from, to]], fixed: [[from, to, name]], types, week, dates } or null
     mapGoals: true, // show goal markers on the Map
     logView: 'summary', // summary | sessions
     reviewUrl: '', // opened by "Hop off" when the day's tasks are done

@@ -164,14 +164,14 @@ function workWindows(d) {
 }
 const outsideWork = (win, a, b) => feat('offHours') && !!win && !win.some(([x, y]) => a >= x && b <= y);
 
-// Gaps in a day (minutes): between work blocks, the structure's breaks and
-// breaks you placed. Merged and sorted.
+// Gaps in a day (minutes): between work blocks, the structure's fixed
+// times and breaks you placed. Merged and sorted.
 function dayGaps(d) {
   const out = [];
   const win = workWindows(d) || [];
   for (let i = 1; i < win.length; i++) if (win[i][0] > win[i - 1][1]) out.push([win[i - 1][1], win[i][0]]);
   const day = dayOn(d);
-  if (day && !day.off && win.length) for (const [a, b] of [...day.breaks, ...(day.fixed || [])]) out.push([toMin(a), toMin(b)]);
+  if (day && !day.off && win.length) for (const [a, b] of day.fixed) out.push([toMin(a), toMin(b)]);
   const key = ld(d);
   for (const b of S.breaks || []) {
     const s = new Date(b.start);
@@ -899,7 +899,6 @@ function dayCard(i, now, h0, h1, { wide, planner }) {
         if (c) w.dataset.tint = c;
         col.append(w);
       }
-      for (const [a, b] of day.breaks) col.append(span('su-sbreak', toMin(a), toMin(b), 'break'));
       for (const [a, b, n] of day.fixed || []) col.append(span('su-sbreak su-sfixed', toMin(a), toMin(b), n || 'fixed'));
     }
   }
@@ -2664,11 +2663,11 @@ function renderSheet() {
   }
 
   // Day structure: day types (Workday, Weekend…), each with its hours, work
-  // blocks and breaks; which weekdays use which type; dates set apart. Off is
+  // blocks and fixed times; which weekdays use which type; dates set apart. Off is
   // a type too (no hours). Shown as faint bands; plan anything anywhere.
   // Every change is worked out from the structure as saved at that moment, in
   // turn, so several edits made before the pane closes all keep.
-  const DS0 = { start: '09:00', end: '17:30', work: [['09:00', '12:00'], ['13:00', '17:30']], breaks: [['12:00', '13:00']], weekends: false };
+  const DS0 = { start: '09:00', end: '17:30', work: [['09:00', '12:00'], ['13:00', '17:30']], weekends: false };
   const read = () => {
     const ds = (S && S.settings.dayStructure) || DS0;
     const types = ds.types || [];
@@ -2781,19 +2780,20 @@ function renderSheet() {
       const id = 't' + Date.now().toString(36);
       dsType = id;
       const name = types.some((t) => t.name === 'Weekend') ? 'Day ' + (types.length + 2) : 'Weekend';
-      save((r) => ({ types: [...r.types, { id, name, start: '10:00', end: '15:00', work: [], breaks: [] }] }));
+      save((r) => ({ types: [...r.types, { id, name, start: '10:00', end: '15:00', work: [] }] }));
     });
     chips.append(plus);
   }
 
-  // Days: the weekdays on this type (tap to move a day to it; tap again: off).
+  // Days: the weekdays on this type (tap a free day to use it; tap again: off).
+  // A day another type uses is blocked until it's freed there (or set Off).
   const days = el('div', 'ds-days');
   const order = [1, 2, 3, 4, 5, 6, 0];
   for (const i of order) {
     const b = el('button', 'ds-day', 'SMTWTFS'[i]);
     b.title = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i] + ' · ' + (week[i] === 'off' ? 'Off' : week[i] === 'base' ? 'Workday' : (types.find((t) => t.id === week[i]) || {}).name || 'Workday');
     b.setAttribute('aria-pressed', String(week[i] === cur));
-    if (week[i] !== cur && week[i] !== 'off') b.classList.add('is-other');
+    b.disabled = cur !== 'off' && week[i] !== cur && week[i] !== 'off';
     b.addEventListener('click', () =>
       save((r) => {
         const next = r.week.slice();
@@ -2844,7 +2844,7 @@ function renderSheet() {
       parts.push(sec('Name', null, nm));
     }
     const hours = rangeRow([editT.start, editT.end], (edit) => saveT((t) => { const [a, b] = edit([t.start, t.end]); return { start: a, end: b }; }), null);
-    parts.push(sec('Hours', null, hours), list('work', 'Work blocks', ['14:00', '16:00'], false, true), list('breaks', 'Breaks', ['15:00', '15:15']), list('fixed', 'Fixed', ['16:00', '16:30', 'Review'], true));
+    parts.push(sec('Hours', null, hours), list('work', 'Work blocks', ['14:00', '16:00'], false, true), list('fixed', 'Fixed', ['16:00', '16:30', 'Review'], true));
   }
   parts.push(sec('Days', null, days), sec('Dates', null, dateBox));
   const acts = el('div', 'acts-row');
@@ -2859,6 +2859,26 @@ function renderSheet() {
       });
     });
     acts.append(del);
+  }
+  // Duplicate: the same hours, work blocks and fixed times under a new name,
+  // on no days or dates yet.
+  if (cur !== 'off' && types.length < 6) {
+    const dup = el('button', 'act', 'Duplicate');
+    dup.addEventListener('click', () => {
+      const id = 't' + Date.now().toString(36);
+      const from = cur;
+      dsType = id;
+      save((r) => {
+        const t = from === 'base' ? r.ds : r.types.find((x) => x.id === from);
+        if (!t || r.types.length >= 6) return null;
+        const taken = new Set(['Workday', ...r.types.map((x) => x.name)]);
+        const stem = (from === 'base' ? 'Workday' : t.name).replace(/ \d+$/, '').slice(0, 21);
+        let n = 2;
+        while (taken.has(`${stem} ${n}`)) n++;
+        return { types: [...r.types, { id, name: `${stem} ${n}`, start: t.start, end: t.end, work: t.work, fixed: t.fixed }] };
+      });
+    });
+    acts.append(dup);
   }
   const clear = el('button', 'act', 'Clear structure');
   clear.addEventListener('click', () => {
