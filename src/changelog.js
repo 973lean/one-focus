@@ -2,6 +2,7 @@
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
   { v: '0.97', date: '21 Dec 2026', items: [
+    'Planner: on a day shown as a list, Auto map no longer sits on top of the Add line',
     'Map and Planner: drag a task onto another and only the order changes. A line shows where it will start, an outline where it lands, and the tasks that shift dim; on drop they swap places, each keeping its length and the gaps staying put',
     'Across a running, done or Stays put block, or onto an empty spot, a drop goes by time as before',
   ]},

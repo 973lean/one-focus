@@ -2262,3 +2262,4 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .su-preview.su-preview--slot { border-style: dashed; border-color: var(--fg-tertiary); background: rgba(245, 245, 244, 0.03); }
 .su-preview.su-preview--slot.is-it { border-style: solid; border-color: var(--fg-secondary); background: rgba(245, 245, 244, 0.06); }
 .su-block.is-shifting { opacity: 0.3; transition: opacity 120ms var(--ease); }
+.su-day.is-list.has-foot .su-list { padding-bottom: 60px; }

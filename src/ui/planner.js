@@ -633,6 +633,8 @@ function dayFoot(card, now) {
     });
     foot.append(b);
   }
+  // A list ends on its Add line: keep room under it so the pill never sits on it.
+  if (isList) card.classList.add('has-foot');
   card.append(foot);
 }
 function nearCompact() {
