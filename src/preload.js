@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('oneFocus', {
   task: (action, id, value) => ipcRenderer.invoke('task:action', action, id, value),
   createList: (name) => ipcRenderer.invoke('list:create', name),
   deleteList: (id, count) => ipcRenderer.invoke('list:delete', id, count),
+  archive: (ids) => ipcRenderer.invoke('task:archive', ids),
+  restore: (id) => ipcRenderer.invoke('task:restore', id),
   placeTask: (id, list, previous) => ipcRenderer.invoke('task:place', id, list, previous),
   updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
   hold: (name) => ipcRenderer.invoke('hold:start', name),

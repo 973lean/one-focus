@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.101', date: '23 Dec 2026', items: [
+    'Planner → Tasks: an Overdue column with every task past its date, oldest first. Tick it off, Reschedule or Archive it, or All done / Archive all; turn it on or off at the top left',
+    'Tasks overdue for 72 hours are archived by themselves, with the hours left shown on each (Settings → Planner: Off, 24h, 72h, 7 days). Ones already overdue get 72 hours from this update',
+    'Archived tasks move to an Archive list in Google Tasks, nothing is deleted. Restore brings one back for today. Repeating tasks skip to their next date instead',
+  ]},
   { v: '0.100', date: '23 Dec 2026', items: [
     'Planner → Tasks: drag a task by its row to any spot, up and down its list or across into another list. A line shows where it lands; near an edge the board scrolls; Esc cancels',
     'Planner → Tasks: delete a list with the × beside its name (on hover). It asks first, with how many open tasks go with it; the main list can\'t be deleted',

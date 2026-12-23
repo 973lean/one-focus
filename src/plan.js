@@ -133,6 +133,21 @@
     return open.find(dated) || (done.some(dated) ? null : open.find((t) => !dayOf(t))) || null;
   }
 
+  // When an overdue task gets archived (ms): `hours` after the day it was due
+  // ended, or after `from` (when auto archive began here), whichever is later.
+  // null: not overdue, or auto archive is off.
+  function archiveAt(due, hours, from, today) {
+    if (!due || !(due < today) || !hours) return null;
+    const [y, m, d] = due.split('-').map(Number);
+    return Math.max(new Date(y, m - 1, d + 1).getTime(), from || 0) + hours * 3600e3;
+  }
+  // A repeating task left overdue: its next date from today on.
+  function skipTo(due, rule, today) {
+    let d = due;
+    for (let i = 0; d && d < today && i < 4000; i++) d = nextDate(d, rule);
+    return d;
+  }
+
   // Plan history: what was planned on each day, kept after the day passes so
   // the Planner can show it. log = { 'YYYY-MM-DD': { key: { title, start, mins } } }.
   // Today's entries follow the live plans; a task moved to another day drops
@@ -456,7 +471,7 @@
     return out;
   }
 
-  const api = { nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

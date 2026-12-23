@@ -151,6 +151,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - One column per list shown, 340px wide, 12px radius, 2.5% fill, 12px gaps; the row of columns scrolls sideways and each column scrolls on its own. Sticky column head: 14px/500 secondary name, tertiary count on the right.
 - Left rail (176px): every Google list, 13px; shown lists in secondary ink, the rest tertiary. A 13px check box sits at each row's right end and appears only with the pointer over the rail. The main list stays on.
 - Dragging a task (whole row, 5px before it lifts): a copy follows the pointer, the original stays at 25%, the list under it goes to 4.5% fill and a 2px secondary-ink line marks the spot. The board and its lists scroll near their edges.
+- Overdue / Archive: rail entries above the lists (count at the right), present only when they hold something; each toggles a column (Overdue first, Archive last). Rows: 14px title over an 11px "list · date"; hours left until archive at the right, swapped for Reschedule / Archive on hover. Column actions show on the head's hover.
 - Delete a list: a × left of the check box, only on that row's hover. A 360px window names the list and its open task count; Cancel has focus.
 - New list: a 13px field under the lists, shown only with the pointer over the rail (or while typing). Enter makes the list in Google, turns it on and focuses its column's add field.
 

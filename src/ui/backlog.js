@@ -121,7 +121,7 @@ function closeBlMenu() {
   document.removeEventListener('pointerdown', blMenuAway, true);
   document.removeEventListener('keydown', blMenuKey, true);
 }
-const blMenuAway = (e) => blMenu && !blMenu.contains(e.target) && !e.target.closest('.bl-more') && closeBlMenu();
+const blMenuAway = (e) => blMenu && !blMenu.contains(e.target) && !e.target.closest('.bl-more, .od-menu') && closeBlMenu();
 const blMenuKey = (e) => e.key === 'Escape' && (e.stopPropagation(), closeBlMenu());
 function openBlMenu(btn, items, at = null) {
   const had = !at && blMenu && blMenu.parentElement === btn.parentElement;

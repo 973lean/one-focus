@@ -1240,6 +1240,23 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .su-board__col { flex: 0 0 340px; min-height: 0; scroll-snap-align: start; display: flex; flex-direction: column; overflow-y: auto; border-radius: 12px; background: rgba(245, 245, 244, 0.025); }
 .su-board__col::-webkit-scrollbar { width: 6px; }
 .su-board__col::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 3px; }
+/* Overdue and Archive on the board. */
+.su-board__side + .su-board__row { margin-top: 14px; }
+.su-board__n { flex: none; font-size: 12px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.od-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.od-sub { font-size: 11px; color: var(--fg-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.od-acts { flex: none; display: none; gap: 12px; }
+.od-acts .act { font-size: 12px; color: var(--fg-tertiary); }
+.od-acts .act:hover { color: var(--fg); }
+.od-row:hover .od-acts, .od-row:focus-within .od-acts, .od-row:has(.bl-menu) .od-acts, .su-board__head:hover .od-acts, .su-board__head:focus-within .od-acts { display: flex; }
+.od-row:hover .d, .od-row:focus-within .d, .od-row:has(.bl-menu) .d { display: none; }
+.su-tasks__list li.od-row.is-archived { cursor: default; }
+.od-row.is-archived .t { color: var(--fg-secondary); }
+.od-row.is-picking .od-acts, .od-row.is-picking .d { display: none !important; }
+.od-date { flex: none; width: 124px; padding: 4px 8px !important; font: inherit; font-size: 12px !important; color: var(--fg); color-scheme: dark; background: var(--fill) !important; border: 0 !important; border-radius: 6px; outline: none; }
+.su-board__head .od-acts { margin-right: 4px; }
+.od-row:has(.bl-menu) { z-index: 5; }
+
 /* Dragging a task on the board, within a list or across. */
 .su-board__col { transition: background var(--dur) var(--ease); }
 .su-board__cols.is-dragging { scroll-snap-type: none; }

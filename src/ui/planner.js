@@ -481,6 +481,7 @@ function renderSetup() {
     return !suDrag && !suDraft && render();
   }
   if (!S || suDrag || suDraft || rowDrag) return;
+  if (planTab === 'tasks' && document.querySelector('.od .od-date, .od .bl-menu')) return; // picking a new day
   renderNowStrip();
   paintClearDone();
   // Until a Day structure is set: a quiet nudge (off-hours marks and
@@ -1530,8 +1531,25 @@ function tasksBoard() {
   const shown = shownLists();
   const on = new Set(shown.map((l) => l.id));
   const all = S.googleLists || [];
+  const overdue = overdueTasks();
+  const archived = S.archived || [];
   {
     const rail = el('nav', 'su-board__rail');
+    // Overdue and Archive: their own columns, there only when they hold something.
+    for (const [k, name, n] of [['overdue', 'Overdue', overdue.length], ['archive', 'Archive', archived.length]]) {
+      if (!n) continue;
+      const b = el('button', 'su-board__pick su-board__side');
+      b.setAttribute('aria-pressed', String(sideOn(k)));
+      b.append(el('span', 'su-board__name', name), el('span', 'su-board__n', String(n)));
+      b.addEventListener('click', () => {
+        const next = !sideOn(k);
+        try { localStorage.setItem('of-side-' + k, next ? '1' : '0'); } catch {}
+        renderSetup();
+        const col = next && document.querySelector('.su-board__col.od[data-side="' + k + '"]');
+        if (col) col.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      });
+      rail.append(b);
+    }
     for (const l of all) {
       const main = l.id === S.mainListId;
       const b = el('button', 'su-board__pick');
@@ -1573,7 +1591,7 @@ function tasksBoard() {
       add.disabled = false;
       render();
       // Land in the new list's column, ready for its first task.
-      const col = [...document.querySelectorAll('.su-board__col')].pop();
+      const col = [...document.querySelectorAll('.su-board__col:not(.od)')].pop();
       if (col) col.scrollIntoView({ inline: 'nearest', block: 'nearest' });
       const first = col && col.querySelector('.su-tasks__add');
       if (first) first.focus({ preventScroll: true });
@@ -1582,6 +1600,7 @@ function tasksBoard() {
     box.append(rail);
   }
   const cols = el('div', 'su-board__cols');
+  if (overdue.length && sideOn('overdue')) cols.append(overdueCol(overdue));
   for (const l of shown) {
     const col = el('section', 'su-board__col');
     col.dataset.list = l.id;
@@ -1591,9 +1610,127 @@ function tasksBoard() {
     col.append(head, tasksList({ only: l.id, board: true }));
     cols.append(col);
   }
+  if (archived.length && sideOn('archive')) cols.append(archiveCol(archived));
   for (const li of cols.querySelectorAll('li[data-id]')) li.addEventListener('pointerdown', (e) => beginBoardDrag(e, li, cols));
   box.append(cols);
   return box;
+}
+
+// Overdue (Tasks tab only): every task past its date, oldest first, on its own
+// column at the front: tick it off, give it another day, or archive it. What's
+// left is archived by itself (Settings → Planner), counted down on the right.
+const sideOn = (k) => {
+  try { return (localStorage.getItem('of-side-' + k) || (k === 'overdue' ? '1' : '0')) === '1'; } catch { return k === 'overdue'; }
+};
+const overdueTasks = () => S.today.open.filter((t) => t.due && t.due < S.todayDate && !(S.current && S.current.googleId === t.id)).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+const sideDay = (d) => monthDayFmt.format(new Date(d + 'T12:00:00')); // can be weeks back: always the month
+function sideCol(kind, name, n, ...acts) {
+  const col = el('section', 'su-board__col od');
+  col.dataset.side = kind;
+  col.dataset.list = '~' + kind; // keeps its scroll place on a redraw
+  const head = el('header', 'su-board__head');
+  const box = el('span', 'od-acts');
+  box.append(...acts);
+  head.append(el('span', 'su-board__title', name), box, el('span', 'su-board__count', String(n)));
+  const wrap = el('div', 'su-tasks');
+  const ul = el('ul', 'su-tasks__list');
+  wrap.append(ul);
+  col.append(head, wrap);
+  return { col, ul };
+}
+const sideAct = (label, fn, title) => {
+  const b = el('button', 'act', label);
+  if (title) b.title = title;
+  b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    await fn(b);
+  });
+  return b;
+};
+function sideMain(t, listId, day) {
+  const main = el('div', 'od-main');
+  const l = shownLists().find((x) => x.id === listId);
+  const name = el('span', 't', t.title);
+  name.title = t.title;
+  main.append(name, el('span', 'od-sub', [l && l.name, day && sideDay(day)].filter(Boolean).join(' · ')));
+  return main;
+}
+function overdueCol(tasks) {
+  const ids = tasks.map((t) => t.id);
+  const { col, ul } = sideCol(
+    'overdue', 'Overdue', tasks.length,
+    sideAct('All done', async () => { for (const id of ids) await api.task('complete', id); }),
+    sideAct('Archive all', async () => ((S = await api.archive(ids)), render()), 'Repeating tasks skip to their next date')
+  );
+  for (const t of tasks) {
+    const li = el('li', 'od-row');
+    const check = el('button', 'check');
+    check.setAttribute('aria-label', 'Done');
+    check.title = 'Done';
+    check.addEventListener('click', async (e) => (e.stopPropagation(), li.classList.add('is-busy'), await api.task('complete', t.id)));
+    const rep = metaOf('g:' + t.id).repeat;
+    const at = window.Plan.archiveAt(t.due, S.settings.archiveAfter ?? 72, S.archiveFrom, S.todayDate);
+    const h = at === null ? 0 : Math.max(1, Math.ceil((at - Date.now()) / 3600e3));
+    const left = el('span', 'd', at === null ? '' : h + 'h left');
+    if (at !== null) left.title = (rep ? 'Skips to its next date ' : 'Archived ') + shortDay.format(new Date(at)) + ' ' + hm(at);
+    const day = (d) => api.task('setDay', t.id, d);
+    const move = sideAct('Reschedule', () => {
+      const plus = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+      const mon = plus((8 - new Date().getDay()) % 7 || 7);
+      openBlMenu(move, [
+        ['Tomorrow', () => day(localDay(plus(1)))],
+        [shortDay.format(mon), () => day(localDay(mon))],
+        ['Pick a date', () => pickDay(li, day)],
+      ]);
+    });
+    move.classList.add('od-menu'); // a second click closes its menu
+    const acts = el('span', 'od-acts');
+    acts.append(move, sideAct(rep ? 'Skip' : 'Archive', async () => ((S = await api.archive([t.id])), render()), rep ? 'To its next date' : ''));
+    li.append(check, sideMain(t, t.list || S.mainListId, t.due), left, acts);
+    li.addEventListener('click', (e) => !e.target.closest('.bl-menu, input') && ((suSheet = { type: 'task', id: t.id }), renderSetup()));
+    ul.append(li);
+  }
+  return col;
+}
+// A date field in the row's place for its actions; Escape or a click away leaves it.
+function pickDay(li, set) {
+  const i = el('input', 'od-date');
+  i.type = 'date';
+  i.min = todayKey();
+  let done = false;
+  const close = (v) => {
+    if (done) return;
+    done = true;
+    i.remove();
+    if (v && v >= todayKey()) set(v);
+    else renderSetup();
+  };
+  // Typed dates change with every digit: those wait for Enter or leaving the field.
+  let typed = false;
+  i.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    typed = true;
+    if (e.key === 'Enter') close(i.value);
+    if (e.key === 'Escape') close('');
+  });
+  i.addEventListener('change', () => !typed && close(i.value));
+  i.addEventListener('blur', () => close(i.value));
+  i.addEventListener('click', (e) => e.stopPropagation());
+  li.classList.add('is-picking');
+  li.append(i);
+  i.focus();
+  try { i.showPicker(); } catch {}
+}
+function archiveCol(items) {
+  const { col, ul } = sideCol('archive', 'Archive', items.length);
+  for (const a of items) {
+    const li = el('li', 'od-row is-archived');
+    const acts = el('span', 'od-acts');
+    acts.append(sideAct('Restore', async () => ((S = await api.restore(a.id)), render()), 'Back to its list, for today'));
+    li.append(sideMain(a, a.list, a.due), acts);
+    ul.append(li);
+  }
+  return col;
 }
 
 // The board: drag a task anywhere by its row, up and down its list or across to
@@ -1613,7 +1750,7 @@ function beginBoardDrag(e, li, cols) {
   rowDrag = { x: x0, y: y0 }; // from the press on, so a refresh can't swap the row out from under the pointer
   const colOf = () => {
     const near = (c) => { const r = c.getBoundingClientRect(); return at.x < r.left ? r.left - at.x : at.x > r.right ? at.x - r.right : 0; };
-    return [...cols.children].reduce((a, c) => (near(c) < near(a) ? c : a));
+    return [...cols.querySelectorAll('.su-board__col:not(.od)')].reduce((a, c) => (near(c) < near(a) ? c : a));
   };
   const aim = () => {
     ghost.style.transform = `translate(${at.x - x0}px, ${at.y - y0}px)`;

@@ -96,6 +96,9 @@ for (const [cue, label] of SOUND_CUES) {
   $('s-sound-cues').append(row);
 }
 
+document.querySelectorAll('#s-overdue .tab').forEach((t) =>
+  t.addEventListener('click', async () => (S = await api.updateSettings({ archiveAfter: +t.dataset.h })) && render())
+);
 // Breaks: on/off, how long to work, how long a break is.
 const breakSet = (patch) => api.updateSettings({ breaks: patch }).then((s) => ((S = s), render()));
 $('s-breaks-on').addEventListener('change', () => breakSet({ on: $('s-breaks-on').checked }));
@@ -280,6 +283,7 @@ function renderSettings() {
   $('cl-key-st').textContent = S.claudeKeySet ? 'Key saved' : '';
   $('cl-key-off').hidden = !S.claudeKeySet;
   $('cl-key').hidden = $('cl-key-save').hidden = !!S.claudeKeySet;
+  document.querySelectorAll('#s-overdue .tab').forEach((t) => t.setAttribute('aria-selected', String(+t.dataset.h === (s.archiveAfter ?? 72))));
   document.querySelectorAll('#s-work-hours .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.workHours === 'free' ? 'free' : 'fit'))));
   document.querySelectorAll('#s-start-early .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.startEarly === 'keep' ? 'keep' : 'push'))));
   document.querySelectorAll('#s-planner-tab .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === (s.plannerTab || 'today'))));

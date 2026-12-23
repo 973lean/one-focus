@@ -334,3 +334,19 @@ test('nextUp: skips later days; today done means none, even with undated left; u
   assert.equal(nextUp([tom, any], [{ id: 'b' }], T, day), any); // a list without dates
   assert.equal(nextUp([], [], T, day), null);
 });
+
+// ---------- overdue: when it's archived, where a repeating one goes ----------
+test('archiveAt: hours after the due day ends, or after auto archive began; off and not overdue are null', () => {
+  const T = '2026-12-23';
+  const end = new Date(2026, 11, 21).getTime(); // the 20th is over
+  assert.equal(Plan.archiveAt('2026-12-20', 72, 0, T), end + 72 * 3600e3);
+  assert.equal(Plan.archiveAt('2026-11-01', 72, end, T), end + 72 * 3600e3);
+  assert.equal(Plan.archiveAt('2026-12-20', 0, 0, T), null);
+  assert.equal(Plan.archiveAt(T, 72, 0, T), null);
+  assert.equal(Plan.archiveAt(null, 72, 0, T), null);
+});
+test('skipTo: the first repeat date from today on', () => {
+  assert.equal(Plan.skipTo('2026-12-18', 'daily', '2026-12-23'), '2026-12-23');
+  assert.equal(Plan.skipTo('2026-12-14', 'weekly', '2026-12-23'), '2026-12-28');
+  assert.equal(Plan.skipTo('2026-12-18', null, '2026-12-23'), null);
+});

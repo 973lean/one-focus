@@ -82,7 +82,9 @@ function snapshot() {
     plans: plansFor([...today.open, ...today.done]),
     notes: state.notes || '',
     notesTokenSet: !!state.notesToken,
-    googleLists: (state.google.lists || []).map((l) => ({ id: l.id, title: l.title })),
+    archived: Object.values(state.archived || {}).sort((a, b) => b.at.localeCompare(a.at)),
+    archiveFrom: state.archiveFrom || 0,
+    googleLists: (state.google.lists || []).filter((l) => l.id !== state.google.archiveId).map((l) => ({ id: l.id, title: l.title })),
     mainListId: state.google.listId || null,
     addListId: state.google.listId ? addList() : null, // where a new task goes right now
     backlog: backlogSnap(),
@@ -354,6 +356,7 @@ function addLocally(fields, { top = false, after = null } = {}) {
   return t;
 }
 function swapId(tmp, real) {
+  realIds.delete(real); // moved back to an id it had before
   realIds.set(tmp, real);
   pendingAdd.delete(tmp);
   const ok = 'g:' + tmp;
@@ -467,6 +470,124 @@ function placeTask(rawId, dest, rawPrev) {
 const placeN = new Map(); // list id -> drops so far; only the last one's order is let go
 ipcMain.handle('task:place', (_e, id, list, previous) => {
   if (client && typeof id === 'string') placeTask(id, list, typeof previous === 'string' ? previous : null);
+  push();
+  return snapshot();
+});
+
+// Overdue tasks nobody dealt with are archived (Settings → Planner), never
+// deleted: they move to an "Archive" list in Google, kept off every list here,
+// and come back from Planner → Tasks. A repeating one skips to its next date.
+const archiveFailed = new Map(); // task id -> when Google last refused, so it isn't tried on every sync
+function archiveTask(rawId) {
+  const id = rid(rawId);
+  const t = today.open.find((x) => x.id === id);
+  const busy = (x) => !!(x && x.googleId === id);
+  if (!t || busy(state.current) || busy(state.held)) return false;
+  const m = state.taskMeta['g:' + id] || {};
+  if (m.repeat && t.due && t.due < localDate()) {
+    const next = planning.skipTo(t.due, m.repeat, localDate());
+    if (!next) return false;
+    if (m.plan) {
+      const old = new Date(m.plan.start);
+      const [hh, mm] = m.base && m.base.at ? m.base.at.split(':').map(Number) : [old.getHours(), old.getMinutes()];
+      const [y, mo, d] = next.split('-').map(Number);
+      const start = new Date(y, mo - 1, d, hh, mm);
+      m.plan = { start: start.toISOString(), mins: m.plan.mins };
+      m.goal = new Date(start.getTime() + m.plan.mins * 60e3).toISOString();
+    }
+    setDue(id, next);
+    if (m.plan) settleDay(next, null, false, { quiet: true });
+    return true;
+  }
+  const from = listFor(id);
+  delete m.plan;
+  delete m.goal;
+  state.archived = state.archived || {};
+  state.archived[id] = { id, title: t.title, list: from, due: t.due || null, at: nowIso() };
+  pendingGone.set(id, Infinity);
+  today = { ...today, open: today.open.filter((x) => x.id !== id) };
+  if (state.backlog && state.backlog.on) state.backlog = Backlog.drop(state.backlog, id);
+  toGoogle(async (c) => {
+    const r = rid(id);
+    try {
+      let dest = await c.ensureList('Archive', state.google.archiveId);
+      if (isShownList(dest)) dest = (await c.createList('Archive')).id; // one of your own by that name
+      if (!dest) throw new Error('No Archive list.');
+      state.google.archiveId = dest;
+      const moved = await c.moveToList(from, r, dest);
+      const now = (moved && moved.id) || r;
+      if (now !== r) {
+        realIds.set(r, now);
+        if (state.taskMeta['g:' + r]) state.taskMeta['g:' + now] = state.taskMeta['g:' + r], delete state.taskMeta['g:' + r];
+      }
+      const kept = state.archived[id];
+      if (kept && now !== id) delete state.archived[id], (state.archived[now] = { ...kept, id: now });
+      if (pendingGone.has(id)) pendingGone.set(id, Date.now() + 60e3);
+    } catch (e) {
+      // Google refused: it comes back to its list with the next sync.
+      delete state.archived[id];
+      pendingGone.delete(id);
+      archiveFailed.set(id, Date.now());
+      throw e;
+    } finally {
+      store.save(state);
+    }
+  });
+  return true;
+}
+// Back to its list (or the main one), dated today so it isn't overdue at once.
+function restoreTask(rawId) {
+  const id = (state.archived || {})[rawId] ? rawId : rid(rawId);
+  const a = (state.archived || {})[id];
+  if (!a) return;
+  const dest = isShownList(a.list) ? a.list : state.google.listId;
+  const due = localDate();
+  const t = { id, title: a.title, due, list: dest, items: [] };
+  delete state.archived[id];
+  pendingGone.delete(id);
+  pendingAdd.set(id, t); // shown until Google has it back in the list
+  today = { ...today, open: [...today.open.filter((x) => x.id !== id), t] };
+  if (state.backlog && state.backlog.on) state.backlog = Backlog.ensure(state.backlog, t);
+  toGoogle(async (c) => {
+    const r = rid(id);
+    let now = r;
+    try {
+      const moved = await c.moveToList(state.google.archiveId, r, dest);
+      now = (moved && moved.id) || r;
+    } catch (e) {
+      pendingAdd.delete(id);
+      today = { ...today, open: today.open.filter((x) => x.id !== id) };
+      // Deleted in Google meanwhile: nothing to bring back.
+      if (!/not found|404/i.test(e.message)) state.archived[r] = { ...a, id: r };
+      store.save(state);
+      throw e;
+    }
+    pendingGone.delete(now);
+    if (now !== id) swapId(id, now);
+    pendingAdd.delete(id);
+    await c.patch(dest, now, { due: due + 'T00:00:00.000Z' });
+  });
+}
+function archiveOverdue() {
+  const hours = state.settings.archiveAfter;
+  if (!hours) return;
+  let n = 0;
+  for (const t of today.open.slice()) {
+    const at = planning.archiveAt(t.due, hours, state.archiveFrom, localDate());
+    if (at === null || at > Date.now() || Date.now() - (archiveFailed.get(t.id) || 0) < 86400e3) continue;
+    if (archiveTask(t.id)) n++;
+  }
+  if (n) store.save(state);
+}
+ipcMain.handle('task:archive', (_e, ids) => {
+  if (client) for (const id of Array.isArray(ids) ? ids.slice(0, 500) : []) if (typeof id === 'string') archiveTask(id);
+  store.save(state);
+  push();
+  return snapshot();
+});
+ipcMain.handle('task:restore', (_e, id) => {
+  if (client && typeof id === 'string') restoreTask(id);
+  store.save(state);
   push();
   return snapshot();
 });
@@ -676,6 +797,7 @@ async function doSync() {
     // Added here, not created in Google yet: keep showing them.
     const waiting = [...pendingAdd.values()].filter((t) => !open.some((x) => x.id === t.id));
     today = { open: [...open.map(withItems), ...waiting], done: done.map(withItems), recent: recent.map(withItems), syncedAt: new Date().toISOString(), error: null };
+    archiveOverdue();
     // One column: the first sync tidies today and later days; new repeat copies settle once listed.
     let settled = 0;
     if (!settledAtStart) (settledAtStart = true), (settled += settleAll());
@@ -3738,6 +3860,7 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   }
   if ('goalDisplay' in patch) state.settings.goalDisplay = ['ring', 'ringPct', 'text'].includes(patch.goalDisplay) ? patch.goalDisplay : 'ring';
   if ('joltMinutes' in patch) state.settings.joltMinutes = [0, 30, 60, 90, 120].includes(+patch.joltMinutes) ? +patch.joltMinutes : 0;
+  if ('archiveAfter' in patch) state.settings.archiveAfter = [0, 24, 72, 168].includes(+patch.archiveAfter) ? +patch.archiveAfter : 72;
   if ('checkMinutes' in patch) state.settings.checkMinutes = [0, 60, 120, 180].includes(+patch.checkMinutes) ? +patch.checkMinutes : 120;
   if ('awayMinutes' in patch) state.settings.awayMinutes = [5, 10, 20, 30].includes(+patch.awayMinutes) ? +patch.awayMinutes : 10;
   if ('endOfDay' in patch) state.settings.endOfDay = /^\d{2}:\d{2}$/.test(patch.endOfDay) ? patch.endOfDay : '';
@@ -3807,6 +3930,8 @@ app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return;
   state = store.load();
   state.settings.dayStructure = cleanStructure(state.settings.dayStructure);
+  // Auto archive counts from here for tasks already overdue, so an old pile gets its 72 hours too.
+  if (!state.archiveFrom) state.archiveFrom = Date.now();
   // Flex's Tasks box shows today by default (0.99); set once for older setups.
   if (!state.flexToday) {
     state.flexToday = true;
