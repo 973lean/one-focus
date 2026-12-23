@@ -1212,6 +1212,12 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 #view-setup[data-tab="tasks"] .su-days { overflow: hidden; scroll-snap-type: none; padding-bottom: 0; }
 .su-board__rail { flex: 0 0 176px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; margin-left: -8px; padding-top: 2px; }
 .su-board__pick { display: flex; align-items: center; gap: 10px; min-width: 0; height: 30px; padding: 0 8px; border-radius: 6px; font-size: 13px; text-align: left; color: var(--fg-tertiary); transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.su-board__row { position: relative; flex: none; display: flex; }
+.su-board__row .su-board__pick { flex: 1; }
+.su-board__del { position: absolute; right: 26px; top: 5px; width: 20px; height: 20px; padding: 0; border-radius: 4px; font-size: 15px; line-height: 1; color: var(--fg-tertiary); opacity: 0; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease); }
+.su-board__row:hover .su-board__del, .su-board__del:focus-visible { opacity: 1; }
+.su-board__del:hover { color: var(--fg); }
+.su-board__row:hover .su-board__pick:not([aria-disabled="true"]) .su-board__name { margin-right: 20px; }
 .su-board__pick:hover { background: rgba(245, 245, 244, 0.03); color: var(--fg-secondary); }
 .su-board__pick[aria-pressed="true"] { color: var(--fg-secondary); }
 .su-board__pick[aria-pressed="true"]:hover { color: var(--fg); }
@@ -1234,6 +1240,18 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.35; cursor: p
 .su-board__col { flex: 0 0 340px; min-height: 0; scroll-snap-align: start; display: flex; flex-direction: column; overflow-y: auto; border-radius: 12px; background: rgba(245, 245, 244, 0.025); }
 .su-board__col::-webkit-scrollbar { width: 6px; }
 .su-board__col::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 3px; }
+/* Dragging a task on the board, within a list or across. */
+.su-board__col { transition: background var(--dur) var(--ease); }
+.su-board__cols.is-dragging { scroll-snap-type: none; }
+.su-board__cols.is-dragging, .su-board__cols.is-dragging * { cursor: grabbing !important; }
+.su-board__cols.is-dragging .su-board__col.is-over { background: rgba(245, 245, 244, 0.045); }
+.su-board__cols.is-dragging .su-tasks__list li:hover { background: none; }
+.su-board__cols li.is-placeholder { opacity: 0.25; }
+.su-board__cols li[data-id] { user-select: none; }
+.su-board__ghost { gap: 12px; }
+.su-board__ghost .su-tasks__n { opacity: 0; }
+.bl-ghost.su-board__ghost .check { width: 15px; height: 15px; border-width: 1px; }
+.su-board__line { position: fixed; z-index: 81; height: 2px; border-radius: 1px; background: var(--fg-secondary); pointer-events: none; }
 .su-board__head { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 8px; padding: 16px 18px 10px; background: color-mix(in srgb, var(--bg) 97.5%, var(--fg)); border-radius: 12px 12px 0 0; }
 .su-board__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--fg-secondary); }
 .su-board__count { flex: none; font-size: 12px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }

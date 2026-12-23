@@ -436,6 +436,41 @@ function moveToList(rawId, dest) {
   });
 }
 
+// Planner → Tasks: a task dropped at a spot in a list (its own or another):
+// after `previous`, or first. Here at once; Google in the queue. Until Google
+// has it, syncs keep this list and order.
+function placeTask(rawId, dest, rawPrev) {
+  const id = rid(rawId);
+  const from = listFor(id);
+  if (!isShownList(dest) || !today.open.some((t) => t.id === id)) return;
+  moveToList(id, dest);
+  if (from !== dest) editLocally(id, { list: dest });
+  const ids = today.open.filter((t) => t.id !== id && listFor(t.id) === dest).map((t) => t.id);
+  const prev = rawPrev && ids.includes(rid(rawPrev)) ? rid(rawPrev) : null;
+  ids.splice(prev ? ids.indexOf(prev) + 1 : 0, 0, id);
+  today = { ...today, open: inOrder(today.open, dest, ids) };
+  pendingOrder.set(dest, ids);
+  // The ids as they are when it runs: Google may have given the task a new one.
+  const now = (x) => rid(rid(x));
+  toGoogle(
+    (c) => c.move(dest, now(id), prev ? now(prev) : undefined),
+    () => {
+      if (from !== dest) confirmEdit(id)(), confirmEdit(now(id))();
+      const cur = pendingOrder.get(dest);
+      if (cur && placeN.get(dest) === n) pendingOrder.delete(dest);
+    }
+  );
+  const n = (placeN.get(dest) || 0) + 1;
+  placeN.set(dest, n);
+  store.save(state);
+}
+const placeN = new Map(); // list id -> drops so far; only the last one's order is let go
+ipcMain.handle('task:place', (_e, id, list, previous) => {
+  if (client && typeof id === 'string') placeTask(id, list, typeof previous === 'string' ? previous : null);
+  push();
+  return snapshot();
+});
+
 // Which Google list a task lives in (tasks from extra lists carry `list`).
 function listFor(id) {
   const r = rid(id);
@@ -3550,6 +3585,35 @@ ipcMain.handle('list:create', async (_e, name) => {
   }
   push();
   return snapshot();
+});
+
+// Delete a Google list and its tasks (Planner → Tasks rail). First call: how
+// many open tasks it holds in Google. It's deleted only when the count the user
+// agreed to still holds; otherwise the new count comes back. Queued edits (a
+// task just moved out) reach Google first. The main list can't be deleted.
+ipcMain.handle('list:delete', async (_e, id, count) => {
+  if (!client || typeof id !== 'string' || !id || id === state.google.listId) return { error: 'This list can’t be deleted.' };
+  try {
+    await gQueue;
+    const open = (await client.listTasks(id)).filter((t) => t.status !== 'completed' && !t.parent && (t.title || '').trim()).length;
+    if (count !== open) return { count: open };
+    await client.deleteList(id);
+  } catch (e) {
+    return { error: e.auth ? 'Google sign-in expired. Reconnect in Settings.' : `Couldn’t delete the list. ${e.message}` };
+  }
+  const mine = (t) => (t.list || state.google.listId) === id;
+  const had = (x) => !!(x && x.googleId && today.open.some((t) => t.id === x.googleId && mine(t)));
+  if (had(state.current)) tracker.setCurrent(null);
+  if (had(state.held)) state.held = null;
+  const keep = (list) => (list || []).filter((t) => !mine(t));
+  today = { ...today, open: keep(today.open), done: keep(today.done), recent: keep(today.recent) };
+  state.google.lists = (state.google.lists || []).filter((l) => l.id !== id);
+  state.settings.extraLists = (state.settings.extraLists || []).filter((x) => x !== id);
+  state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
+  store.save(state);
+  push();
+  resync();
+  return { ok: true };
 });
 
 // Category and/or rating for a finished task. A new category name is added.

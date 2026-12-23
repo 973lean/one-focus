@@ -165,6 +165,11 @@ class Client {
     return { id: l.id, title: l.title };
   }
 
+  // Deletes a list and every task in it (Google has no undo; its default list refuses).
+  deleteList(listId) {
+    return this.api('DELETE', `/users/@me/lists/${enc(listId)}`);
+  }
+
   // Every task list on the account: [{ id, title }].
   async lists() {
     const out = [];

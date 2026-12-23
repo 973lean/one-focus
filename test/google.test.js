@@ -21,6 +21,11 @@ function fakeGoogle() {
       tasks[l.id] = [];
       return json(200, l);
     }
+    const dl = p.match(/^\/users\/@me\/lists\/([^/]+)$/);
+    if (dl && method === 'DELETE') {
+      lists.splice(lists.findIndex((l) => l.id === dl[1]), 1);
+      return { ok: true, status: 204, json: async () => null };
+    }
     let m = p.match(/^\/lists\/([^/]+)\/tasks$/);
     if (m && method === 'GET') return json(200, { items: tasks[m[1]] });
     if (m && method === 'POST') {
@@ -116,4 +121,12 @@ test('move: a subtask keeps its parent; previous places it, none puts it first',
   assert.equal(moves[0], 'POST /tasks/v1/lists/L/tasks/S2/move?parent=P&previous=S1');
   assert.equal(moves[1], 'POST /tasks/v1/lists/L/tasks/S2/move?parent=P');
   assert.equal(moves[2], 'POST /tasks/v1/lists/L/tasks/T1/move');
+});
+
+test('deleteList removes just that list', async () => {
+  fakeGoogle();
+  const c = new Client({ clientId: 'a', clientSecret: 'b', refreshToken: 'r' });
+  const l = await c.createList('Old');
+  await c.deleteList(l.id);
+  assert.deepEqual((await c.lists()).map((x) => x.title), ['Other']);
 });

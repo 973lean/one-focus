@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.100', date: '23 Dec 2026', items: [
+    'Planner → Tasks: drag a task by its row to any spot, up and down its list or across into another list. A line shows where it lands; near an edge the board scrolls; Esc cancels',
+    'Planner → Tasks: delete a list with the × beside its name (on hover). It asks first, with how many open tasks go with it; the main list can\'t be deleted',
+  ]},
   { v: '0.99', date: '22 Dec 2026', items: [
     'Hop off shows once today\'s tasks are done: tasks for tomorrow or later no longer count as next, and neither do ones with no day once everything dated today is finished',
     'Now offers today\'s tasks first, before ones with no day',

@@ -324,6 +324,10 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Now's next task is never one for a later day; Hop off shows once today's dated tasks are done.
 - [x] Flex Tasks shows Today by default.
 
+## v0.100 — Board: move tasks across, delete lists
+- [x] Planner → Tasks: drag a task to any spot in any list shown.
+- [x] Planner → Tasks: delete a Google list from the rail, after a confirm with its open task count.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

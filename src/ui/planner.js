@@ -1375,7 +1375,7 @@ function tasksList(opts = {}) {
       const grip = el('span', 'su-tasks__grip');
       grip.title = 'Drag to move';
       grip.innerHTML = '<svg viewBox="0 0 6 10"><circle cx="1.2" cy="1.2" r="1"/><circle cx="4.8" cy="1.2" r="1"/><circle cx="1.2" cy="5" r="1"/><circle cx="4.8" cy="5" r="1"/><circle cx="1.2" cy="8.8" r="1"/><circle cx="4.8" cy="8.8" r="1"/></svg>';
-      grip.addEventListener('pointerdown', (e) => beginRowDrag(e, li, ul, movable.filter((x) => x !== runT)));
+      if (!opts.board) grip.addEventListener('pointerdown', (e) => beginRowDrag(e, li, ul, movable.filter((x) => x !== runT)));
       grip.addEventListener('click', (e) => e.stopPropagation());
       li.dataset.id = t.id;
       li.prepend(grip);
@@ -1548,7 +1548,16 @@ function tasksBoard() {
         S = await api.updateSettings({ showLists: ordered });
         render();
       });
-      rail.append(b);
+      const row = el('div', 'su-board__row');
+      row.append(b);
+      if (!main) {
+        const x = el('button', 'su-board__del', '×');
+        x.title = 'Delete list';
+        x.setAttribute('aria-label', 'Delete ' + l.title);
+        x.addEventListener('click', () => askDeleteList(l));
+        row.append(x);
+      }
+      rail.append(row);
     }
     // New list: type a name, Enter. It's made in Google and shown at once.
     const add = el('input', 'su-board__new');
@@ -1579,14 +1588,154 @@ function tasksBoard() {
     const head = el('header', 'su-board__head');
     const n = S.today.open.filter((t) => (t.list || S.mainListId) === l.id).length;
     head.append(el('span', 'su-board__title', l.name), el('span', 'su-board__count', n ? String(n) : ''));
-    col.append(head, tasksList({ only: l.id }));
+    col.append(head, tasksList({ only: l.id, board: true }));
     cols.append(col);
   }
+  for (const li of cols.querySelectorAll('li[data-id]')) li.addEventListener('pointerdown', (e) => beginBoardDrag(e, li, cols));
   box.append(cols);
   return box;
 }
 
-// Drag a task by its grip to reorder (View and the Planner's Tasks tab).
+// The board: drag a task anywhere by its row, up and down its list or across to
+// another one. A copy follows the pointer and a line marks the spot; near an
+// edge the board (or the list) scrolls. Escape cancels. A press that doesn't
+// travel is still a click.
+function beginBoardDrag(e, li, cols) {
+  if (e.button !== 0 || rowDrag || e.target.closest('button, input, .su-tasks__n.is-edit')) return;
+  const id = li.dataset.id;
+  const x0 = e.clientX;
+  const y0 = e.clientY;
+  let at = { x: x0, y: y0 };
+  let ghost = null;
+  let line = null;
+  let raf = 0;
+  let target = null; // { list, previous }
+  rowDrag = { x: x0, y: y0 }; // from the press on, so a refresh can't swap the row out from under the pointer
+  const colOf = () => {
+    const near = (c) => { const r = c.getBoundingClientRect(); return at.x < r.left ? r.left - at.x : at.x > r.right ? at.x - r.right : 0; };
+    return [...cols.children].reduce((a, c) => (near(c) < near(a) ? c : a));
+  };
+  const aim = () => {
+    ghost.style.transform = `translate(${at.x - x0}px, ${at.y - y0}px)`;
+    const col = colOf();
+    for (const c of cols.children) c.classList.toggle('is-over', c === col);
+    const rows = [...col.querySelectorAll('li[data-id]')].filter((r) => r !== li);
+    let i = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return at.y < b.top + b.height / 2; });
+    if (i < 0) i = rows.length;
+    const prev = i ? rows[i - 1] : null;
+    target = { list: col.dataset.list, previous: prev ? prev.dataset.id : null };
+    const ul = col.querySelector('.su-tasks__list');
+    const y = prev ? prev.getBoundingClientRect().bottom : rows[0] ? rows[0].getBoundingClientRect().top : ul.getBoundingClientRect().top;
+    const c = col.getBoundingClientRect();
+    const u = ul.getBoundingClientRect();
+    const view = cols.getBoundingClientRect();
+    const left = Math.max(u.left, view.left);
+    Object.assign(line.style, { left: left + 'px', width: Math.max(0, Math.min(u.right, view.right) - left) + 'px', top: y - 1 + 'px' });
+    line.hidden = y < c.top + col.firstChild.offsetHeight - 2 || y > c.bottom;
+  };
+  // Held near an edge: scroll that way, faster the closer it gets.
+  const push = (v, a, b) => (v < a + 48 ? -Math.min(1, (a + 48 - v) / 48) : v > b - 48 ? Math.min(1, (v - b + 48) / 48) : 0) * 14;
+  const step = () => {
+    const r = cols.getBoundingClientRect();
+    cols.scrollLeft += push(at.x, r.left, r.right);
+    const col = colOf();
+    const c = col.getBoundingClientRect();
+    col.scrollTop += push(at.y, c.top + col.firstChild.offsetHeight, c.bottom);
+    aim();
+    raf = requestAnimationFrame(step);
+  };
+  const lift = () => {
+    li.setPointerCapture(e.pointerId);
+    const r = li.getBoundingClientRect();
+    ghost = li.cloneNode(true);
+    ghost.classList.add('bl-ghost', 'su-board__ghost');
+    Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    line = el('div', 'su-board__line');
+    document.body.append(ghost, line);
+    li.classList.add('is-placeholder');
+    cols.classList.add('is-dragging');
+    raf = requestAnimationFrame(step);
+  };
+  const move = (ev) => {
+    at = { x: ev.clientX, y: ev.clientY };
+    if (!ghost && Math.hypot(at.x - x0, at.y - y0) < 5) return;
+    if (!ghost) lift();
+    aim();
+  };
+  const end = async (commit) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', cancel);
+    document.removeEventListener('keydown', esc, true);
+    if (!ghost) {
+      rowDrag = null;
+      setTimeout(render, 0); // after the click: anything that changed during the press
+      return;
+    }
+    cancelAnimationFrame(raf);
+    // The release also fires a click on the row: not "open its details".
+    const eat = (ev) => (ev.stopPropagation(), ev.preventDefault());
+    window.addEventListener('click', eat, true);
+    setTimeout(() => window.removeEventListener('click', eat, true), 0);
+    line.remove();
+    const mates = [...li.parentElement.querySelectorAll('li[data-id]')];
+    const was = mates[mates.indexOf(li) - 1];
+    const same = target && target.list === li.closest('.su-board__col').dataset.list && target.previous === (was ? was.dataset.id : null);
+    try {
+      if (commit && target && !same) S = (await api.placeTask(id, target.list, target.previous)) || S;
+    } catch {}
+    ghost.remove();
+    li.classList.remove('is-placeholder');
+    cols.classList.remove('is-dragging');
+    for (const c of cols.children) c.classList.remove('is-over');
+    rowDrag = null;
+    render();
+  };
+  const up = () => end(true);
+  const cancel = () => end(false);
+  const esc = (ev) => ev.key === 'Escape' && ghost && (ev.stopPropagation(), end(false));
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', cancel);
+  document.addEventListener('keydown', esc, true);
+}
+
+// Delete a Google list: asks first, with how many open tasks go with it (from
+// Google itself, so it's right for lists not shown here too).
+async function askDeleteList(l) {
+  document.querySelectorAll('.su-modal').forEach((m) => m.remove());
+  const back = el('div', 'su-modal');
+  const box = el('div', 'su-modal__box');
+  const info = el('p', 'when', ' ');
+  const cancel = el('button', 'btn btn--quiet', 'Cancel');
+  const go = el('button', 'btn', 'Delete');
+  go.disabled = true;
+  let count = null;
+  const close = () => (document.removeEventListener('keydown', esc, true), back.remove());
+  const esc = (e) => e.key === 'Escape' && (e.stopPropagation(), close());
+  const ask = async () => {
+    go.disabled = true;
+    const r = await api.deleteList(l.id, count).catch((e) => ({ error: e.message }));
+    if (r.ok) return close();
+    if (r.error) return (info.textContent = r.error);
+    count = r.count;
+    info.textContent = count ? `${count} open task${count === 1 ? '' : 's'} will be deleted too` : 'No open tasks';
+    go.disabled = false;
+  };
+  cancel.addEventListener('click', close);
+  back.addEventListener('pointerdown', (e) => e.target === back && close());
+  document.addEventListener('keydown', esc, true);
+  go.addEventListener('click', ask);
+  const acts = el('div', 'su-modal__acts');
+  acts.append(cancel, go);
+  box.append(el('span', 'su-sheet__name', `Delete “${l.title}”`), info, acts);
+  back.append(box);
+  $('view-setup').append(back);
+  cancel.focus();
+  await ask();
+}
+
+// Drag a task by its grip to reorder (View's plain list and Flex's Tasks).
 // The row follows the pointer; the others slide out of its way. On drop the
 // order shows at once and Google gets "put it after the one above" (none =
 // top, which among the untimed tasks is the same thing). Moves are queued so
