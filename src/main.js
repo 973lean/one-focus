@@ -1321,6 +1321,7 @@ ipcMain.handle('plan:many', async (_e, list) => {
     meta.plan = { start: new Date(it.start).toISOString(), mins };
     meta.goal = new Date(Date.parse(it.start) + mins * 60e3).toISOString();
     keepPattern(it.id, was);
+    plannedByHand(it.id);
     moved.push({ id: it.id, day: localDate(new Date(it.start)) });
   }
   for (const day of new Set(moved.map((m) => m.day))) settleDay(day, moved.filter((m) => m.day === day).map((m) => m.id), false, { before: befores.get(day) });
@@ -2222,6 +2223,7 @@ function editDetail(rawId, patch, copy = false) {
   if ('mins' in patch) {
     let mins = Math.min(Math.max(Math.round(+patch.mins / 5) * 5 || 30, 10), 12 * 60);
     meta.mins = mins;
+    plannedByHand(id);
     if (meta.plan) {
       if (copy) mins = roomFor(id, mins);
       meta.plan.mins = mins;
@@ -3122,6 +3124,9 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
     const start = new Date(plan.start);
     const mins = Math.min(Math.max(Math.round(+plan.mins / 5) * 5 || 30, 10), 12 * 60);
     const was = meta.plan;
+    if (plan.now) rememberLate(id);
+    else if (lateStart && lateStart.id === id) lateStart = null; // planned again by hand
+    plannedByHand(id);
     meta.plan = { start: start.toISOString(), mins };
     meta.goal = new Date(start.getTime() + mins * 60e3).toISOString();
     keepPattern(id, was, !!plan.now);
@@ -3135,6 +3140,7 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
     const lst = listFor(id);
     toGoogle((c) => c.patch(lst, rid(id), { due: due + 'T00:00:00.000Z' }), confirmEdit(id));
   } else {
+    plannedByHand(id);
     delete meta.plan;
     delete meta.goal;
     if (meta.repeat && scopes.get(id) === 'all') meta.base = { ...(meta.base || {}), at: null };
@@ -3472,16 +3478,62 @@ ipcMain.handle('manual:set', (_e, text) => {
 // length), so the Planner shows it where you are and you can push from there.
 // Starting it late, before any work on it today (its slot has passed): same
 // thing, so the "over" count runs from when you really began, not the old slot.
+// Started late and finished within minutes: it was really done in its slot, and
+// Start was only pressed to tick it off. So starting late remembers the day's
+// plans as they were, and finishing soon after puts them back.
+const LATE_DONE = 5 * 60e3;
+let lateStart = null; // { id, at, day, plans: Map id -> { plan, goal } }
+const workedOn = (id) => state.sessions.some((x) => x.key === 'g:' + id && Date.parse(x.end) > new Date().setHours(0, 0, 0, 0));
+function rememberLate(id) {
+  if (lateStart && lateStart.id === id && Date.now() - lateStart.at < LATE_DONE) return;
+  const p = (state.taskMeta['g:' + id] || {}).plan;
+  const day = localDate();
+  if (!p || localDate(new Date(p.start)) !== day || Date.parse(p.start) > Date.now() - 5 * 60e3 || workedOn(id)) return;
+  const plans = new Map();
+  for (const x of dayBlocks(day)) {
+    const m = state.taskMeta['g:' + x.id];
+    plans.set(x.id, { plan: { ...m.plan }, goal: m.goal });
+  }
+  lateStart = { id, at: Date.now(), day, plans };
+}
+// You planned another task yourself meanwhile: that one stays as you put it.
+const plannedByHand = (id) => lateStart && lateStart.id !== id && lateStart.plans.delete(id);
+// Called as a task is finished (already off the open list, nothing running).
+function finishLate(t) {
+  const l = lateStart;
+  if (!l || !t || l.id !== t.id) return;
+  lateStart = null;
+  if (Date.now() - l.at > LATE_DONE || l.day !== localDate()) return;
+  const key = 'g:' + t.id;
+  const { plan } = l.plans.get(t.id);
+  // Its planned time, up to now, is the time worked; the minute since Start isn't.
+  // Unless you already counted the idle time before Start as this task.
+  if (!state.sessions.some((x) => x.key === key && Date.parse(x.start) < l.at - 5000 && Date.parse(x.end) > Date.parse(plan.start))) {
+    for (const x of state.sessions) if (x.key === key && Date.parse(x.start) >= l.at - 5000) Object.assign(x, { key: 'idle', title: 'Idle', googleId: null });
+    const end = Math.min(Date.parse(plan.start) + plan.mins * 60e3, Date.now());
+    state.taskMeta[key].lateLog = tracker.claimRange({ key, title: t.title, googleId: t.id }, new Date(plan.start).toISOString(), new Date(end).toISOString());
+  }
+  for (const [id, was] of l.plans) {
+    const o = today.open.find((x) => x.id === id);
+    if (id !== t.id && !o) continue; // finished or deleted since
+    if (o && o.due !== l.day) setDue(id, l.day); // pushed off the day
+    const m = (state.taskMeta['g:' + id] = state.taskMeta['g:' + id] || {});
+    m.plan = was.plan;
+    if (was.goal) m.goal = was.goal;
+    else delete m.goal;
+  }
+  if (reminder && reminder.kind === 'conflict' && reminder.day === l.day) (reminder = null), closeToast(); // nothing's off the calendar any more
+  settleDay(l.day, null, false, { quiet: true });
+}
 function pullPlanToNow(id) {
   const m = state.taskMeta['g:' + id];
   if (!m || !m.plan) return;
   const st = Date.parse(m.plan.start);
   if (localDate(new Date(st)) !== localDate()) return;
   const early = st > Date.now() + 5 * 60e3;
-  const sod = new Date().setHours(0, 0, 0, 0);
-  const workedToday = state.sessions.some((x) => x.key === 'g:' + id && Date.parse(x.end) > sod);
-  const late = st < Date.now() - 5 * 60e3 && !workedToday;
+  const late = st < Date.now() - 5 * 60e3 && !workedOn(id);
   if (!early && !late) return;
+  if (late) rememberLate(id);
   const n = new Date();
   n.setSeconds(0, 0);
   m.plan.start = n.toISOString();
@@ -3658,7 +3710,7 @@ function completeNow(id) {
     const d = { ...t, completed: at };
     today = { ...today, open: today.open.filter((x) => x.id !== id), done: [d, ...today.done], recent: [d, ...(today.recent || [])] };
   }
-  if (state.current && state.current.googleId === id && !isHold(state.current)) tracker.setCurrent(null);
+  if (state.current && state.current.googleId === id && !isHold(state.current)) tracker.setCurrent(null), finishLate(t);
   if (state.backlog && state.backlog.on) {
     state.backlog = Backlog.drop(state.backlog, id);
     runLaunches();
@@ -3686,6 +3738,12 @@ function reopenNow(id) {
     if (state.backlog && state.backlog.on) state.backlog = Backlog.ensure(state.backlog, { id, title: t.title, list: t.list || state.google.listId });
   }
   tracker.removeCompletion('g:' + id);
+  // Time counted because it was finished right after a late start goes back to idle.
+  const lm = state.taskMeta['g:' + id];
+  if (lm && lm.lateLog) {
+    for (const start of lm.lateLog) tracker.convertSession({ key: 'g:' + id, start }, { key: 'idle', title: 'Idle' });
+    delete lm.lateLog;
+  }
   store.save(state);
   push();
   const lst = listFor(id);

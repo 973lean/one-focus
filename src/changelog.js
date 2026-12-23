@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.105', date: '24 Dec 2026', items: [
+    'Forgot to press Start? Start a task late and finish it within 5 minutes and it counts as done in its planned slot: the slot is logged as time worked, and every task it pushed goes back to where it was, with no gap',
+  ]},
   { v: '0.104', date: '23 Dec 2026', items: [
     'Fixed: starting a repeating task late or early (or anything else that moves today\'s one) no longer moves the ones after it. They keep their own time, length and days; only This and following changes them',
     'Repeating tasks set to Stays put keep that on every new copy',

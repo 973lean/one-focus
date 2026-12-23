@@ -173,3 +173,17 @@ test('fix the log: add forgotten time, move the running start, stop at a past ti
   assert.deepEqual([s.open.key, s.open.start], ['idle', at]);
   assert.equal(t.stopAt(ago(5 * 60e3)), false); // idle isn't a task to stop
 });
+
+test('claimRange: takes idle and unlogged time, trims idle at the edges, leaves other work alone', () => {
+  const T = (hm) => `2026-12-24T${hm}:00.000Z`;
+  const s = { sessions: [
+    { key: 'idle', title: 'Idle', start: T('08:30'), end: T('09:20') },
+    { key: 'g:b', title: 'B', start: T('09:20'), end: T('09:30') },
+    { key: 'idle', title: 'Idle', start: T('09:40'), end: T('10:10') },
+  ], completions: [] };
+  const added = new Tracker(s, () => {}).claimRange({ key: 'g:a', title: 'A', googleId: 'a' }, T('09:00'), T('10:00'));
+  assert.deepEqual(added, [T('09:00'), T('09:30')]);
+  assert.deepEqual(s.sessions.map((x) => [x.key, x.start.slice(11, 16), x.end.slice(11, 16)]), [
+    ['idle', '08:30', '09:00'], ['g:a', '09:00', '09:20'], ['g:b', '09:20', '09:30'], ['g:a', '09:30', '10:00'], ['idle', '10:00', '10:10'],
+  ]);
+});

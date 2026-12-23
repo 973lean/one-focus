@@ -162,6 +162,34 @@ class Tracker {
     return true;
   }
 
+  // Count start–end as time on a task, over idle and unlogged time only: work
+  // logged on something else stays. Returns the starts of the sessions added.
+  claimRange(task, start, end) {
+    const a = Date.parse(start);
+    const b = Date.parse(end);
+    if (!task || !task.key || !(a < b)) return [];
+    const at = (ms) => new Date(ms).toISOString();
+    let free = [[a, b]];
+    const keep = [];
+    for (const x of this.s.sessions) {
+      const p = Date.parse(x.start);
+      const q = Date.parse(x.end);
+      if (q <= a || p >= b) keep.push(x);
+      else if (x.key === 'idle') {
+        if (p < a) keep.push({ ...x, end: at(a) });
+        if (q > b) keep.push({ ...x, start: at(b) });
+      } else {
+        keep.push(x);
+        free = free.flatMap(([y, z]) => (q <= y || p >= z ? [[y, z]] : [[y, p], [q, z]].filter(([m, n]) => n > m)));
+      }
+    }
+    free = free.filter(([y, z]) => z - y >= MIN_SESSION_MS);
+    for (const [y, z] of free) keep.push({ key: task.key, title: task.title, googleId: task.googleId || null, start: at(y), end: at(z) });
+    this.s.sessions.splice(0, this.s.sessions.length, ...keep.sort((x, y) => Date.parse(x.start) - Date.parse(y.start)));
+    this.save();
+    return free.map(([y]) => at(y));
+  }
+
   // The running task really started earlier (or later): move its open session's start.
   editOpenStart(start) {
     const o = this.s.open;

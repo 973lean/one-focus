@@ -340,6 +340,9 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] A repeating task's pattern (time, length, days) only changes by "This and following"; starting late, moving or settling changes that one only.
 - [x] Now's next task is never an overdue one.
 
+## v0.105 — Done before Start
+- [x] A task started late and finished within 5 minutes goes back to its slot, logged as worked; the ones it pushed return.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 
