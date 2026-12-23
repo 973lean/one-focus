@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.102', date: '23 Dec 2026', items: [
+    'Fixed: a task added in a list\'s own column or tab always goes to that list, whatever Settings → New tasks says',
+    'Fixed: a task moved to another list no longer disappears for a second or two while Google catches up; same for one you just added',
+  ]},
   { v: '0.101', date: '23 Dec 2026', items: [
     'Planner → Tasks: an Overdue column with every task past its date, oldest first. Tick it off, Reschedule or Archive it, or All done / Archive all; turn it on or off at the top left',
     'Tasks overdue for 72 hours are archived by themselves, with the hours left shown on each (Settings → Planner: Off, 24h, 72h, 7 days). Ones already overdue get 72 hours from this update',

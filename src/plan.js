@@ -133,6 +133,32 @@
     return open.find(dated) || (done.some(dated) ? null : open.find((t) => !dayOf(t))) || null;
   }
 
+  // A sync's tasks, with the ones just moved or added here kept in place. Lists
+  // are read one after another, so a task moved meanwhile can be missing from
+  // both (or sit in both). `held` = Map id -> { list, at, pos }: the list it
+  // belongs in, and when Google confirmed (Infinity until then). An entry goes
+  // once a sync begun after that finds the task there, or 10s on, when Google is
+  // believed. `local(id)` is the task as shown here (none: finished or deleted).
+  function holdMoved(all, held, local, fetchedAt) {
+    let out = all;
+    for (const [id, h] of [...held]) {
+      const copies = out.filter((t) => t.id === id);
+      const there = copies.find((t) => t.list === h.list);
+      if (there) {
+        if (h.at < fetchedAt) held.delete(id);
+        if (copies.length > 1) out = out.filter((t) => t.id !== id || t === there);
+        continue;
+      }
+      const cur = copies[0] || local(id);
+      if (!cur || h.at + 10e3 < fetchedAt) {
+        held.delete(id);
+        continue;
+      }
+      out = [...out.filter((t) => t.id !== id), { ...cur, status: cur.status || 'needsAction', list: h.list, position: h.pos || '' }];
+    }
+    return out;
+  }
+
   // When an overdue task gets archived (ms): `hours` after the day it was due
   // ended, or after `from` (when auto archive began here), whichever is later.
   // null: not overdue, or auto archive is off.
@@ -471,7 +497,7 @@
     return out;
   }
 
-  const api = { archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

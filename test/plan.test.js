@@ -350,3 +350,23 @@ test('skipTo: the first repeat date from today on', () => {
   assert.equal(Plan.skipTo('2026-12-14', 'weekly', '2026-12-23'), '2026-12-28');
   assert.equal(Plan.skipTo('2026-12-18', null, '2026-12-23'), null);
 });
+
+test('holdMoved: a task moved mid-sync stays in its new list, once, until Google shows it there', () => {
+  const local = (id) => (id === 'x' ? { id: 'x', title: 'X', list: 'B' } : undefined);
+  const held = new Map([['x', { list: 'B', at: Infinity }]]);
+  const other = { id: 'o', list: 'A' };
+  const lists = (r) => r.filter((t) => t.id === 'x').map((t) => t.list);
+  assert.deepEqual(lists(Plan.holdMoved([other], held, local, 100)), ['B']); // in neither
+  assert.deepEqual(lists(Plan.holdMoved([other, { id: 'x', list: 'A' }], held, local, 100)), ['B']); // still in the old one
+  assert.deepEqual(lists(Plan.holdMoved([{ id: 'x', list: 'A' }, { id: 'x', list: 'B' }], held, local, 100)), ['B']); // in both
+  assert.ok(held.has('x'));
+  held.get('x').at = 200;
+  Plan.holdMoved([{ id: 'x', list: 'B' }], held, local, 150); // read before Google confirmed
+  assert.ok(held.has('x'));
+  Plan.holdMoved([{ id: 'x', list: 'B' }], held, local, 300);
+  assert.ok(!held.has('x'));
+  held.set('x', { list: 'B', at: 200 });
+  assert.deepEqual(lists(Plan.holdMoved([other], held, local, 20000)), []); // gone from Google for real
+  held.set('y', { list: 'B', at: Infinity });
+  assert.equal(Plan.holdMoved([other], held, local, 100).length, 1); // finished here
+});

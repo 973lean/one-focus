@@ -1504,7 +1504,7 @@ function tasksList(opts = {}) {
     add.value = '';
     // On View's Today / Tomorrow, a new task takes that day, so it stays in view.
     const day = tab === 'today' ? todayKey() : tab === 'tomorrow' ? tomorrowKey() : null;
-    const lst = only && only !== S.mainListId ? 'list:' + only : '';
+    const lst = only ? 'list:' + only : ''; // this list, whatever Settings → New tasks says
     await api.task('add', lst || day ? lst + (lst && day ? '|' : '') + (day || '') : null, title);
     setTimeout(() => { const again = document.querySelector(`.su-tasks__add[data-list="${CSS.escape(only || '')}"]`) || document.querySelector('.su-tasks__add'); if (again) again.focus(); }, 60);
   });

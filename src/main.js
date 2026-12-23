@@ -300,6 +300,12 @@ const isGone = (id) => {
 };
 // Sorted here, Google still catching up: list id -> ids in their new order.
 const pendingOrder = new Map();
+// When Google had the whole order: a sync begun after that lets it go (one
+// already reading may still carry the old order).
+const orderSentAt = new Map();
+const holdOrder = (listId, ids) => (pendingOrder.set(listId, ids), orderSentAt.delete(listId));
+// Just moved to another list, or just added: kept where it is until Google's lists show it there.
+const heldTasks = new Map(); // see Plan.holdMoved
 const pendingEdit = new Map(); // task id -> { title?, notes?, due? } sent, not yet confirmed
 let gQueue = Promise.resolve();
 let resyncTimer = null;
@@ -344,6 +350,7 @@ function addLocally(fields, { top = false, after = null } = {}) {
       // A bad "previous" (moved, deleted) shouldn't lose the task: add it without one.
       const made = await c.insert(list, body, after).catch((e) => (after && !e.auth ? c.insert(list, body) : Promise.reject(e)));
       swapId(id, made.id);
+      if (!heldTasks.has(made.id)) heldTasks.set(made.id, { list: listFor(made.id), at: Date.now(), pos: '~' });
     } catch (e) {
       // Google refused: take it back out (the error shows) rather than keep a task only here.
       pendingAdd.delete(id);
@@ -382,6 +389,7 @@ function swapId(tmp, real) {
   }
   if (pendingDone.has(tmp)) pendingDone.set(real, pendingDone.get(tmp)), pendingDone.delete(tmp);
   if (pendingEdit.has(tmp)) pendingEdit.set(real, pendingEdit.get(tmp)), pendingEdit.delete(tmp);
+  if (heldTasks.has(tmp)) heldTasks.set(real, heldTasks.get(tmp)), heldTasks.delete(tmp);
   if (pendingGone.has(tmp)) pendingGone.set(real, pendingGone.get(tmp));
   for (const [l, ids] of pendingOrder) pendingOrder.set(l, ids.map((x) => (x === tmp ? real : x)));
   store.save(state);
@@ -432,10 +440,19 @@ function moveToList(rawId, dest) {
   const p = pendingAdd.get(rawId);
   if (p) p.list = dest;
   state.backlog = Backlog.fromLists(state.backlog, shownLists(), today.open);
+  const h = { list: dest, at: Infinity };
+  heldTasks.set(id, h);
   toGoogle(async (c) => {
     const r = rid(id);
-    const moved = await c.moveToList(from, r, dest);
-    if (moved && moved.id && moved.id !== r) swapId(r, moved.id);
+    try {
+      const moved = await c.moveToList(from, r, dest);
+      if (moved && moved.id && moved.id !== r) swapId(r, moved.id);
+      h.at = Date.now();
+    } catch (e) {
+      // Google refused: the next sync shows it where it really is.
+      for (const [k, x] of heldTasks) if (x === h) heldTasks.delete(k);
+      throw e;
+    }
   });
 }
 
@@ -444,23 +461,19 @@ function moveToList(rawId, dest) {
 // has it, syncs keep this list and order.
 function placeTask(rawId, dest, rawPrev) {
   const id = rid(rawId);
-  const from = listFor(id);
   if (!isShownList(dest) || !today.open.some((t) => t.id === id)) return;
   moveToList(id, dest);
-  if (from !== dest) editLocally(id, { list: dest });
   const ids = today.open.filter((t) => t.id !== id && listFor(t.id) === dest).map((t) => t.id);
   const prev = rawPrev && ids.includes(rid(rawPrev)) ? rid(rawPrev) : null;
   ids.splice(prev ? ids.indexOf(prev) + 1 : 0, 0, id);
   today = { ...today, open: inOrder(today.open, dest, ids) };
-  pendingOrder.set(dest, ids);
+  holdOrder(dest, ids);
   // The ids as they are when it runs: Google may have given the task a new one.
   const now = (x) => rid(rid(x));
   toGoogle(
     (c) => c.move(dest, now(id), prev ? now(prev) : undefined),
     () => {
-      if (from !== dest) confirmEdit(id)(), confirmEdit(now(id))();
-      const cur = pendingOrder.get(dest);
-      if (cur && placeN.get(dest) === n) pendingOrder.delete(dest);
+      if (placeN.get(dest) === n) orderSentAt.set(dest, Date.now());
     }
   );
   const n = (placeN.get(dest) || 0) + 1;
@@ -565,6 +578,7 @@ function restoreTask(rawId) {
     pendingGone.delete(now);
     if (now !== id) swapId(id, now);
     pendingAdd.delete(id);
+    heldTasks.set(now, { list: dest, at: Date.now() });
     await c.patch(dest, now, { due: due + 'T00:00:00.000Z' });
   });
 }
@@ -625,11 +639,11 @@ function sortList(listId) {
   const moves = planning.movesFor(mine.map((t) => t.id), sorted);
   if (!moves.length) return;
   today = { ...today, open: inOrder(today.open, listId, sorted) };
-  pendingOrder.set(listId, sorted);
+  holdOrder(listId, sorted);
   moves.forEach(({ id, previous }, i) =>
     toGoogle(
       (c) => c.move(listId, rid(id), previous ? rid(previous) : undefined),
-      i === moves.length - 1 ? () => pendingOrder.get(listId) === sorted && pendingOrder.delete(listId) : null
+      i === moves.length - 1 ? () => pendingOrder.get(listId) === sorted && orderSentAt.set(listId, Date.now()) : null
     )
   );
 }
@@ -713,8 +727,9 @@ async function doSync() {
       } catch {}
     }
     // Finished here but not confirmed by Google yet: already done.
-    const all = raw
-      .filter((t) => !t.parent && (t.title || '').trim() && !isGone(t.id))
+    // An id Google has since replaced (moved meanwhile) is an old copy.
+    let all = raw
+      .filter((t) => !t.parent && (t.title || '').trim() && !isGone(t.id) && !realIds.has(t.id))
       .map((t) => (pendingDone.has(t.id) && t.status !== 'completed' ? { ...t, status: 'completed', completed: pendingDone.get(t.id) } : t))
       .map((t) => (pendingOpen.has(t.id) && t.status === 'completed' ? { ...t, status: 'needsAction', completed: null } : t))
       .map((t) => (pendingEdit.has(t.id) ? { ...t, ...pendingEdit.get(t.id) } : t));
@@ -723,6 +738,9 @@ async function doSync() {
     const itemsOf = {};
     for (const c of raw.filter((x) => x.parent && (x.title || '').trim()).sort(byPosition))
       (itemsOf[c.parent] = itemsOf[c.parent] || []).push({ id: c.id, title: c.title.trim(), done: c.status === 'completed' });
+    const seen = new Set(all.map((t) => t.id));
+    all = planning.holdMoved(all, heldTasks, (id) => today.open.find((t) => t.id === id), fetchedAt).map((t) => ({ ...t, _li: Math.max(0, lists.indexOf(t.list)) }));
+    for (const t of all) if (!seen.has(t.id) && !itemsOf[t.id]) itemsOf[t.id] = t.items || [];
     // A reorder Google hasn't caught up with yet keeps its order here.
     for (const [p, ids] of pendingItemOrder) {
       if (!itemsOf[p]) continue;
@@ -734,6 +752,7 @@ async function doSync() {
     let open = all.filter((t) => t.status !== 'completed').sort(byPosition);
     // A sort Google hasn't caught up with yet keeps its order here.
     for (const [l, ids] of pendingOrder) open = inOrder(open, l, ids);
+    for (const [l, at] of orderSentAt) if (at < fetchedAt) orderSentAt.delete(l), pendingOrder.delete(l);
     const sod = startOfDay();
     const done = all
       .filter((t) => t.status === 'completed' && t.completed && new Date(t.completed) >= sod)
