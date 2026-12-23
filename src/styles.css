@@ -611,6 +611,9 @@ input::placeholder { color: var(--fg-tertiary); }
 .su-block.is-dragging { opacity: 0.3; }
 .su-preview { position: absolute; left: 0; right: 0; border-radius: 8px; border: 1px dashed var(--fg-tertiary); pointer-events: none; z-index: 2; }
 .su-preview span { position: absolute; top: 4px; left: 9px; font-size: 10px; color: var(--fg-secondary); }
+.su-preview.is-fit { z-index: 6; display: flex; align-items: center; border: 1px solid rgba(245, 245, 244, 0.6); background: rgba(38, 38, 40, 0.92); box-shadow: 0 0 18px rgba(245, 245, 244, 0.22), inset 0 0 12px rgba(245, 245, 244, 0.08); animation: fit-in 240ms var(--ease); }
+.su-preview.is-fit span { position: static; padding: 0 9px; line-height: 1; color: var(--fg); white-space: nowrap; }
+@keyframes fit-in { from { opacity: 0; } }
 .su-ghost { position: fixed; z-index: 50; pointer-events: none; font-size: 13px; color: var(--fg); background: var(--bg); border: 1px solid var(--fg-tertiary); border-radius: 10px; padding: 6px 12px; white-space: nowrap; transform: translate(-50%, -120%); }
 
 /* Same-name tasks count up: "2/5" after the title */
@@ -619,6 +622,8 @@ input::placeholder { color: var(--fg-tertiary); }
 /* Duplicate window */
 .su-modal { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(11, 11, 12, 0.6); animation: sheet-in 200ms var(--ease); }
 .su-modal__box { width: min(360px, 90%); background: var(--bg); border: 1px solid var(--hairline); border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5); }
+.su-modal__box.dup-ask { width: min(280px, 90%); padding: 18px; gap: 10px; outline: none; }
+.dup-ask .su-modal__acts .act { font-size: 13px; }
 .su-modal__acts { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: 4px; }
 
 /* Light mode: the Google Tasks wrapper, as before the Planner */

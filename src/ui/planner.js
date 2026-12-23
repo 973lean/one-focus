@@ -1258,8 +1258,11 @@ function renameOnClick(name, t) {
     e.stopPropagation();
     inlineEdit(name, t.title, 1024, async (v) => {
       if (v && v !== t.title) {
+        const also = await askDups(t);
+        if (!also) return;
         name.textContent = v;
-        await api.task('rename', t.id, v);
+        if (also.length) S = await api.taskDetail(t.id, { title: v, also });
+        else await api.task('rename', t.id, v);
       }
     });
   });
@@ -2219,6 +2222,43 @@ function reorderAt(col, clientY, d) {
   return { day, over, after, moves, blocks };
 }
 
+// Fit into a gap (Map and Planner): hold a task over a free stretch too short
+// for it for 2 seconds and that stretch lights up; dropped there it takes
+// exactly that time, shortened. Before that the drop is as always.
+const FIT_HOLD = 2000;
+function fitGap(col, clientY, d) {
+  if (!col || d.kind !== 'task' || d.mode === 'resize' || d.group || col.dataset.day < S.todayDate) return null;
+  const r = col.getBoundingClientRect();
+  let m = +col.dataset.h0 * 60 + ((clientY - r.top) / HOUR) * 60;
+  // Lit up, it holds on a little past its edges, so a small gap is easy to keep.
+  const h = d.hold;
+  if (h && h.on && h.gap.day === col.dataset.day && m > h.gap.a - 8 && m < h.gap.b + 8) m = Math.min(Math.max(m, h.gap.a), h.gap.b - 0.1);
+  const date = dateAt(col.dataset.day, 0);
+  const blocks = [...col.querySelectorAll('[data-a]')].filter((b) => b.dataset.task !== d.task.id).map((b) => [+b.dataset.a, +b.dataset.b]);
+  const win = S.settings.workHours !== 'free' ? workWindows(date) : null;
+  const n = new Date();
+  const from = col.dataset.day === S.todayDate ? Math.ceil((n.getHours() * 60 + n.getMinutes()) / 5) * 5 : 0;
+  const g = window.Plan.gapAt(m, blocks, win && win.length ? win : null, dayGaps(date), from);
+  const mins = g ? Math.floor((g.b - g.a) / 5) * 5 : 0;
+  if (mins < 10 || mins >= d.mins) return null;
+  return { ...g, mins, day: col.dataset.day, key: `${col.dataset.day} ${g.a} ${g.b}` };
+}
+// Which gap the pointer is resting in, and since when.
+function holdGap(col, e, d) {
+  const gap = fitGap(col, e.clientY, d);
+  if (gap && d.hold && d.hold.gap.key === gap.key) return d.hold;
+  if (d.hold) clearTimeout(d.hold.timer);
+  d.hold = null;
+  if (!gap) return null;
+  const h = (d.hold = { gap, on: false });
+  h.timer = setTimeout(() => {
+    if (suDrag !== d || d.hold !== h) return;
+    h.on = true;
+    onDragMove(d.last);
+  }, FIT_HOLD);
+  return h;
+}
+
 let suDragEnded = 0;
 function beginDrag(e, d) {
   if (e.button !== 0) return;
@@ -2240,6 +2280,7 @@ function onDragMove(e) {
   if (!d) return;
   if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return;
   d.moved = true;
+  d.last = e;
   if (d.mode === 'resize') {
     const h = Math.max(HOUR / 4, d.h0 + (e.clientY - d.y0));
     d.mins = Math.max(SNAP, Math.round(h / (HOUR / 60) / SNAP) * SNAP);
@@ -2269,11 +2310,22 @@ function onDragMove(e) {
   }
   d.ghost.style.left = e.clientX + 'px';
   d.ghost.style.top = e.clientY + 'px';
-  document.querySelectorAll('.su-preview').forEach((p) => p.remove());
   document.querySelectorAll('.su-block.is-shifting').forEach((x) => x.classList.remove('is-shifting'));
   document.querySelectorAll('.su-list.is-drop').forEach((x) => x.classList.remove('is-drop'));
   $('su-tray').classList.remove('is-drop');
   const t = targetAt(e.clientX, e.clientY);
+  const hold = holdGap(t.col, e, d);
+  const lit = hold && hold.on && t.col.querySelector('.su-preview.is-fit');
+  document.querySelectorAll('.su-preview').forEach((p) => p !== lit && p.remove());
+  if (hold && hold.on) {
+    if (lit) return;
+    const p = el('div', 'su-preview is-fit');
+    p.style.top = (hold.gap.a - +t.col.dataset.h0 * 60) * (HOUR / 60) + 'px';
+    p.style.height = Math.max(hold.gap.mins * (HOUR / 60) - 2, 16) + 'px';
+    p.append(el('span', null, `${hm(dateAt(hold.gap.day, hold.gap.a))} · ${lenLabel(hold.gap.mins)}`));
+    t.col.append(p);
+    return;
+  }
   if (t.list && d.kind === 'task') t.list.classList.add('is-drop');
   if (t.col && d.group) {
     const moves = groupMoves(d, dateAt(t.col.dataset.day, colMinutes(t.col, e.clientY, d)).getTime());
@@ -2340,6 +2392,8 @@ async function onDragEnd(e) {
   if (d && d.ghost) d.ghost.remove();
   suDrag = null;
   if (!d) return;
+  if (d.hold) clearTimeout(d.hold.timer);
+  const fit = d.moved && d.hold && d.hold.on ? fitGap(targetAt(e.clientX, e.clientY).col, e.clientY, d) : null;
   // The release after a drag also fires a click on the column: not a "new task here".
   if (d.moved) suDragEnded = Date.now();
   if (!d.moved) {
@@ -2354,7 +2408,14 @@ async function onDragEnd(e) {
   if (d.kind === 'task' && d.mode !== 'new' && metaOf('g:' + d.task.id).repeat) {
     if (!(await askRepeat(d.task))) return render();
   }
-  if (d.mode === 'resize') S = await save(d.start, d.mins);
+  if (fit && fit.key === d.hold.gap.key) S = await save(dateAt(fit.day, fit.a).toISOString(), fit.mins);
+  else if (d.mode === 'resize') {
+    const was = planOf('g:' + d.task.id);
+    const also = d.kind === 'task' && was && was.mins !== d.mins ? await askDups(d.task) : [];
+    if (!also) return render();
+    S = await save(d.start, d.mins);
+    if (also.length) S = await api.taskDetail(also[0], { mins: d.mins, also: also.slice(1) });
+  }
   else if (d.group) {
     const t = targetAt(e.clientX, e.clientY);
     const ids = [...suSel];
@@ -2424,10 +2485,15 @@ function typeRows(t, m) {
     render();
   });
   const auto = ty && m.typeBy && m.typeBy !== 'you';
+  const setAll = async (v) => {
+    const also = await askDups(t);
+    for (const id of also ? [t.id, ...also] : []) S = await api.setType(id, v, id !== t.id);
+    render();
+  };
   const pick = selectBox(
-    [{ v: null, label: 'None' }, ...(types.length ? [{ sep: true }] : []), ...types.map((x) => ({ v: x.id, label: x.name, meta: hLenShort(x.mins) })), { sep: true }, { input: true, placeholder: 'New type', onEnter: async (name) => ((S = await api.setType(t.id, name)), render()) }],
+    [{ v: null, label: 'None' }, ...(types.length ? [{ sep: true }] : []), ...types.map((x) => ({ v: x.id, label: x.name, meta: hLenShort(x.mins) })), { sep: true }, { input: true, placeholder: 'New type', onEnter: (name) => setAll(name) }],
     ty ? ty.id : null,
-    async (v) => ((S = await api.setType(t.id, v)), render()),
+    setAll,
     { display: ty ? ty.name : 'None', mark: auto }
   );
   if (auto) pick.title = m.typeBy === 'claude' ? 'Set by Claude: pick another to correct it' : 'Matched by its words: pick another to correct it';
@@ -2757,8 +2823,7 @@ function renderSheet() {
     name.value = t.title;
     onCommit(name, async (v) => {
       if (!v.trim() || v.trim() === t.title) return;
-      if (m.repeat && !(await askRepeat(t))) return (name.value = t.title);
-      S = await api.taskDetail(t.id, { title: v.trim() });
+      if (!(await editShared(t, { title: v.trim() }))) name.value = t.title;
       render();
     });
     const notes = el('textarea');
@@ -2769,8 +2834,7 @@ function renderSheet() {
     const curLen = (p && p.mins) || m.mins || 30;
     const lengthOpts = [...new Set([...LENGTHS.map(([v]) => v), 240, curLen])].sort((x, y) => x - y).map((v) => ({ v, label: hLenShort(v) }));
     const length = selectBox(lengthOpts, curLen, async (v) => {
-      if (m.repeat && !(await askRepeat(t))) return render();
-      S = await api.taskDetail(t.id, { mins: v });
+      if (v !== curLen) await editShared(t, { mins: v });
       render();
     });
     // Repeat: presets, or Custom (every N days/weeks/months, chosen weekdays).
@@ -3176,7 +3240,6 @@ function renderSheet() {
   sheet.append(...parts);
 }
 
-// Duplicate: a small window asking how many copies.
 // Like Google Calendar: changing a repeating task asks whether it's just this
 // one or this and the ones after it. Resolves 'one' | 'all', or null (cancel).
 function askRepeat(t) {
@@ -3212,6 +3275,64 @@ function askRepeat(t) {
   });
 }
 
+// The other copies of a duplicated task: made with Duplicate, or the same name.
+function dupsOf(t) {
+  const g = metaOf('g:' + t.id).dup;
+  return S.today.open.filter((x) => x.id !== t.id && (x.title.trim() === t.title.trim() || (g && metaOf('g:' + x.id).dup === g)));
+}
+// Changing something copies share: this one, or all of them? Resolves to the
+// other ids to change too ([] = just this one), or null (cancel). Settings →
+// Planner → Edit duplicates can answer it for good.
+function askDups(t) {
+  const ids = dupsOf(t).map((x) => x.id);
+  const how = S.settings.dupEdits || 'ask';
+  if (!ids.length || how === 'one') return Promise.resolve([]);
+  if (how === 'all') return Promise.resolve(ids);
+  document.querySelectorAll('.su-modal').forEach((x) => x.remove());
+  return new Promise((resolve) => {
+    const back = el('div', 'su-modal');
+    const box = el('div', 'su-modal__box dup-ask');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Change duplicates');
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      done(null);
+    };
+    const done = (v) => (back.remove(), document.removeEventListener('keydown', onKey, true), resolve(v));
+    const opt = (label, v) => {
+      const b = el('button', 'choice');
+      b.append(el('b', null, label));
+      b.addEventListener('click', () => done(v));
+      return b;
+    };
+    const cancel = el('button', 'act', 'Cancel');
+    cancel.addEventListener('click', () => done(null));
+    document.addEventListener('keydown', onKey, true);
+    back.addEventListener('pointerdown', (e) => e.target === back && done(null));
+    const acts = el('div', 'su-modal__acts');
+    acts.append(cancel);
+    box.append(el('span', 'su-sheet__name', 'Change duplicates'), opt('This one', []), opt(`All ${ids.length + 1}`, ids), acts);
+    back.append(box);
+    (view === 'setup' ? $('view-setup') : appEl).append(back); // also from Flex and Now
+    // Not a button: the Enter that saved the field would press it.
+    box.tabIndex = -1;
+    box.focus({ preventScroll: true });
+  });
+}
+// A new name or length: asks about its repeats, then its duplicates. false = cancelled.
+async function editShared(t, patch) {
+  const scope = metaOf('g:' + t.id).repeat ? await askRepeat(t) : 'one';
+  if (!scope) return false;
+  const also = await askDups(t);
+  if (!also) return false;
+  for (const id of also) if (metaOf('g:' + id).repeat) S = await api.repeatScope(id, scope);
+  S = await api.taskDetail(t.id, { ...patch, also });
+  return true;
+}
+
+// Duplicate: a small window asking how many copies.
 function openDuplicate(t) {
   document.querySelectorAll('.su-modal').forEach((m) => m.remove());
   let n = 1;

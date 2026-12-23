@@ -141,6 +141,7 @@ function adjustTime(t, at) {
   const p = planOf('g:' + t.id);
   const m = metaOf('g:' + t.id);
   let mins = Math.max(15, Math.round(((p && p.mins) || m.mins || 30) / 15) * 15);
+  const mins0 = mins;
   const base = p ? new Date(p.start) : new Date(Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3);
   const pad = (n) => String(n).padStart(2, '0');
   const pop = el('div', 'adj-pop');
@@ -169,7 +170,10 @@ function adjustTime(t, at) {
     const d = new Date(base);
     d.setHours(h, mi, 0, 0);
     close();
+    const also = mins !== mins0 ? await askDups(t) : [];
+    if (!also) return render();
     S = await api.plan(t.id, { start: d.toISOString(), mins });
+    if (also.length) S = await api.taskDetail(also[0], { mins, also: also.slice(1) });
     render();
   };
   if (p) {

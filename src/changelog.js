@@ -1,6 +1,11 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.103', date: '23 Dec 2026', items: [
+    'Renaming a duplicated task, or changing its length or type, asks: This one or All. Settings → Planner → Edit duplicates can always pick one for you',
+    'All: copies on the calendar only grow as far as their day has room, so nothing is squeezed or pushed off',
+    'Map and Planner: hold a dragged task for 2 seconds over a gap too small for it and the gap lights up; drop it there and it\'s shortened to fit',
+  ]},
   { v: '0.102', date: '23 Dec 2026', items: [
     'Fixed: a task added in a list\'s own column or tab always goes to that list, whatever Settings → New tasks says',
     'Fixed: a task moved to another list no longer disappears for a second or two while Google catches up; same for one you just added',

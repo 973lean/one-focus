@@ -56,7 +56,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   planCompact: (undo, day) => ipcRenderer.invoke('plan:compact', !!undo, day),
   autoMap: (day) => ipcRenderer.invoke('plan:automap', day),
   detectType: (id) => ipcRenderer.invoke('type:detect', id),
-  setType: (id, ref) => ipcRenderer.invoke('type:set', id, ref),
+  setType: (id, ref, copy) => ipcRenderer.invoke('type:set', id, ref, copy),
   editType: (id, patch) => ipcRenderer.invoke('type:edit', id, patch),
   addType: (name, mins) => ipcRenderer.invoke('type:add', name, mins),
   resetTypeStats: () => ipcRenderer.invoke('type:resetStats'),

@@ -85,8 +85,11 @@ function taskRow(t, { current, next, done, allView }) {
         const v = input.value.trim();
         input.replaceWith(title);
         if (save && v && v !== t.title) {
+          const also = await askDups(t);
+          if (!also) return;
           title.textContent = v;
-          await run('rename', v);
+          if (also.length) S = await api.taskDetail(t.id, { title: v, also });
+          else await run('rename', v);
         }
       };
       input.addEventListener('keydown', (e) => {

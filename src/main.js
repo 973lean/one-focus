@@ -113,8 +113,8 @@ function plansFor(open) {
   const out = {};
   for (const t of open) {
     const m = state.taskMeta['g:' + t.id];
-    if (m && (m.plan || m.repeat || m.mins || m.pinned || m.type))
-      out['g:' + t.id] = { plan: m.plan || null, repeat: m.repeat || null, mins: m.mins || null, pinned: !!m.pinned, added: m.added || 0, base: m.base || null, type: m.type || null, typeBy: m.typeBy || null };
+    if (m && (m.plan || m.repeat || m.mins || m.pinned || m.type || m.dup))
+      out['g:' + t.id] = { plan: m.plan || null, repeat: m.repeat || null, mins: m.mins || null, pinned: !!m.pinned, added: m.added || 0, base: m.base || null, type: m.type || null, typeBy: m.typeBy || null, dup: m.dup || null };
   }
   return out;
 }
@@ -1537,7 +1537,7 @@ ipcMain.handle('type:detect', async (_e, id) => {
 });
 // You set a task's type (an id, or a new name), or clear it (null). It takes
 // the type's length, and the type learns this title's words.
-ipcMain.handle('type:set', (_e, id, typeRef) => {
+ipcMain.handle('type:set', (_e, id, typeRef, copy = false) => {
   const t = today.open.find((x) => x.id === id);
   if (!t) return snapshot();
   const m = (state.taskMeta['g:' + id] = state.taskMeta['g:' + id] || {});
@@ -1561,8 +1561,8 @@ ipcMain.handle('type:set', (_e, id, typeRef) => {
     m.typeBy = 'you';
     m.mins = TaskTypes.lengthIn(t.title) || ty.mins;
     if (m.plan && !(state.current && state.current.googleId === id)) {
-      m.plan = { ...m.plan, mins: m.mins };
-      m.goal = new Date(Date.parse(m.plan.start) + m.mins * 60e3).toISOString();
+      m.plan = { ...m.plan, mins: copy ? roomFor(id, m.mins) : m.mins };
+      m.goal = new Date(Date.parse(m.plan.start) + m.plan.mins * 60e3).toISOString();
       settleDay(localDate(new Date(m.plan.start)), id);
     }
   }
@@ -2145,7 +2145,40 @@ ipcMain.handle('task:repeatScope', (_e, id, scope) => {
   return snapshot();
 });
 
+// The longest a planned task can get, up to `mins`, without squeezing another
+// block (or itself) or pushing one off its day.
+function roomFor(id, mins) {
+  const m = state.taskMeta['g:' + id];
+  const day = localDate(new Date(m.plan.start));
+  const wd = fitOn() && workDay(day);
+  if (!wd || mins <= m.plan.mins) return mins;
+  const [y, mo, d] = day.split('-').map(Number);
+  const dayEnd = new Date(y, mo - 1, d + 1).getTime();
+  const from = day === localDate() ? Date.now() : -Infinity;
+  for (let len = mins; len > m.plan.mins; len -= 5) {
+    const blocks = planBlocks(day).map((x) => (x.id === id ? { ...x, b: x.a + len * 60e3 } : x));
+    const at = new Map(planning.oneColumn(blocks, id, dayEnd).map((x) => [x.id, x.a]));
+    const placed = blocks.map((x) => (at.has(x.id) ? { ...x, a: at.get(x.id), b: at.get(x.id) + x.b - x.a } : x));
+    const r = planning.fitWork(placed, wd.windows, wd.busy, from, 30 * 60e3);
+    if (!r.off.length && r.moved.every((v) => v.len >= placed.find((x) => x.id === v.id).b - placed.find((x) => x.id === v.id).a)) return len;
+  }
+  return m.plan.mins;
+}
+
+// patch.also: ids of its duplicates that get the same name / length, earliest
+// planned first. Those only grow as far as their day has room.
 ipcMain.handle('task:detail', async (_e, rawId, patch) => {
+  const { also, ...own } = patch;
+  editDetail(rawId, own);
+  const start = (id) => Date.parse(((state.taskMeta['g:' + id] || {}).plan || {}).start) || Infinity;
+  const ids = (Array.isArray(also) ? also : []).map(rid).filter((id) => id !== rid(rawId) && today.open.some((t) => t.id === id));
+  const shared = {};
+  for (const k of ['title', 'mins']) if (k in own) shared[k] = own[k];
+  for (const id of ids.sort((a, b) => start(a) - start(b))) editDetail(id, shared, true);
+  push();
+  return snapshot();
+});
+function editDetail(rawId, patch, copy = false) {
   const id = rid(rawId);
   const key = 'g:' + id;
   const meta = (state.taskMeta[key] = { ...(state.taskMeta[key] || {}) });
@@ -2155,9 +2188,10 @@ ipcMain.handle('task:detail', async (_e, rawId, patch) => {
     else delete meta.repeat;
   }
   if ('mins' in patch) {
-    const mins = Math.min(Math.max(Math.round(+patch.mins / 15) * 15 || 30, 15), 12 * 60);
+    let mins = Math.min(Math.max(Math.round(+patch.mins / 5) * 5 || 30, 10), 12 * 60);
     meta.mins = mins;
     if (meta.plan) {
+      if (copy) mins = roomFor(id, mins);
       meta.plan.mins = mins;
       meta.goal = new Date(Date.parse(meta.plan.start) + mins * 60e3).toISOString();
       settleDay(localDate(new Date(meta.plan.start)), id);
@@ -2171,12 +2205,11 @@ ipcMain.handle('task:detail', async (_e, rawId, patch) => {
   if (typeof patch.notes === 'string') body.notes = patch.notes.slice(0, 8000);
   if (Object.keys(body).length) {
     editLocally(id, body);
+    if (body.title && state.current && state.current.googleId === id) tracker.setCurrent({ ...state.current, title: body.title });
     const lst = listFor(id);
     toGoogle((c) => c.patch(lst, rid(id), body), confirmEdit(id));
   }
-  push();
-  return snapshot();
-});
+}
 
 // Duplicate a task n times (same title, notes, date, length and repeat; not
 // placed on the calendar). Copies go right after the original.
@@ -2186,14 +2219,17 @@ ipcMain.handle('task:duplicate', async (_e, id, raw) => {
   if (!t || !client || !state.google.listId) return { error: 'Task not found.' };
   const m = state.taskMeta['g:' + id] || {};
   let previous = id;
+  // Copies and their original know each other, to be edited together later.
+  const dup = m.dup || 'd' + Date.now().toString(36);
+  state.taskMeta['g:' + id] = { ...m, dup };
   try {
     for (let i = 0; i < n; i++) {
       const c = await client.insert(listFor(id), { title: t.title, notes: t.notes || undefined, due: t.due ? t.due + 'T00:00:00.000Z' : undefined }, previous);
       previous = c.id;
-      const meta = {};
+      const meta = { dup };
       if (m.mins) meta.mins = m.mins;
       if (m.repeat) meta.repeat = m.repeat;
-      if (Object.keys(meta).length) state.taskMeta['g:' + c.id] = meta;
+      state.taskMeta['g:' + c.id] = meta;
     }
     store.save(state);
     await resync();
@@ -3879,6 +3915,7 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   }
   if ('goalDisplay' in patch) state.settings.goalDisplay = ['ring', 'ringPct', 'text'].includes(patch.goalDisplay) ? patch.goalDisplay : 'ring';
   if ('joltMinutes' in patch) state.settings.joltMinutes = [0, 30, 60, 90, 120].includes(+patch.joltMinutes) ? +patch.joltMinutes : 0;
+  if ('dupEdits' in patch) state.settings.dupEdits = ['ask', 'one', 'all'].includes(patch.dupEdits) ? patch.dupEdits : 'ask';
   if ('archiveAfter' in patch) state.settings.archiveAfter = [0, 24, 72, 168].includes(+patch.archiveAfter) ? +patch.archiveAfter : 72;
   if ('checkMinutes' in patch) state.settings.checkMinutes = [0, 60, 120, 180].includes(+patch.checkMinutes) ? +patch.checkMinutes : 120;
   if ('awayMinutes' in patch) state.settings.awayMinutes = [5, 10, 20, 30].includes(+patch.awayMinutes) ? +patch.awayMinutes : 10;

@@ -143,6 +143,8 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Range: Monday of this week to 30 days ahead; days already gone at 45% opacity and not droppable. Week arrows (32px round) and a "Today" pill in the header; the date range follows what's on screen.
 - Custom repeat: "Every [−] n [+]" with day/week/month tabs, then seven 30px weekday circles (Monday first); selected = primary-ink fill.
 - Duplicate: a 360px centred window over a 60% dim, "Copies [−] n [+]", Cancel / "Make n copies".
+- Change duplicates: a 280px centred window, two choices ("This one", "All 4") and Cancel; labels only.
+- Fit into a gap: after 2s over a gap shorter than the dragged task, the gap gets a solid 60% ink hairline, a soft 18px glow and its "start · length"; fades in once, no pulsing. Until then the usual dashed preview.
 - Same-name tasks: a 0.75em tertiary "2/5" after the title.
 - Details sheet: a 320px panel sliding in from the right over the columns: title field, notes, When, Length tabs, Repeat tabs, then actions at the bottom.
 

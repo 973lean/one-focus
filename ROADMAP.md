@@ -332,6 +332,10 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Planner → Tasks: Overdue column (Done, Reschedule, Archive, All done, Archive all) and Archive column (Restore).
 - [x] Auto archive after 72h overdue (Settings → Planner); repeating tasks skip to their next date.
 
+## v0.103 — Edit duplicates, fit into a gap
+- [x] Name, length and type of a duplicated task: This one / All (Settings → Planner → Edit duplicates).
+- [x] Drag: hold 2s over a gap that's too small and it lights up; the drop shortens the task to fit.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

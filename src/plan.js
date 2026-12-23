@@ -133,6 +133,23 @@
     return open.find(dated) || (done.some(dated) ? null : open.find((t) => !dayOf(t))) || null;
   }
 
+  // The free stretch of a day around minute m: { a, b }, or null when m is
+  // taken. blocks / busy: [[from, to]]; windows: the hours allowed (null: the
+  // whole day); nothing before `from`.
+  function gapAt(m, blocks, windows = null, busy = [], from = 0) {
+    const w = (windows || [[0, 24 * 60]]).find(([x, y]) => m >= x && m < y);
+    if (!w) return null;
+    let a = Math.max(w[0], from);
+    let b = w[1];
+    for (const [x, y] of [...blocks, ...busy]) {
+      if (y <= x) continue;
+      if (m >= x && m < y) return null;
+      if (y <= m) a = Math.max(a, y);
+      else b = Math.min(b, x);
+    }
+    return m >= a && b > a ? { a, b } : null;
+  }
+
   // A sync's tasks, with the ones just moved or added here kept in place. Lists
   // are read one after another, so a task moved meanwhile can be missing from
   // both (or sit in both). `held` = Map id -> { list, at, pos }: the list it
@@ -497,7 +514,7 @@
     return out;
   }
 
-  const api = { holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { gapAt, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

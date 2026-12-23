@@ -370,3 +370,14 @@ test('holdMoved: a task moved mid-sync stays in its new list, once, until Google
   held.set('y', { list: 'B', at: Infinity });
   assert.equal(Plan.holdMoved([other], held, local, 100).length, 1); // finished here
 });
+
+test('gapAt: the free stretch around a minute, inside work hours, clear of blocks, breaks and the past', () => {
+  const blocks = [[540, 600], [620, 700]];
+  assert.deepEqual(Plan.gapAt(610, blocks), { a: 600, b: 620 });
+  assert.equal(Plan.gapAt(650, blocks), null); // on a block
+  assert.deepEqual(Plan.gapAt(710, blocks, [[540, 720], [780, 1020]]), { a: 700, b: 720 }); // up to the end of a work block
+  assert.equal(Plan.gapAt(750, blocks, [[540, 720], [780, 1020]]), null); // between work blocks
+  assert.deepEqual(Plan.gapAt(800, blocks, [[780, 1020]], [[815, 830]]), { a: 780, b: 815 });
+  assert.deepEqual(Plan.gapAt(612, blocks, null, [], 605), { a: 605, b: 620 });
+  assert.equal(Plan.gapAt(602, blocks, null, [], 605), null); // already gone
+});

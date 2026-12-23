@@ -36,6 +36,7 @@ const DEFAULTS = {
     mapGoals: true, // show goal markers on the Map
     logView: 'summary', // summary | sessions
     reviewUrl: '', // opened by "Hop off" when the day's tasks are done
+    dupEdits: 'ask', // renaming / changing the length of a duplicated task: 'ask' | 'one' | 'all'
     archiveAfter: 72, // hours overdue before a task is archived; 0 = off
     checkMinutes: 120, // "Still on this?" after a task runs this long; 0 = off
     endOfDay: '', // "HH:MM" to check a still-running task; '' = off
