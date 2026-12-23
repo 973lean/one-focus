@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.104', date: '23 Dec 2026', items: [
+    'Fixed: starting a repeating task late or early (or anything else that moves today\'s one) no longer moves the ones after it. They keep their own time, length and days; only This and following changes them',
+    'Repeating tasks set to Stays put keep that on every new copy',
+    'Adjust time on a repeating task asks: This one, or This and following',
+    'Fixed: the time box in Flex never offers an overdue task as the next one, only today\'s. Overdue ones wait in Planner → Tasks',
+  ]},
   { v: '0.103', date: '23 Dec 2026', items: [
     'Renaming a duplicated task, or changing its length or type, asks: This one or All. Settings → Planner → Edit duplicates can always pick one for you',
     'All: copies on the calendar only grow as far as their day has room, so nothing is squeezed or pushed off',

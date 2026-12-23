@@ -326,9 +326,11 @@ test('nextUp: skips later days; today done means none, even with undated left; u
   const day = (t) => t.d;
   const T = '2026-12-22';
   const [now, old, tom, any] = [{ id: 'n', d: T }, { id: 'o', d: '2026-12-20' }, { id: 't', d: '2026-12-23' }, { id: 'a' }];
-  assert.equal(nextUp([tom, any, now, old], [], T, day), now); // today's lead, in list order
+  assert.equal(nextUp([old, tom, any, now], [], T, day), now); // today's lead, in list order
   assert.equal(nextUp([tom, any], [], T, day), any);
-  assert.equal(nextUp([tom, old], [now], T, day), old); // overdue counts as today
+  assert.equal(nextUp([tom, old], [now], T, day), null); // overdue is never next
+  assert.equal(nextUp([old], [], T, day), null);
+  assert.equal(nextUp([old, any], [old], T, day), any);
   assert.equal(nextUp([tom], [now], T, day), null);
   assert.equal(nextUp([tom, any], [now], T, day), null);
   assert.equal(nextUp([tom, any], [{ id: 'b' }], T, day), any); // a list without dates
@@ -380,4 +382,20 @@ test('gapAt: the free stretch around a minute, inside work hours, clear of block
   assert.deepEqual(Plan.gapAt(800, blocks, [[780, 1020]], [[815, 830]]), { a: 780, b: 815 });
   assert.deepEqual(Plan.gapAt(612, blocks, null, [], 605), { a: 605, b: 620 });
   assert.equal(Plan.gapAt(602, blocks, null, [], 605), null); // already gone
+});
+
+test('patternAfter: only a first plan or "This and following" sets what future copies follow', () => {
+  const nine = { at: '09:00', mins: 60, day: '2026-12-21' };
+  const ten = { at: '10:00', mins: 60, day: '2026-12-22' };
+  assert.deepEqual(Plan.patternAfter(null, null, nine), nine); // first plan
+  assert.equal(Plan.patternAfter(nine, nine, ten), nine); // this one
+  assert.equal(Plan.patternAfter(nine, nine, ten, { now: true }), nine); // Start now
+  assert.deepEqual(Plan.patternAfter(nine, nine, ten, { all: true }), ten);
+  assert.deepEqual(Plan.patternAfter(nine, ten, { ...ten, mins: 30 }, { all: true }), { ...nine, mins: 30 }); // started late, then a new length for all
+  assert.deepEqual(Plan.patternAfter(null, null, ten, { now: true }), { at: null, day: '2026-12-22' });
+});
+test('nextAfter: counted from the pattern, not from when it got done', () => {
+  assert.equal(Plan.nextAfter('2026-12-21', 'weekly', '2026-12-22'), '2026-12-28'); // Monday's, done Tuesday
+  assert.equal(Plan.nextAfter('2026-12-21', 'daily', '2026-12-23'), '2026-12-24');
+  assert.equal(Plan.nextAfter('2026-12-21', { every: 2, unit: 'day' }, '2026-12-22'), '2026-12-23');
 });

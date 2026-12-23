@@ -124,12 +124,12 @@
     return cut ? out : work;
   }
 
-  // Now's next task: the first in list order dated today (or overdue),
-  // never one for a later day. Tasks with no day come after those, unless some
+  // Now's next task: the first in list order dated today, never an overdue
+  // one (those wait in Planner → Tasks → Overdue) or one for a later day. Tasks with no day come after those, unless some
   // dated today got done: then the day is finished (null) and Hop off can show.
   // `dayOf(t)` gives "YYYY-MM-DD" or nothing; `done` is what got done today.
   function nextUp(open, done, today, dayOf) {
-    const dated = (t) => !!dayOf(t) && dayOf(t) <= today;
+    const dated = (t) => dayOf(t) === today;
     return open.find(dated) || (done.some(dated) ? null : open.find((t) => !dayOf(t))) || null;
   }
 
@@ -189,6 +189,28 @@
     let d = due;
     for (let i = 0; d && d < today && i < 4000; i++) d = nextDate(d, rule);
     return d;
+  }
+
+  // A repeating task's next date after `after`, counted from `anchor` (a date
+  // of its pattern), so finishing or starting one late never shifts the rest.
+  function nextAfter(anchor, rule, after) {
+    let d = nextDate(anchor, rule);
+    for (let i = 0; d && d <= after && i < 4000; i++) d = nextDate(d, rule);
+    return d;
+  }
+
+  // The pattern a repeating task's future copies follow ({ at, mins, day,
+  // title? }), after its plan changed from `was` to `plan` ({ at, mins, day }).
+  // Only planning it for the first time (base has no time) or "This and
+  // following" (all) sets it; Start now, a move or a settle never does.
+  function patternAfter(base, was, plan, { all = false, now = false } = {}) {
+    if (now) return base || { at: null, day: plan.day }; // first planned by starting it: the next ones stay without a time
+    if (!base || base.at == null) return { ...(base || {}), ...plan };
+    if (!all) return base;
+    const out = { ...base };
+    if (!was || was.at !== plan.at || was.day !== plan.day) (out.at = plan.at), (out.day = plan.day);
+    if (!was || was.mins !== plan.mins) out.mins = plan.mins;
+    return out;
   }
 
   // Plan history: what was planned on each day, kept after the day passes so
@@ -514,7 +536,7 @@
     return out;
   }
 
-  const api = { gapAt, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { nextAfter, patternAfter, gapAt, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

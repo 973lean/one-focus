@@ -498,16 +498,18 @@ function archiveTask(rawId) {
   if (!t || busy(state.current) || busy(state.held)) return false;
   const m = state.taskMeta['g:' + id] || {};
   if (m.repeat && t.due && t.due < localDate()) {
-    const next = planning.skipTo(t.due, m.repeat, localDate());
+    const from = (m.base && m.base.day) || t.due;
+    const next = from < localDate() ? planning.skipTo(from, m.repeat, localDate()) : planning.nextAfter(from, m.repeat, from);
     if (!next) return false;
     if (m.plan) {
       const old = new Date(m.plan.start);
       const [hh, mm] = m.base && m.base.at ? m.base.at.split(':').map(Number) : [old.getHours(), old.getMinutes()];
       const [y, mo, d] = next.split('-').map(Number);
       const start = new Date(y, mo - 1, d, hh, mm);
-      m.plan = { start: start.toISOString(), mins: m.plan.mins };
+      m.plan = { start: start.toISOString(), mins: (m.base && m.base.mins) || m.plan.mins };
       m.goal = new Date(start.getTime() + m.plan.mins * 60e3).toISOString();
     }
+    if (m.base) m.base.day = next;
     setDue(id, next);
     if (m.plan) settleDay(next, null, false, { quiet: true });
     return true;
@@ -780,21 +782,23 @@ async function doSync() {
     for (const { t, m } of spawn) {
       const doneDay = localDate(new Date(t.completed));
       const from = t.due && t.due.slice(0, 10) > doneDay ? t.due.slice(0, 10) : doneDay;
-      const next = planning.nextDate(from, m.repeat);
-      // The next copy follows the pattern (m.base) if one was kept by a
-      // "this one only" change; otherwise it copies this task.
+      // The next copy follows the pattern (m.base), whatever happened to this
+      // one: started late, moved, squeezed. Without one it copies this task.
       const b = m.base || {};
+      const next = b.day ? planning.nextAfter(b.day, m.repeat, doneDay > b.day ? doneDay : b.day) : planning.nextDate(from, m.repeat);
       const created = await client.insert(t.list || listId, { title: (b.title || t.title).trim(), notes: t.notes || undefined, due: next + 'T00:00:00.000Z' });
       const meta = { repeat: m.repeat };
-      if (m.mins) meta.mins = m.mins;
-      if (m.plan) {
-        const old = new Date(m.plan.start);
+      if (b.mins || m.mins) meta.mins = b.mins || m.mins;
+      if (m.pinned) meta.pinned = true; // a fixed time stays fixed
+      if (b.at || (m.plan && b.at !== null)) {
+        const old = m.plan ? new Date(m.plan.start) : null;
         const [hh, mm] = b.at ? b.at.split(':').map(Number) : [old.getHours(), old.getMinutes()];
-        const mins = b.mins || m.plan.mins;
+        const mins = b.mins || (m.plan && m.plan.mins) || m.mins || 30;
         const [y, mo, d] = next.split('-').map(Number);
         const start = new Date(y, mo - 1, d, hh, mm);
         meta.plan = { start: start.toISOString(), mins };
         meta.goal = new Date(start.getTime() + mins * 60e3).toISOString();
+        meta.base = { at: hmOf(start), mins, day: next };
       }
       state.taskMeta['g:' + created.id] = meta;
       if (meta.plan) settleSoon.set(created.id, next);
@@ -816,6 +820,7 @@ async function doSync() {
     // Added here, not created in Google yet: keep showing them.
     const waiting = [...pendingAdd.values()].filter((t) => !open.some((x) => x.id === t.id));
     today = { open: [...open.map(withItems), ...waiting], done: done.map(withItems), recent: recent.map(withItems), syncedAt: new Date().toISOString(), error: null };
+    keepPatterns();
     archiveOverdue();
     // One column: the first sync tidies today and later days; new repeat copies settle once listed.
     let settled = 0;
@@ -1312,8 +1317,10 @@ ipcMain.handle('plan:many', async (_e, list) => {
     const key = 'g:' + it.id;
     const meta = (state.taskMeta[key] = { ...(state.taskMeta[key] || {}) });
     const mins = Math.min(Math.max(Math.round(+it.mins / 5) * 5 || 30, 10), 12 * 60);
+    const was = meta.plan;
     meta.plan = { start: new Date(it.start).toISOString(), mins };
     meta.goal = new Date(Date.parse(it.start) + mins * 60e3).toISOString();
+    keepPattern(it.id, was);
     moved.push({ id: it.id, day: localDate(new Date(it.start)) });
   }
   for (const day of new Set(moved.map((m) => m.day))) settleDay(day, moved.filter((m) => m.day === day).map((m) => m.id), false, { before: befores.get(day) });
@@ -1526,6 +1533,7 @@ ipcMain.handle('type:detect', async (_e, id) => {
   if (!t) return { error: 'Task not found.' };
   const r = await detectTypes([t], true);
   const m = state.taskMeta['g:' + id];
+  if (!r.error && m && m.base && m.mins) m.base.mins = m.mins;
   if (!r.error && m && m.plan && !(state.current && state.current.googleId === id)) {
     m.plan = { ...m.plan, mins: m.mins };
     m.goal = new Date(Date.parse(m.plan.start) + m.mins * 60e3).toISOString();
@@ -1560,6 +1568,7 @@ ipcMain.handle('type:set', (_e, id, typeRef, copy = false) => {
     m.type = ty.id;
     m.typeBy = 'you';
     m.mins = TaskTypes.lengthIn(t.title) || ty.mins;
+    if (m.base) m.base.mins = m.mins;
     if (m.plan && !(state.current && state.current.googleId === id)) {
       m.plan = { ...m.plan, mins: copy ? roomFor(id, m.mins) : m.mins };
       m.goal = new Date(Date.parse(m.plan.start) + m.plan.mins * 60e3).toISOString();
@@ -2125,23 +2134,30 @@ function cleanStructure(d) {
 }
 
 // Task details from Setup: title and notes go to Google; length and repeat stay here.
-// A repeating task changed: "one" keeps the pattern future copies are made
-// from (saving it first if needed); "all" makes this task the new pattern.
+// The pattern a repeating task's future copies follow lives in m.base
+// (Plan.patternAfter). It only changes when you plan it for the first time or
+// answer "This and following", never because this one was started late or moved.
+const hmOf = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const planAs = (p) => (p ? { at: hmOf(new Date(p.start)), mins: p.mins, day: localDate(new Date(p.start)) } : null);
+const scopes = new Map(); // task id -> 'one' | 'all': the answer for the edit about to come
+function keepPattern(id, was, now = false) {
+  const m = state.taskMeta['g:' + id];
+  if (m && m.repeat && m.plan) m.base = planning.patternAfter(m.base, planAs(was), planAs(m.plan), { all: scopes.get(id) === 'all', now });
+  scopes.delete(id);
+}
+// Every planned repeating task has its pattern saved before anything can move it.
+function keepPatterns() {
+  for (const m of Object.values(state.taskMeta || {})) {
+    if (!m || !m.repeat || !m.plan || (m.base && m.base.day)) continue;
+    const p = planAs(m.plan);
+    m.base = { ...p, ...(m.base || {}), at: (m.base && m.base.at) || p.at, mins: (m.base && m.base.mins) || p.mins };
+  }
+}
 ipcMain.handle('task:repeatScope', (_e, id, scope) => {
   const m = state.taskMeta['g:' + id];
   if (!m || !m.repeat) return snapshot();
-  if (scope === 'all') delete m.base;
-  else if (scope === 'one' && !m.base) {
-    const t = today.open.find((x) => x.id === id);
-    const st = m.plan ? new Date(m.plan.start) : null;
-    m.base = {
-      title: t ? t.title : undefined,
-      at: st ? `${String(st.getHours()).padStart(2, '0')}:${String(st.getMinutes()).padStart(2, '0')}` : undefined,
-      mins: m.plan ? m.plan.mins : m.mins,
-    };
-  }
-  store.save(state);
-  push();
+  if (scope === 'all' || scope === 'one') scopes.set(id, scope);
+  else scopes.delete(id); // the edit was cancelled
   return snapshot();
 });
 
@@ -2186,6 +2202,22 @@ function editDetail(rawId, patch, copy = false) {
     if (['daily', 'weekdays', 'weekly'].includes(patch.repeat)) meta.repeat = patch.repeat;
     else if (patch.repeat && typeof patch.repeat === 'object') meta.repeat = planning.normalize(patch.repeat, localDate());
     else delete meta.repeat;
+    // A new rule counts from this one's day; its time stays what it was.
+    if (!meta.repeat) delete meta.base;
+    else if (meta.plan) meta.base = { ...planAs(meta.plan), ...(meta.base || {}), day: localDate(new Date(meta.plan.start)) };
+  }
+  // "This one": the next copies keep the old name and length. "All": they get the new ones.
+  const scope = scopes.get(id);
+  scopes.delete(id);
+  if (meta.repeat && scope) {
+    const t = today.open.find((x) => x.id === id);
+    const b = { ...(meta.base || {}) };
+    if (typeof patch.title === 'string' && patch.title.trim()) {
+      if (scope === 'all') delete b.title;
+      else if (!b.title && t) b.title = t.title;
+    }
+    if ('mins' in patch) b.mins = scope === 'all' ? Math.min(Math.max(Math.round(+patch.mins / 5) * 5 || 30, 10), 12 * 60) : b.mins || meta.mins;
+    meta.base = b;
   }
   if ('mins' in patch) {
     let mins = Math.min(Math.max(Math.round(+patch.mins / 5) * 5 || 30, 10), 12 * 60);
@@ -3089,8 +3121,10 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
   if (plan && !Number.isNaN(Date.parse(plan.start))) {
     const start = new Date(plan.start);
     const mins = Math.min(Math.max(Math.round(+plan.mins / 5) * 5 || 30, 10), 12 * 60);
+    const was = meta.plan;
     meta.plan = { start: start.toISOString(), mins };
     meta.goal = new Date(start.getTime() + mins * 60e3).toISOString();
+    keepPattern(id, was, !!plan.now);
     settleDay(localDate(start), id);
     store.save(state);
     // No room for it in the work day: it came off the calendar (no time, no day).
@@ -3103,6 +3137,8 @@ ipcMain.handle('plan:set', async (_e, rawId, plan) => {
   } else {
     delete meta.plan;
     delete meta.goal;
+    if (meta.repeat && scopes.get(id) === 'all') meta.base = { ...(meta.base || {}), at: null };
+    scopes.delete(id);
     store.save(state);
   }
   push();
@@ -3985,6 +4021,7 @@ app.whenReady().then(() => {
   if (process.platform === 'win32') app.setAppUserModelId('com.onefocus.app'); // so Windows shows its notifications
   if (!app.hasSingleInstanceLock()) return;
   state = store.load();
+  keepPatterns();
   state.settings.dayStructure = cleanStructure(state.settings.dayStructure);
   // Auto archive counts from here for tasks already overdue, so an old pile gets its 72 hours too.
   if (!state.archiveFrom) state.archiveFrom = Date.now();

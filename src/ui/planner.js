@@ -673,10 +673,10 @@ function blockMenu(blk, t, e) {
   const nowIso = () => { const n = new Date(); n.setSeconds(0, 0); return n.toISOString(); };
   const running = S.current && S.current.googleId === t.id;
   const items = [];
-  if (!running) items.push(['Start now', async () => { if (p || m.mins) S = await api.plan(t.id, { start: nowIso(), mins }); await startWithClaim(t.id); render(); }]);
+  if (!running) items.push(['Start now', async () => { if (p || m.mins) S = await api.plan(t.id, { start: nowIso(), mins, now: true }); await startWithClaim(t.id); render(); }]);
   else items.push(['Stop', async () => ((S = await api.stop()), render())]);
   items.push(['Done', () => api.task('complete', t.id)]);
-  if (!running) items.push(['Move to now', async () => ((S = await api.plan(t.id, { start: nowIso(), mins })), render())]);
+  if (!running) items.push(['Move to now', async () => ((S = await api.plan(t.id, { start: nowIso(), mins, now: true })), render())]);
   items.push(['Adjust time', () => adjustTime(t, { x: e.clientX, y: e.clientY })]);
   if (p) items.push(['Take off calendar', async () => ((S = await api.plan(t.id, null)), render())]);
   items.push(['Duplicate', () => openDuplicate(t)]);
@@ -949,9 +949,9 @@ function dayCard(i, now, h0, h1, { wide, planner }) {
     const m = metaOf('g:' + t.id);
     if (!m.repeat || !m.plan) continue;
     const s = new Date(m.plan.start);
-    if (!window.Plan.repeatsOn(ld(s), m.repeat, key)) continue;
-    // Future copies follow the kept pattern, if "this one only" changed this one.
+    // Future copies follow the kept pattern, wherever this one was moved to.
     const b = m.base || {};
+    if (b.at === null || key <= ld(s) || !window.Plan.repeatsOn(b.day || ld(s), m.repeat, key)) continue;
     const [gh, gm] = b.at ? b.at.split(':').map(Number) : [s.getHours(), s.getMinutes()];
     const g = el('div', 'su-block is-ghost');
     g.style.top = px(gh * 60 + gm) + 'px';
@@ -2412,7 +2412,7 @@ async function onDragEnd(e) {
   else if (d.mode === 'resize') {
     const was = planOf('g:' + d.task.id);
     const also = d.kind === 'task' && was && was.mins !== d.mins ? await askDups(d.task) : [];
-    if (!also) return render();
+    if (!also) return (S = await api.repeatScope(d.task.id, null)), render();
     S = await save(d.start, d.mins);
     if (also.length) S = await api.taskDetail(also[0], { mins: d.mins, also: also.slice(1) });
   }
@@ -2895,7 +2895,7 @@ function renderSheet() {
           const n = new Date();
           n.setSeconds(0, 0);
           suSheet = null;
-          if (p || m.mins) S = await api.plan(t.id, { start: n.toISOString(), mins: (p && p.mins) || m.mins || 30 });
+          if (p || m.mins) S = await api.plan(t.id, { start: n.toISOString(), mins: (p && p.mins) || m.mins || 30, now: true });
           await startWithClaim(t.id);
           render();
         }, ' is-main')
@@ -2906,7 +2906,7 @@ function renderSheet() {
         act('Move to now', async () => {
           const n = new Date();
           n.setSeconds(0, 0);
-          S = await api.plan(t.id, { start: n.toISOString(), mins: (p && p.mins) || m.mins || 30 });
+          S = await api.plan(t.id, { start: n.toISOString(), mins: (p && p.mins) || m.mins || 30, now: true });
           render();
         })
       );
@@ -3326,7 +3326,7 @@ async function editShared(t, patch) {
   const scope = metaOf('g:' + t.id).repeat ? await askRepeat(t) : 'one';
   if (!scope) return false;
   const also = await askDups(t);
-  if (!also) return false;
+  if (!also) return (S = await api.repeatScope(t.id, null)), false;
   for (const id of also) if (metaOf('g:' + id).repeat) S = await api.repeatScope(id, scope);
   S = await api.taskDetail(t.id, { ...patch, also });
   return true;

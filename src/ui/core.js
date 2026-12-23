@@ -170,8 +170,9 @@ function adjustTime(t, at) {
     const d = new Date(base);
     d.setHours(h, mi, 0, 0);
     close();
+    if (p && m.repeat && (mins !== mins0 || d.getTime() !== base.getTime()) && !(await askRepeat(t))) return render();
     const also = mins !== mins0 ? await askDups(t) : [];
-    if (!also) return render();
+    if (!also) return (S = await api.repeatScope(t.id, null)), render();
     S = await api.plan(t.id, { start: d.toISOString(), mins });
     if (also.length) S = await api.taskDetail(also[0], { mins, also: also.slice(1) });
     render();
