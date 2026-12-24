@@ -124,13 +124,15 @@
     return cut ? out : work;
   }
 
-  // Now's next task: the first in list order dated today, never an overdue
-  // one (those wait in Planner → Tasks → Overdue) or one for a later day. Tasks with no day come after those, unless some
-  // dated today got done: then the day is finished (null) and Hop off can show.
-  // `dayOf(t)` gives "YYYY-MM-DD" or nothing; `done` is what got done today.
-  function nextUp(open, done, today, dayOf) {
-    const dated = (t) => dayOf(t) === today;
-    return open.find(dated) || (done.some(dated) ? null : open.find((t) => !dayOf(t))) || null;
+  // Now's next task: today's map in order, so the earliest block today that
+  // isn't done, whatever its list. With none left there, the first task dated
+  // today without a time, in the order of Now's list(s) (`inNow`). Never an
+  // overdue one, a later day's, or one with no day: then it's null.
+  // `dayOf(t)` gives "YYYY-MM-DD" or nothing; `startOf(t)` its planned start (ms) or null.
+  function nextUp(open, today, dayOf, startOf, inNow = () => true) {
+    const mine = open.filter((t) => dayOf(t) === today);
+    const timed = mine.filter((t) => startOf(t) != null).sort((a, b) => startOf(a) - startOf(b));
+    return timed[0] || mine.find(inNow) || null;
   }
 
   // Where a copy goes: the first free stretch from `from` on with at least

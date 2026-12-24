@@ -346,6 +346,10 @@ For running several things at once (AI workflows side by side) without losing On
 ## v0.106 — Quick duplicate
 - [x] Ctrl + click Duplicate in the details pane: one copy right under the task, shortened to the free space.
 
+## v0.107 — No more jumping back
+- [x] Every change to a Google task or subtask is held (`src/holds.js`) until a sync reads it back; one write path (`toGoogle`), checked by a test.
+- [x] Now's next task follows today's map (earliest first, any list), then today's untimed; a new day clears it at midnight.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

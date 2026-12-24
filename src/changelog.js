@@ -1,6 +1,12 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.107', date: '24 Dec 2026', items: [
+    'Fixed: finishing a task (or any other change) no longer jumps back for a moment while Google Tasks catches up. Every change is now held in the app until Google shows it too',
+    'Subtasks, Duplicate, Later, Today and list order are instant as well',
+    'The time box in Flex follows today\'s map: the next task is the earliest one on it that isn\'t done, from any list, then today\'s tasks without a time. Overdue, later and undated tasks never show there',
+    'At midnight yesterday\'s tasks clear out of the time box by themselves',
+  ]},
   { v: '0.106', date: '24 Dec 2026', items: [
     'Planner details: Ctrl + click Duplicate makes one copy at once, same name and length, right under the task. If the next free space is smaller, the copy is shortened to fit; nothing else moves',
   ]},

@@ -320,21 +320,19 @@ test('foldBreaks: cut out of work blocks (tint kept) or bare hours; breaks alrea
   assert.deepEqual(foldBreaks({ start: '09:00', end: '17:00', work: [] }), []);
 });
 
-// ---------- nextUp: Now's next task, today's only ----------
+// ---------- nextUp: Now's next task, today's map in order ----------
 const { nextUp } = require('../src/plan');
-test('nextUp: skips later days; today done means none, even with undated left; undated lists still work', () => {
-  const day = (t) => t.d;
+test('nextUp: today\'s map by time whatever the list order, then today\'s untimed; nothing overdue, later or undated', () => {
   const T = '2026-12-22';
-  const [now, old, tom, any] = [{ id: 'n', d: T }, { id: 'o', d: '2026-12-20' }, { id: 't', d: '2026-12-23' }, { id: 'a' }];
-  assert.equal(nextUp([old, tom, any, now], [], T, day), now); // today's lead, in list order
-  assert.equal(nextUp([tom, any], [], T, day), any);
-  assert.equal(nextUp([tom, old], [now], T, day), null); // overdue is never next
-  assert.equal(nextUp([old], [], T, day), null);
-  assert.equal(nextUp([old, any], [old], T, day), any);
-  assert.equal(nextUp([tom], [now], T, day), null);
-  assert.equal(nextUp([tom, any], [now], T, day), null);
-  assert.equal(nextUp([tom, any], [{ id: 'b' }], T, day), any); // a list without dates
-  assert.equal(nextUp([], [], T, day), null);
+  const next = (open, inNow) => nextUp(open, T, (t) => t.d, (t) => t.at ?? null, inNow);
+  const [late, early, any, old, tom, none] = [{ d: T, at: 900, l: 'A' }, { d: T, at: 600, l: 'B' }, { d: T, l: 'A' }, { d: '2026-12-20' }, { d: '2026-12-23' }, {}];
+  assert.equal(next([none, old, any, late, early, tom]), early);
+  assert.equal(next([any, late, early], (t) => t.l === 'A'), early); // the map leads, from any list
+  assert.equal(next([none, late, any]), late);
+  assert.equal(next([none, old, tom, any]), any);
+  assert.equal(next([any], (t) => t.l === 'B'), null); // untimed: only Now's lists
+  assert.equal(next([none, old, tom]), null);
+  assert.equal(next([]), null);
 });
 
 // ---------- overdue: when it's archived, where a repeating one goes ----------
