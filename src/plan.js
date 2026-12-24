@@ -133,6 +133,25 @@
     return open.find(dated) || (done.some(dated) ? null : open.find((t) => !dayOf(t))) || null;
   }
 
+  // Where a copy goes: the first free stretch from `from` on with at least
+  // `minLen`, shortened to the room there. windows / taken: [[x, y]].
+  // Returns { a, len }, or null when nothing's free.
+  function fitAfter(from, len, windows, taken = [], minLen = 0) {
+    const need = Math.min(len, minLen);
+    const busy = taken.filter(([x, y]) => y > x).sort((p, q) => p[0] - q[0]);
+    for (const [wa, wb] of [...windows].sort((p, q) => p[0] - q[0])) {
+      let t = Math.max(wa, from);
+      for (const [x, y] of [...busy, [wb, Infinity]]) {
+        if (y <= t) continue;
+        const room = Math.min(x, wb) - t;
+        if (room > 0 && room >= need) return { a: t, len: Math.min(len, room) };
+        t = Math.max(t, y);
+        if (t >= wb) break;
+      }
+    }
+    return null;
+  }
+
   // The free stretch of a day around minute m: { a, b }, or null when m is
   // taken. blocks / busy: [[from, to]]; windows: the hours allowed (null: the
   // whole day); nothing before `from`.
@@ -536,7 +555,7 @@
     return out;
   }
 
-  const api = { nextAfter, patternAfter, gapAt, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { fitAfter, nextAfter, patternAfter, gapAt, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

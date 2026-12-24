@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   plan: (id, plan) => ipcRenderer.invoke('plan:set', id, plan),
   addPlanned: (title, plan) => ipcRenderer.invoke('plan:add', title, plan),
   taskDetail: (id, patch) => ipcRenderer.invoke('task:detail', id, patch),
+  quickDuplicate: (id) => ipcRenderer.invoke('task:quickDuplicate', id),
   duplicate: (id, n) => ipcRenderer.invoke('task:duplicate', id, n),
   split: (id, cut, resume) => ipcRenderer.invoke('task:split', id, cut, resume),
   backlog: (patch) => ipcRenderer.invoke('backlog:settings', patch),

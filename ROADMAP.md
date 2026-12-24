@@ -343,6 +343,9 @@ For running several things at once (AI workflows side by side) without losing On
 ## v0.105 — Done before Start
 - [x] A task started late and finished within 5 minutes goes back to its slot, logged as worked; the ones it pushed return.
 
+## v0.106 — Quick duplicate
+- [x] Ctrl + click Duplicate in the details pane: one copy right under the task, shortened to the free space.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

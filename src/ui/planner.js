@@ -2917,7 +2917,9 @@ function renderSheet() {
       if (suTimeFor && !logData) api.getLog().then((d) => ((logData = d), renderSetup()));
       renderSetup();
     }, suTimeFor === t.id ? ' is-on' : '');
-    grid.append(timeBtn, act('Duplicate', () => openDuplicate(t)));
+    const dupBtn = act('Duplicate', (e) => (e.ctrlKey || e.metaKey ? api.quickDuplicate(t.id) : openDuplicate(t)));
+    dupBtn.title = 'Ctrl + click: one copy right under it';
+    grid.append(timeBtn, dupBtn);
     if (grid.children.length % 2) grid.lastChild.classList.add('is-wide');
     acts.append(grid);
     acts.append(

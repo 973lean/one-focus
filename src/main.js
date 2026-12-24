@@ -2273,6 +2273,45 @@ ipcMain.handle('task:duplicate', async (_e, id, raw) => {
   }
 });
 
+// Ctrl + Duplicate: one copy at once, same name and length, right under the
+// original on the calendar: the first free stretch after it (from now on, today),
+// shortened if that's too small. Nothing else moves. With no room left that day,
+// or an unplanned original, the copy has no time. It doesn't repeat.
+ipcMain.handle('task:quickDuplicate', (_e, rawId) => {
+  const id = rid(rawId);
+  const t = today.open.find((x) => x.id === id);
+  if (!t || !client || !state.google.listId) return { error: 'Task not found.' };
+  const m = (state.taskMeta['g:' + id] = state.taskMeta['g:' + id] || {});
+  m.dup = m.dup || 'd' + Date.now().toString(36);
+  const mins = (m.plan && m.plan.mins) || m.mins || 30;
+  const meta = { dup: m.dup, mins };
+  for (const k of ['type', 'typeBy', 'category']) if (m[k]) meta[k] = m[k];
+  let due = t.due ? String(t.due).slice(0, 10) : null;
+  if (m.plan) {
+    const s = new Date(m.plan.start);
+    const past = localDate(s) < localDate();
+    const day = past ? localDate() : localDate(s);
+    const [y, mo, d] = day.split('-').map(Number);
+    const now = Math.ceil(Date.now() / (5 * 60e3)) * 5 * 60e3;
+    const end = s.getTime() + m.plan.mins * 60e3;
+    const wd = workDay(day);
+    const windows = fitOn() && wd ? wd.windows : [[new Date(y, mo - 1, d).getTime(), new Date(y, mo - 1, d + 1).getTime()]];
+    const breaks = (state.breaks || []).map((b) => [Date.parse(b.start), Date.parse(b.start) + b.mins * 60e3]);
+    const at = planning.fitAfter(day === localDate() ? Math.max(end, now) : end, mins * 60e3, windows, [...planBlocks(day).map((x) => [x.a, x.b]), ...(wd ? wd.busy : breaks)], 15 * 60e3);
+    due = day;
+    if (at) {
+      const len = Math.max(5, Math.floor(at.len / (5 * 60e3)) * 5);
+      meta.plan = { start: new Date(at.a).toISOString(), mins: len };
+      meta.goal = new Date(at.a + len * 60e3).toISOString();
+    }
+  }
+  const c = addLocally({ title: t.title, notes: t.notes || '', due, list: listFor(id) }, { after: id });
+  state.taskMeta['g:' + c.id] = meta;
+  store.save(state);
+  push();
+  return { ok: true };
+});
+
 // Split a planned task around a gap (a break, or between work blocks): it
 // keeps the part before `cut`, and a same-name copy (so it counts 1/2, 2/2)
 // takes the rest from `resume`. Both can then be edited on their own.

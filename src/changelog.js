@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.106', date: '24 Dec 2026', items: [
+    'Planner details: Ctrl + click Duplicate makes one copy at once, same name and length, right under the task. If the next free space is smaller, the copy is shortened to fit; nothing else moves',
+  ]},
   { v: '0.105', date: '24 Dec 2026', items: [
     'Forgot to press Start? Start a task late and finish it within 5 minutes and it counts as done in its planned slot: the slot is logged as time worked, and every task it pushed goes back to where it was, with no gap',
   ]},

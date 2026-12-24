@@ -399,3 +399,13 @@ test('nextAfter: counted from the pattern, not from when it got done', () => {
   assert.equal(Plan.nextAfter('2026-12-21', 'daily', '2026-12-23'), '2026-12-24');
   assert.equal(Plan.nextAfter('2026-12-21', { every: 2, unit: 'day' }, '2026-12-22'), '2026-12-23');
 });
+
+test('fitAfter: right after, shortened to a small gap, past slivers and breaks, null when full', () => {
+  const day = [[540, 720], [780, 1020]];
+  assert.deepEqual(Plan.fitAfter(600, 60, day, [[540, 600]], 15), { a: 600, len: 60 });
+  assert.deepEqual(Plan.fitAfter(600, 60, day, [[540, 600], [630, 720]], 15), { a: 600, len: 30 });
+  assert.deepEqual(Plan.fitAfter(600, 60, day, [[540, 600], [610, 720]], 15), { a: 780, len: 60 }); // 10m is too little; after lunch
+  assert.deepEqual(Plan.fitAfter(690, 60, day, [], 15), { a: 690, len: 30 }); // up to lunch
+  assert.deepEqual(Plan.fitAfter(600, 10, day, [[610, 1020]], 15), { a: 600, len: 10 }); // a short task keeps its own length
+  assert.equal(Plan.fitAfter(600, 60, day, [[600, 1020]], 15), null);
+});
