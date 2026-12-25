@@ -502,6 +502,42 @@ ipcMain.handle('task:place', (_e, id, list, previous) => {
   return snapshot();
 });
 
+// A repeating task goes to its next date, at its pattern's time and length.
+function moveRepeat(id, next) {
+  const m = state.taskMeta['g:' + id];
+  if (m.plan) {
+    const old = new Date(m.plan.start);
+    const [hh, mm] = m.base && m.base.at ? m.base.at.split(':').map(Number) : [old.getHours(), old.getMinutes()];
+    const [y, mo, d] = next.split('-').map(Number);
+    const start = new Date(y, mo - 1, d, hh, mm);
+    m.plan = { start: start.toISOString(), mins: (m.base && m.base.mins) || m.plan.mins };
+    m.goal = new Date(start.getTime() + m.plan.mins * 60e3).toISOString();
+  }
+  if (m.base) m.base.day = next;
+  setDue(id, next);
+  if (m.plan) settleDay(next, null, false, { quiet: true });
+}
+// Delete → This one: only this time goes; the task moves to its next date as
+// the pattern has it (name, time, length), its subtasks unticked.
+function skipRepeat(id) {
+  const t = today.open.find((x) => x.id === id);
+  const m = state.taskMeta['g:' + id];
+  if (!t || !m || !m.repeat) return false;
+  const day = m.plan ? localDate(new Date(m.plan.start)) : t.due;
+  const next = planning.skipOne(m.base && m.base.day, day, m.repeat, localDate());
+  if (!next) return false;
+  if (state.current && state.current.googleId === id) tracker.setCurrent(null);
+  if (state.held && state.held.googleId === id) state.held = null;
+  if (lateStart && lateStart.id === id) lateStart = null;
+  const b = m.base || {};
+  if (b.mins) m.mins = b.mins;
+  if (!m.plan) delete m.goal;
+  if (b.title && b.title !== t.title) editTask(id, { title: b.title });
+  for (const it of t.items || []) if (it.done) setItemDone(id, it.id, false);
+  moveRepeat(id, next);
+  return true;
+}
+
 // Overdue tasks nobody dealt with are archived (Settings → Planner), never
 // deleted: they move to an "Archive" list in Google, kept off every list here,
 // and come back from Planner → Tasks. A repeating one skips to its next date.
@@ -516,17 +552,7 @@ function archiveTask(rawId) {
     const from = (m.base && m.base.day) || t.due;
     const next = from < localDate() ? planning.skipTo(from, m.repeat, localDate()) : planning.nextAfter(from, m.repeat, from);
     if (!next) return false;
-    if (m.plan) {
-      const old = new Date(m.plan.start);
-      const [hh, mm] = m.base && m.base.at ? m.base.at.split(':').map(Number) : [old.getHours(), old.getMinutes()];
-      const [y, mo, d] = next.split('-').map(Number);
-      const start = new Date(y, mo - 1, d, hh, mm);
-      m.plan = { start: start.toISOString(), mins: (m.base && m.base.mins) || m.plan.mins };
-      m.goal = new Date(start.getTime() + m.plan.mins * 60e3).toISOString();
-    }
-    if (m.base) m.base.day = next;
-    setDue(id, next);
-    if (m.plan) settleDay(next, null, false, { quiet: true });
+    moveRepeat(id, next);
     return true;
   }
   const from = listFor(id);
@@ -2092,6 +2118,13 @@ async function answerReminder(action) {
 }
 
 // Items (Google subtasks) on a task: add, tick, rename, delete.
+function setItemDone(parentId, itemId, done) {
+  for (const t of [...today.open, ...today.done]) if (t.id === parentId) t.items = (t.items || []).map((x) => (x.id === itemId ? { ...x, done } : x));
+  const status = done ? 'completed' : 'needsAction';
+  const h = holds.set(itemId, { status });
+  const lst = listFor(parentId);
+  toGoogle((c) => c.patch(lst, rid(itemId), done ? { status } : { status, completed: null }), h.sent, h.failed);
+}
 ipcMain.handle('item:action', async (_e, rawParent, action, itemId, value) => {
   const parentId = rid(rawParent);
   if (!client || !state.google.listId) return snapshot();
@@ -2126,10 +2159,7 @@ ipcMain.handle('item:action', async (_e, rawParent, action, itemId, value) => {
       );
     } else if (action === 'toggle') {
       const it = t && t.items.find((x) => x.id === itemId);
-      const status = it && it.done ? 'needsAction' : 'completed';
-      setItem(() => ({ done: status === 'completed' }));
-      const h = holds.set(itemId, { status });
-      toGoogle((c) => c.patch(listId, rid(itemId), status === 'completed' ? { status } : { status, completed: null }), h.sent, h.failed);
+      setItemDone(parentId, itemId, !(it && it.done));
     } else if (action === 'rename' && String(value || '').trim()) {
       const title = String(value).trim();
       setItem(() => ({ title }));
@@ -3900,6 +3930,8 @@ async function taskAction(action, rawId, value) {
       const m = state.taskMeta['g:' + id];
       if (m) delete m.goal;
       setDue(id, null);
+    } else if (action === 'skip') {
+      if (!skipRepeat(id)) return { error: 'Couldn’t skip it.' };
     } else if (action === 'delete') {
       // Gone at once here; Google is told in the background.
       const lst = listFor(id); // before it leaves the lists

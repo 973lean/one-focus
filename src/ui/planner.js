@@ -682,7 +682,7 @@ function blockMenu(blk, t, e) {
   items.push(['Duplicate', () => openDuplicate(t)]);
   if (!setupMode && view !== 'setup') { if (feat('planner')) items.push(['Details', () => api.openSetup('today')]); }
   else items.push(['Details', () => ((suSheet = { type: 'task', id: t.id }), renderSetup())]);
-  items.push(['Delete', async () => { if (suSheet && suSheet.id === t.id) suSheet = null; await deleteTask(t); }]);
+  items.push(['Delete', async () => { if ((await deleteTask(t)) && suSheet && suSheet.id === t.id) (suSheet = null), render(); }]);
   openBlMenu(blk, items, { x: e.clientX, y: e.clientY });
   // Kept inside the scrolling box: moved up just enough that nothing is cut off.
   const box = blk.closest('.fx-scroll, .su-days');
@@ -2926,8 +2926,7 @@ function renderSheet() {
     acts.append(grid);
     acts.append(
       act('Delete', async () => {
-        suSheet = null;
-        await api.task('delete', t.id);
+        if ((await deleteTask(t)) && suSheet && suSheet.id === t.id) (suSheet = null), render();
       }, ' is-quiet')
     );
     sheet.append(sheetTop(name), notes);
@@ -3301,12 +3300,16 @@ function askDups(t) {
   const how = S.settings.dupEdits || 'ask';
   if (!ids.length || how === 'one') return Promise.resolve([]);
   if (how === 'all') return Promise.resolve(ids);
+  return askChoice('Change duplicates', [['This one', []], [`All ${ids.length + 1}`, ids]]);
+}
+// A small window with a few choices, [[label, value]], and Cancel (null).
+function askChoice(title, options) {
   document.querySelectorAll('.su-modal').forEach((x) => x.remove());
   return new Promise((resolve) => {
     const back = el('div', 'su-modal');
     const box = el('div', 'su-modal__box dup-ask');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'Change duplicates');
+    box.setAttribute('aria-label', title);
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
@@ -3326,7 +3329,7 @@ function askDups(t) {
     back.addEventListener('pointerdown', (e) => e.target === back && done(null));
     const acts = el('div', 'su-modal__acts');
     acts.append(cancel);
-    box.append(el('span', 'su-sheet__name', 'Change duplicates'), opt('This one', []), opt(`All ${ids.length + 1}`, ids), acts);
+    box.append(el('span', 'su-sheet__name', title), ...options.map(([label, v]) => opt(label, v)), acts);
     back.append(box);
     (view === 'setup' ? $('view-setup') : appEl).append(back); // also from Flex and Now
     // Not a button: the Enter that saved the field would press it.

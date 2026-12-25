@@ -353,6 +353,9 @@ For running several things at once (AI workflows side by side) without losing On
 ## v0.108 — Subtasks show at once
 - [x] Planner details: the subtask list repaints on its own while you type in the pane.
 
+## v0.109 — Delete just this one
+- [x] Deleting a repeating task asks This one / This and following, everywhere Delete is offered.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

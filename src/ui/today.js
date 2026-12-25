@@ -67,7 +67,7 @@ function taskRow(t, { current, next, done, allView }) {
     goalBtn.addEventListener('click', () => toggleRowGoal(li, t));
     acts.append(goalBtn);
     const del = el('button', 'act', 'Delete');
-    del.addEventListener('click', () => run('delete'));
+    del.addEventListener('click', () => deleteTask(t));
     acts.append(del);
     li.append(acts);
 

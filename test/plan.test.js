@@ -407,3 +407,13 @@ test('fitAfter: right after, shortened to a small gap, past slivers and breaks, 
   assert.deepEqual(Plan.fitAfter(600, 10, day, [[610, 1020]], 15), { a: 600, len: 10 }); // a short task keeps its own length
   assert.equal(Plan.fitAfter(600, 60, day, [[600, 1020]], 15), null);
 });
+
+test('skipOne: the next date on the pattern after the day it is on, never a past one', () => {
+  const T = '2026-12-25'; // a Friday
+  assert.equal(Plan.skipOne('2026-12-25', '2026-12-25', 'daily', T), '2026-12-26');
+  assert.equal(Plan.skipOne('2026-12-25', '2026-12-27', 'weekly', T), '2027-01-01'); // moved later this once: still Fridays
+  assert.equal(Plan.skipOne('2026-12-30', '2026-12-28', 'weekly', T), '2027-01-06'); // moved earlier: not the one skipped
+  assert.equal(Plan.skipOne('2026-12-25', '2026-12-26', 'daily', T), '2026-12-27'); // not the same day again
+  assert.equal(Plan.skipOne('2026-12-20', '2026-12-20', 'daily', T), '2026-12-25'); // overdue: today's
+  assert.equal(Plan.skipOne(null, null, 'daily', T), '2026-12-26');
+});

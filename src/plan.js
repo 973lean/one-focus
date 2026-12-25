@@ -220,6 +220,14 @@
     return d;
   }
 
+  // The date a repeating task goes to when just this one is deleted: the next
+  // one on its pattern (from `anchor`) after the day it's on, never in the past.
+  function skipOne(anchor, day, rule, today) {
+    const y = parse(today);
+    y.setDate(y.getDate() - 1);
+    return nextAfter(anchor || day || today, rule, [anchor || '', day || '', dayStr(y)].sort().pop());
+  }
+
   // The pattern a repeating task's future copies follow ({ at, mins, day,
   // title? }), after its plan changed from `was` to `plan` ({ at, mins, day }).
   // Only planning it for the first time (base has no time) or "This and
@@ -557,7 +565,7 @@
     return out;
   }
 
-  const api = { fitAfter, nextAfter, patternAfter, gapAt, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { skipOne, fitAfter, nextAfter, patternAfter, gapAt, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

@@ -114,11 +114,18 @@ document.querySelectorAll('.controls__btn').forEach((btn) =>
 // Gone here at once; deleted in Google Tasks in the background, no completion
 // logged. Offered in the existing right-click / ⋯ menus only.
 async function deleteTask(t) {
-  if (!t || !t.id) return;
+  if (!t || !t.id) return false;
+  // A repeating one asks: just this one (it goes to its next date), or all of them.
+  if (S.today.open.some((x) => x.id === t.id) && metaOf('g:' + t.id).repeat) {
+    const scope = await askChoice('Delete repeating task', [['This one', 'one'], ['This and following', 'all']]);
+    if (!scope) return false;
+    if (scope === 'one') return await api.task('skip', t.id), true;
+  }
   const keep = (x) => x.id !== t.id;
   S.today = { ...S.today, open: S.today.open.filter(keep), done: (S.today.done || []).filter(keep), recent: (S.today.recent || []).filter(keep) };
   render();
   await api.task('delete', t.id);
+  return true;
 }
 function dropMenu(anchor, t, e, host) {
   e.preventDefault();

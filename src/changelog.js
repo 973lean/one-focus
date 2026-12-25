@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.109', date: '25 Dec 2026', items: [
+    'Deleting a repeating task asks: This one, or This and following. This one skips just that time: the task goes to its next date at its usual time and length, and keeps repeating',
+  ]},
   { v: '0.108', date: '25 Dec 2026', items: [
     'Fixed: a subtask added in the Planner\'s details pane shows as soon as you press Enter, and the field stays ready for the next one',
     'A long subtask list scrolls along as you add, so the field never hides behind the buttons',
