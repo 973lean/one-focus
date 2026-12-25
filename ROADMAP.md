@@ -350,6 +350,9 @@ For running several things at once (AI workflows side by side) without losing On
 - [x] Every change to a Google task or subtask is held (`src/holds.js`) until a sync reads it back; one write path (`toGoogle`), checked by a test.
 - [x] Now's next task follows today's map (earliest first, any list), then today's untimed; a new day clears it at midnight.
 
+## v0.108 — Subtasks show at once
+- [x] Planner details: the subtask list repaints on its own while you type in the pane.
+
 ## Parked
 - [x] ~~Full-screen announcements~~ → became the v0.7 blur for "Still on this?" and end of day
 

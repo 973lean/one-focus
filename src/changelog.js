@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.108', date: '25 Dec 2026', items: [
+    'Fixed: a subtask added in the Planner\'s details pane shows as soon as you press Enter, and the field stays ready for the next one',
+    'A long subtask list scrolls along as you add, so the field never hides behind the buttons',
+  ]},
   { v: '0.107', date: '24 Dec 2026', items: [
     'Fixed: finishing a task (or any other change) no longer jumps back for a moment while Google Tasks catches up. Every change is now held in the app until Google shows it too',
     'Subtasks, Duplicate, Later, Today and list order are instant as well',

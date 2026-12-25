@@ -2804,8 +2804,10 @@ function renderSheet() {
   const menuOpen = !!(suMenu && suMenu.isConnected);
   if (!suSheet || ((typing || menuOpen) && sheet.dataset.for === JSON.stringify(suSheet))) {
     sheet.hidden = !suSheet;
+    if (suSheet && sheet.paintItems) sheet.paintItems(); // the subtask list still keeps up
     return;
   }
+  sheet.paintItems = null;
   sheet.dataset.for = JSON.stringify(suSheet);
   sheet.replaceChildren();
   suMenu = null; // went with the old content
@@ -2945,31 +2947,44 @@ function renderSheet() {
     if (feat('fit')) props.append(propRow('Stays put', switchBox(!!m.pinned, async (v) => ((S = await api.setMeta('g:' + t.id, { pinned: v })), render()), 'Stays put')));
     sheet.append(props);
     // Items: Google subtasks, as a checklist.
+    // Painted on its own, so it updates while you type in the pane.
     const items = el('ul', 'su-items');
-    for (const it of t.items || []) {
-      const li = el('li', it.done ? 'is-done' : '');
-      const check = el('button', 'check');
-      check.setAttribute('aria-label', it.done ? 'Mark not done' : 'Mark done');
-      check.addEventListener('click', async () => ((S = await api.item(t.id, 'toggle', it.id)), render()));
-      const x = el('button', 'act x', '×');
-      x.title = 'Remove item';
-      x.addEventListener('click', async () => ((S = await api.item(t.id, 'delete', it.id)), render()));
-      // A time for each item: tap to pick, tap the picked one again to clear.
-      const im = (S.itemMins || {})[it.id];
-      const time = el('button', 'act it-time' + (im ? ' is-set' : ''), im ? hLen(im) : '+ time');
-      time.title = 'Time for this item';
-      time.addEventListener('click', () => {
-        const pick = el('span', 'it-pick');
-        for (const n of [5, 10, 15, 20, 30, 45, 60, 90]) {
-          const c = el('button', 'act' + (n === im ? ' is-on' : ''), n < 60 ? n + 'm' : n / 60 + 'h' + (n % 60 ? ' ' + (n % 60) + 'm' : ''));
-          c.addEventListener('click', async () => ((S = await api.item(t.id, 'mins', it.id, n === im ? 0 : n)), render()));
-          pick.append(c);
-        }
-        time.replaceWith(pick);
-      });
-      li.append(check, el('span', 't', it.title), time, x);
-      items.append(li);
-    }
+    const itemsMeta = el('span', 'su-section__meta');
+    const paintItems = () => {
+      const list = (S.today.open.find((x) => x.id === suSheet.id) || t).items || [];
+      const sig = JSON.stringify(list.map((x) => [x.id, x.title, x.done, (S.itemMins || {})[x.id] || 0]));
+      if (items.dataset.sig === sig) return;
+      items.dataset.sig = sig;
+      items.replaceChildren();
+      const total = list.reduce((a, x) => a + ((S.itemMins || {})[x.id] || 0), 0);
+      itemsMeta.textContent = [list.length ? `${list.filter((x) => x.done).length}/${list.length}` : '', total ? hLen(total) : ''].filter(Boolean).join(' · ');
+      for (const it of list) {
+        const li = el('li', it.done ? 'is-done' : '');
+        const check = el('button', 'check');
+        check.setAttribute('aria-label', it.done ? 'Mark not done' : 'Mark done');
+        check.addEventListener('click', async () => ((S = await api.item(t.id, 'toggle', it.id)), render()));
+        const x = el('button', 'act x', '×');
+        x.title = 'Remove item';
+        x.addEventListener('click', async () => ((S = await api.item(t.id, 'delete', it.id)), render()));
+        // A time for each item: tap to pick, tap the picked one again to clear.
+        const im = (S.itemMins || {})[it.id];
+        const time = el('button', 'act it-time' + (im ? ' is-set' : ''), im ? hLen(im) : '+ time');
+        time.title = 'Time for this item';
+        time.addEventListener('click', () => {
+          const pick = el('span', 'it-pick');
+          for (const n of [5, 10, 15, 20, 30, 45, 60, 90]) {
+            const c = el('button', 'act' + (n === im ? ' is-on' : ''), n < 60 ? n + 'm' : n / 60 + 'h' + (n % 60 ? ' ' + (n % 60) + 'm' : ''));
+            c.addEventListener('click', async () => ((S = await api.item(t.id, 'mins', it.id, n === im ? 0 : n)), render()));
+            pick.append(c);
+          }
+          time.replaceWith(pick);
+        });
+        li.append(check, el('span', 't', it.title), time, x);
+        items.append(li);
+      }
+    };
+    paintItems();
+    sheet.paintItems = paintItems;
     const addItem = el('input', 'su-items__add');
     addItem.type = 'text';
     addItem.placeholder = 'Add a subtask';
@@ -2979,17 +2994,13 @@ function renderSheet() {
       addItem.value = '';
       S = await api.item(t.id, 'add', null, v);
       render();
-      setTimeout(() => {
-        const again = document.querySelector('#su-sheet input[placeholder="Add a subtask"]');
-        if (again) again.focus();
-      }, 50);
+      // Clear of the buttons pinned at the pane's bottom.
+      if (addItem.isConnected) sheet.scrollTop += Math.max(0, addItem.getBoundingClientRect().bottom + 12 - acts.getBoundingClientRect().top);
     });
-    const doneItems = (t.items || []).filter((x) => x.done).length;
-    const itemsTime = (t.items || []).reduce((a, x) => a + ((S.itemMins || {})[x.id] || 0), 0);
     if (feat('items')) {
       const sec = el('section', 'su-section');
       const head = el('div', 'su-section__head');
-      head.append(el('span', 'label', 'Subtasks'), el('span', 'su-section__meta', [t.items && t.items.length ? `${doneItems}/${t.items.length}` : '', itemsTime ? hLen(itemsTime) : ''].filter(Boolean).join(' · ')));
+      head.append(el('span', 'label', 'Subtasks'), itemsMeta);
       sec.append(head, items, addItem);
       sheet.append(sec);
     }
