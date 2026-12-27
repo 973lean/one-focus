@@ -59,7 +59,23 @@ function taskDay(t) {
   return it.day || (plan ? localDate(new Date(plan.start)) : t.due ? String(t.due).slice(0, 10) : null);
 }
 
+// Flex's Tasks box: with Backlog on, whichever lists it shows are in backlog mode.
+function boxBacklog() {
+  const f = state.settings.flex || {};
+  const lists = shownLists();
+  if (!lists.length || !JSON.stringify(f.tree || {}).includes('"tasks"')) return;
+  const was = state.backlog;
+  const on = !!((f.opts || {}).tasks || {}).backlog;
+  const ids = nowLists().ids;
+  if (on ? ids.every((id) => id in ((was && was.box) || {})) : !(was && was.box)) return;
+  let b = Backlog.boxLanes(Backlog.fromLists(was, lists, today.open), on, ids);
+  if (b.on && today.syncedAt) b = Backlog.reconcile(b, today.open, new Date(), { prune: false });
+  state.backlog = b;
+  store.save(state);
+}
+
 function snapshot() {
+  boxBacklog();
   const cur = state.current;
   const held = state.held;
   // Now's next task: the next one on today's map; then today's without a time, in the list's order.
@@ -2749,6 +2765,7 @@ ipcMain.handle('backlog:settings', (_e, patch = {}) => {
     b = Backlog.fromLists(b, shownLists(), today.open);
     const g = b.groups.find((x) => x.id === patch.group);
     if (g) g.lanes = !!patch.lanes;
+    if (g && b.box) b.box = { ...b.box, [g.id]: false }; // set by hand: the Tasks box leaves it be
     b.on = b.groups.some((x) => x.lanes);
   }
   if (typeof patch.pushTo === 'string') b = Backlog.pushDays(b, patch.pushTo, new Date(), patch.group || null);

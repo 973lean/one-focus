@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.114', date: '27 Dec 2026', items: [
+    'Fixed: Backlog in Flex’s Tasks box now works by itself. It puts the lists the box shows in backlog mode, also when the box moves to another list',
+    'Settings: the Categories switch per list is gone. Slots and Claude sessions show under Backlog, for lists in backlog mode',
+  ]},
   { v: '0.113', date: '27 Dec 2026', items: [
     'Active task set to Subtask: the Done button ticks the subtask shown and moves to the next one, the task keeps running. After the last subtask, Done finishes the task',
   ]},

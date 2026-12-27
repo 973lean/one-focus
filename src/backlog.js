@@ -166,6 +166,28 @@ function fromLists(bl, lists, open = []) {
   b.on = b.groups.some((g) => g.lanes);
   return b;
 }
+// Flex's Tasks box with Backlog on: the lists it shows get their lanes, each
+// once (so View can still switch one off). Off again: the lists it switched on
+// go back to plain; ones that had lanes already keep them. box remembers them,
+// { id: switched on here? }. Nothing to change: the same object back.
+function boxLanes(bl, on, ids) {
+  const box = (bl && bl.box) || {};
+  if (on ? ids.every((id) => id in box) : !(bl && bl.box)) return bl;
+  const b = normalize(bl);
+  if (on) {
+    b.box = { ...box };
+    for (const g of b.groups)
+      if (ids.includes(g.id) && !(g.id in box)) {
+        b.box[g.id] = !g.lanes;
+        g.lanes = true;
+      }
+  } else {
+    for (const g of b.groups) if (box[g.id]) g.lanes = false;
+    delete b.box;
+  }
+  b.on = b.groups.some((g) => g.lanes);
+  return b;
+}
 // One task finished here (before Google confirms): it leaves its lane now.
 function drop(bl, id, now = new Date()) {
   const b = normalize(bl);
@@ -480,4 +502,4 @@ function lanes(bl, open, now = new Date()) {
   return { active, queued: rows('queued').sort(rank), slots: b.slots, groups };
 }
 
-module.exports = { fromLists, dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, drop, fill, move, claim, release, setTurn, expireTurns, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };
+module.exports = { fromLists, boxLanes, dayOf, pushDays, rollDays, blank, normalize, reconcile, ensure, drop, fill, move, claim, release, setTurn, expireTurns, patchItem, setSlots, setGroups, launches, message, lanes, groupOf, LANES, MAX_SLOTS, PENDING_MS };

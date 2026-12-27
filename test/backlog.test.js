@@ -359,3 +359,23 @@ test('turn time-out: past the estimate (or 15m) a running chat becomes your turn
   assert.equal(x.items.a.guess, undefined);
   assert.equal(x.items.a.eta, 2);
 });
+
+test('Flex\u2019s Tasks box puts the lists it shows in backlog mode', () => {
+  const lists = [{ id: 'A', name: 'A' }, { id: 'B', name: 'B' }, { id: 'C', name: 'C' }];
+  let b = B.fromLists(null, lists);
+  b.groups[1].lanes = true; // B: on already, from View
+  const on = (x) => x.groups.filter((g) => g.lanes).map((g) => g.id).join('');
+  assert.equal(B.boxLanes(b, false, ['A']), b);
+  b = B.boxLanes(b, true, ['A', 'B']);
+  assert.equal(on(b), 'AB');
+  assert.equal(b.on, true);
+  assert.equal(B.boxLanes(b, true, ['A']), b);
+  // It moves to C; A, switched off in View, stays off.
+  b.groups[0].lanes = false;
+  b = B.boxLanes(B.fromLists(b, lists), true, ['A', 'C']);
+  assert.equal(on(b), 'BC');
+  // Off: only what it switched on.
+  b = B.boxLanes(b, false, ['A']);
+  assert.equal(on(b), 'B');
+  assert.equal(b.box, undefined);
+});

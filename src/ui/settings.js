@@ -611,16 +611,19 @@ function paintClaudeAsks(live) {
   }
 }
 
-// ---------- Lists: per Google list, categories on/off (Active / Queued), its slots and what a free slot starts ----------
+// ---------- Lists in backlog mode (switched on in Flex's Tasks box or View): slots and what a free slot starts ----------
 const LAUNCH_WORDS = { off: 'Nothing', code: 'Claude Code', chat: 'Claude chat' };
 const grpOpen = new Set(); // groups whose details are open
 function readGroups() {
-  return [...document.querySelectorAll('#grp-list .grp')].map((d) => {
+  // Lists not in backlog mode have no card here: sent back as they are.
+  return ((S.backlog && S.backlog.groups) || []).map((g) => {
+    const d = document.querySelector(`#grp-list .grp[data-id="${CSS.escape(g.id)}"]`);
+    if (!d) return g;
     const v = (k) => d.querySelector(`[data-k="${k}"]`);
     return {
       id: d.dataset.id,
       name: d.dataset.name,
-      lanes: d.dataset.lanes === '1',
+      lanes: g.lanes,
       slots: +v('slots').value,
       launch: d.dataset.launch,
       dir: v('dir').value,
@@ -641,8 +644,7 @@ async function saveGroups(groups = readGroups(), rebuild = true) {
   }
 }
 function grpSummary(g) {
-  if (!g.lanes) return [el('b', null, g.name)];
-  return [el('b', null, g.name), el('span', null, ` · Categories · ${g.slots} slot${g.slots > 1 ? 's' : ''}${g.launch === 'off' ? '' : ' · ' + LAUNCH_WORDS[g.launch]}`)];
+  return [el('b', null, g.name), el('span', null, ` · ${g.slots} slot${g.slots > 1 ? 's' : ''}${g.launch === 'off' ? '' : ' · ' + LAUNCH_WORDS[g.launch]}`)];
 }
 function renderGroups(force) {
   const list = $('grp-list');
@@ -650,14 +652,13 @@ function renderGroups(force) {
   const last = (S.launches || [])[0];
   $('grp-last').textContent = last ? `Last: ${last.group} · ${LAUNCH_WORDS[last.how] || ''} · ${hm(last.at)}${last.title ? ' · ' + last.title : ''}${last.error ? ' · ' + last.error : ''}` : '';
   if (!force && list.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return; // not while typing
-  const groups = S.backlog.groups || [];
+  const groups = (S.backlog.groups || []).filter((g) => g.lanes);
   list.replaceChildren();
   groups.forEach((g) => {
     const d = el('details', 'grp');
     d.dataset.id = g.id;
     d.dataset.launch = g.launch;
     d.dataset.name = g.name;
-    d.dataset.lanes = g.lanes ? '1' : '';
     d.open = grpOpen.has(g.id);
     d.addEventListener('toggle', () => (d.open ? grpOpen.add(g.id) : grpOpen.delete(g.id)));
     const sum = el('summary');
@@ -678,20 +679,6 @@ function renderGroups(force) {
       if (attrs.off) Object.assign(input, { disabled: true, title: attrs.off });
       return f;
     };
-    // Categories: this list sorted into Active / Queued, or plain.
-    const catSeg = el('div', 'tabs st-seg');
-    for (const [k, label] of [['', 'Off'], ['1', 'On']]) {
-      const b = el('button', 'tab', label);
-      b.setAttribute('aria-selected', String((g.lanes ? '1' : '') === k));
-      b.addEventListener('click', () => {
-        d.dataset.lanes = k;
-        saveGroups();
-      });
-      catSeg.append(b);
-    }
-    const cat = el('div', 'field');
-    cat.title = 'Active and Queued for this list';
-    cat.append(el('span', null, 'Categories'), catSeg);
     const row = el('div', 'grp__row');
     row.append(field('Slots', 'slots', g.slots, { type: 'number', min: 1, max: 9 }), field('Max starts an hour', 'perHour', g.perHour, { type: 'number', min: 1, max: 30 }));
     const seg = el('div', 'tabs st-seg');
@@ -707,17 +694,15 @@ function renderGroups(force) {
     const when = el('div', 'field');
     when.append(el('span', null, 'When a slot opens, start'), seg);
     const off = g.launch === 'off';
-    for (const x of [row, when]) x.hidden = !g.lanes;
     body.append(
-      cat,
       row,
       when,
-      field('Folder', 'dir', g.dir, { hide: !g.lanes || g.launch !== 'code' }),
-      field('Message for a task', 'taskMsg', g.taskMsg, { area: true, hide: !g.lanes || off }),
-      field('Message when nothing is queued', 'emptyMsg', g.emptyMsg, { area: true, hide: !g.lanes || off, off: S.claude && S.claude.on ? '' : 'Needs Settings → Claude turned on, so the session can add its task here.' })
+      field('Folder', 'dir', g.dir, { hide: g.launch !== 'code' }),
+      field('Message for a task', 'taskMsg', g.taskMsg, { area: true, hide: off }),
+      field('Message when nothing is queued', 'emptyMsg', g.emptyMsg, { area: true, hide: off, off: S.claude && S.claude.on ? '' : 'Needs Settings → Claude turned on, so the session can add its task here.' })
     );
     const acts = el('div', 'actions');
-    if (g.lanes && !off) {
+    if (!off) {
       const test = el('button', 'btn btn--quiet', 'Start one now');
       test.addEventListener('click', async () => {
         const r = await api.backlogTest(g.id);

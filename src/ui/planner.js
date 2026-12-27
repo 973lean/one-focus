@@ -1997,7 +1997,7 @@ function beginRowDrag(e, li, ul, movable) {
 // One Focus · View: the time and date over the whole list, made to be left up.
 // The corner "organise" button: on View and the Tasks tab. Clears the finished
 // tasks and sorts the open ones by time, once (timed first, earliest first).
-// On a list with categories it clears only that list, as its Done section shows.
+// On a list in backlog mode it clears only that list, as its Done section shows.
 function clearDoneIds() {
   const recent = (S.today && S.today.recent) || [];
   const id = !setupMode && view === 'view' ? curList() : null;
@@ -2068,7 +2068,7 @@ function renderViewTab() {
     api.getLog().then((d) => ((logData = d), renderViewTab()));
   }
   // One tab per Google list (with more than one); each is a plain list or,
-  // with its categories on (Settings → Lists), Active / Queued.
+  // in backlog mode (the corner pill, or Flex's Tasks box), Active / Queued.
   const ls = shownLists();
   const cur = curList();
   const body = listLanes(cur) ? backlogList(cur) : tasksList({ inMain: true, only: ls.length > 1 ? cur : null });

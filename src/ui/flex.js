@@ -633,7 +633,8 @@ function fxPaintMap(force) {
 }
 
 // Tasks: View's plain list (no tabs or corner switches), or with Backlog on,
-// View's Active / Queued for every list shown, one under another.
+// Active / Queued for every list shown, one under another. Backlog on puts
+// those lists in backlog mode (boxBacklog in main.js), the same as View's pill.
 function fxPaintTasks(force) {
   const body = fxBox('tasks').querySelector('.fx-body');
   const a = document.activeElement;
@@ -643,13 +644,14 @@ function fxPaintTasks(force) {
   const keep = body.scrollTop;
   const to = fxOpts().tasks;
   fxBox('tasks').classList.toggle('is-num', !!to.num);
-  fxBox('tasks').classList.toggle('is-backlog', !!to.backlog);
+  fxBox('tasks').classList.toggle('is-backlog', fxBacklogOn());
   // Its lists: the one Now is on (Follow Now, by the list schedule), all, or the ones picked.
   const ids = fxTaskLists();
   const all = (S.shownLists || []).map((l) => l.id);
   const only = all.length > 1 && ids.length === 1 ? ids[0] : null;
   const lists = only || ids.length === all.length ? null : ids;
-  body.replaceChildren(to.backlog && S.backlog ? fxBacklog(to.day, ids) : tasksList({ inMain: true, flex: true, only, lists, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' } }));
+  const plain = (o) => tasksList({ inMain: true, flex: true, day: to.day, steps: { cap: to.steps === 'all' ? Infinity : to.steps, strike: to.done === 'strike' }, ...o });
+  body.replaceChildren(fxBacklogOn(ids) ? fxBacklog(to.day, ids, plain) : plain({ only, lists }));
   if (typing) {
     const f = body.querySelector('.su-tasks__add');
     if (f) f.focus();
@@ -664,11 +666,18 @@ function fxTaskLists() {
   const ids = v === 'now' ? (S.nowList ? [S.nowList.id] : all) : v === 'all' ? all : (Array.isArray(v) ? v : []).filter((x) => all.includes(x));
   return ids.length ? ids : all;
 }
-function fxBacklog(day, ids) {
+// On, with at least one of its lists in backlog mode (View can switch one off).
+const fxBacklogOn = (ids = fxTaskLists()) => !!fxOpts().tasks.backlog && ids.some(listLanes);
+async function fxSetBacklog(v, set) {
+  if (v && fxOpts().tasks.backlog) for (const id of fxTaskLists()) S = await api.backlog({ lanes: true, group: id }); // all switched off in View: on again
+  await set({ backlog: v });
+  fxTMenuPaint(); // its switch follows the lists' own mode
+}
+function fxBacklog(day, ids, plain) {
   const ls = shownLists().filter((l) => ids.includes(l.id));
   const wrap = el('div', 'fx-bl');
   ls.forEach((l, i) => {
-    const part = backlogList(l.id, { day, root: '#fx-tasks', fixed: i === 0 });
+    const part = listLanes(l.id) ? backlogList(l.id, { day, root: '#fx-tasks', fixed: i === 0 }) : plain({ only: l.id });
     if (ls.length > 1) {
       const h = el('div', 'fx-bl__list', l.name);
       part.prepend(h);
@@ -752,7 +761,7 @@ function fxTMenuPaint() {
     fxPaint(true);
     fxPaintList();
     fxTMenuPaint();
-    fxStore({ opts });
+    return fxStore({ opts });
   };
   const set = (patch) => put({ ...o, [key]: { ...o[key], ...patch } });
   const setTop = (patch) => put({ ...o, ...patch });
@@ -884,6 +893,7 @@ function fxTMenuPaint() {
     menu.append(row('Numbers', seg([[false, 'Off'], [true, 'On']], u.num, (v) => set({ num: v })), 'Number subtasks 1 to n in their order'));
   } else {
     const t = o.tasks;
+    const blOn = fxBacklogOn();
     // Lists: Follow Now (the list Now is on, by the Time box's schedule), or any of them.
     const all = (S.shownLists || []).map((l) => l.id);
     const listRow = [];
@@ -909,11 +919,11 @@ function fxTMenuPaint() {
     }
     menu.replaceChildren(
       ...listRow,
-      row('Backlog', seg([[false, 'Off'], [true, 'On']], !!t.backlog, (v) => set({ backlog: v })), 'Active and Queued, as in View: what is in flight, what needs you, what waits'),
+      row('Backlog', seg([[false, 'Off'], [true, 'On']], blOn, (v) => fxSetBacklog(v, set)), 'Active and Queued for the lists shown here: what is in flight, what needs you, what waits'),
       row('Show', seg([['today', 'Today'], ['tomorrow', 'Tomorrow'], ['all', 'All']], t.day, (v) => set({ day: v })), 'Which tasks this list shows; a new one takes that day'),
-      ...(t.backlog ? [] : [row('Numbers', seg([[false, 'Off'], [true, 'On']], !!t.num, (v) => set({ num: v })), 'Each task’s place in its list')])
+      ...(blOn ? [] : [row('Numbers', seg([[false, 'Off'], [true, 'On']], !!t.num, (v) => set({ num: v })), 'Each task’s place in its list')])
     );
-    if (feat('items') && !t.backlog)
+    if (feat('items') && !blOn)
       menu.append(
         row('Steps', seg([[0, 'None'], [1, '1'], ['all', 'All']], t.steps, (v) => set({ steps: v })), 'How many of a task’s next steps show under it'),
         row('Done steps', seg([['hide', 'Hide'], ['strike', 'Cross out']], t.done, (v) => set({ done: v })))
