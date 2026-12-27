@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('oneFocus', {
   planMany: (list) => ipcRenderer.invoke('plan:many', list),
   planCompact: (undo, day) => ipcRenderer.invoke('plan:compact', !!undo, day),
   saved: (action, id, value) => ipcRenderer.invoke('saved:act', action, id, value),
+  bulk: (ids, action, value) => ipcRenderer.invoke('tasks:bulk', ids, action, value),
   autoMap: (day) => ipcRenderer.invoke('plan:automap', day),
   detectType: (id) => ipcRenderer.invoke('type:detect', id),
   setType: (id, ref, copy) => ipcRenderer.invoke('type:set', id, ref, copy),

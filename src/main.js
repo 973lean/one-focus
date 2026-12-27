@@ -102,6 +102,7 @@ function snapshot() {
     itemMins: Object.fromEntries(Object.entries(state.taskMeta).filter(([k, m]) => k.startsWith('i:') && m.mins).map(([k, m]) => [k.slice(2), m.mins])),
     breaks: state.breaks,
     saved: state.saved,
+    newIds: Object.fromEntries(realIds), // ids Google has replaced: what's picked follows its tasks
     taskTypes: TaskTypes.normalize(state.taskTypes),
     typeStats: typeStats(),
     claudeKeySet: !!state.claudeKey,
@@ -151,7 +152,9 @@ function savedBounds() {
   return visible ? w : null;
 }
 
+let batching = false; // several changes at once: they show together, at the end
 function push() {
+  if (batching) return;
   // The blur only makes sense while a real task runs.
   if (check && (!state.current || isHold(state.current))) closeCheck();
   const snap = snapshot();
@@ -285,6 +288,15 @@ const startOfDay = () => {
 const pick = (t) => ({ id: t.id, title: t.title.trim(), notes: t.notes || '', completed: t.completed || null, due: t.due ? t.due.slice(0, 10) : null, updated: t.updated || null, list: t.list || null });
 // Main list first, then each extra list in order; inside a list, Google's order.
 const byPosition = (a, b) => (a._li || 0) - (b._li || 0) || (a.position < b.position ? -1 : a.position > b.position ? 1 : 0);
+
+// Finished here: the moment it was, for the order in Done. Google stamps each
+// one when it hears of it, so several at once would swap places as it catches up.
+const doneAt = new Map(); // id -> ISO
+const doneTime = (t) => {
+  const at = doneAt.get(t.id);
+  return at && Math.abs(Date.parse(t.completed) - Date.parse(at)) < 10 * 60e3 ? at : t.completed;
+};
+const lastDone = (a, b) => doneTime(b).localeCompare(doneTime(a));
 
 let syncing = null;
 function sync() {
@@ -489,7 +501,10 @@ function placeTask(rawId, dest, rawPrev) {
   const ids = today.open.filter((t) => t.id !== id && listFor(t.id) === dest).map((t) => t.id);
   const prev = rawPrev && ids.includes(rid(rawPrev)) ? rid(rawPrev) : null;
   ids.splice(prev ? ids.indexOf(prev) + 1 : 0, 0, id);
-  today = { ...today, open: inOrder(today.open, dest, ids) };
+  // List by list, as a sync has them.
+  const at = new Map(shownLists().map((l, i) => [l.id, i]));
+  const open = today.open.slice().sort((a, b) => (at.get(listFor(a.id)) ?? 99) - (at.get(listFor(b.id)) ?? 99));
+  today = { ...today, open: inOrder(open, dest, ids) };
   const placed = holdOrder(dest, ids);
   // The ids as they are when it runs: Google may have given the task a new one.
   const now = (x) => rid(rid(x));
@@ -826,7 +841,7 @@ async function doSync() {
     const sod = startOfDay();
     const done = all
       .filter((t) => t.status === 'completed' && t.completed && new Date(t.completed) >= sod)
-      .sort((a, b) => b.completed.localeCompare(a.completed));
+      .sort(lastDone);
 
     // Log completions (Google's timestamp is the source of truth), but never
     // back-fill tasks finished before One Focus was connected.
@@ -885,7 +900,7 @@ async function doSync() {
     for (const [id, at] of Object.entries(cleared)) if (Date.parse(at) < dayAgo - 86400e3) delete cleared[id];
     const recent = all
       .filter((t) => t.status === 'completed' && t.completed && Date.parse(t.completed) >= dayAgo && !cleared[t.id])
-      .sort((a, b) => b.completed.localeCompare(a.completed));
+      .sort(lastDone);
     // Added here, not created in Google yet: keep showing them.
     const adds = [...pendingAdd.values()].filter((t) => !all.some((x) => x.id === t.id)).map((t) => holds.apply({ ...t, items: itemsOf[t.id] || t.items || [] }, fetchedAt));
     const waiting = adds.filter((t) => t.status !== 'completed');
@@ -1618,7 +1633,7 @@ ipcMain.handle('type:detect', async (_e, id) => {
 });
 // You set a task's type (an id, or a new name), or clear it (null). It takes
 // the type's length, and the type learns this title's words.
-ipcMain.handle('type:set', (_e, id, typeRef, copy = false) => {
+function setType(id, typeRef, copy = false) {
   const t = today.open.find((x) => x.id === id);
   if (!t) return snapshot();
   const m = (state.taskMeta['g:' + id] = state.taskMeta['g:' + id] || {});
@@ -1651,7 +1666,7 @@ ipcMain.handle('type:set', (_e, id, typeRef, copy = false) => {
   store.save(state);
   push();
   return snapshot();
-});
+}
 // A type's name, length or notes; or { remove: true }.
 ipcMain.handle('type:edit', (_e, typeId, patch = {}) => {
   let types = TaskTypes.normalize(state.taskTypes);
@@ -2388,7 +2403,7 @@ ipcMain.handle('task:duplicate', async (_e, id, raw) => {
 // original on the calendar: the first free stretch after it (from now on, today),
 // shortened if that's too small. Nothing else moves. With no room left that day,
 // or an unplanned original, the copy has no time. It doesn't repeat.
-ipcMain.handle('task:quickDuplicate', (_e, rawId) => {
+function quickDuplicate(rawId) {
   const id = rid(rawId);
   const t = today.open.find((x) => x.id === id);
   if (!t || !client || !state.google.listId) return { error: 'Task not found.' };
@@ -2421,7 +2436,7 @@ ipcMain.handle('task:quickDuplicate', (_e, rawId) => {
   store.save(state);
   push();
   return { ok: true };
-});
+}
 
 // ---------- Saved: days and groups of tasks to use again (src/saved.js) ----------
 // On a day it's picked for, its tasks are added at once; on the weekdays it
@@ -2567,6 +2582,112 @@ ipcMain.handle('saved:act', (_e, action, id, v = {}) => {
     state.saved = list.filter((x) => x !== s);
   }
   store.save(state);
+  push();
+  return snapshot();
+});
+
+ipcMain.handle('type:set', (_e, id, typeRef, copy) => setType(id, typeRef, copy));
+ipcMain.handle('task:quickDuplicate', (_e, id) => quickDuplicate(id));
+
+// ---------- Several tasks at once (Planner: Ctrl + click, then right-click) ----------
+// Put tasks on a day: [{ id, at }], at 'HH:MM' or null (no time). They keep the
+// times asked for and what's in their way moves. Repeating ones: just this one.
+function placeOn(day, list) {
+  const before = dayBlocks(day);
+  const placed = [];
+  for (const { id, at } of list) {
+    if (!at) {
+      setDue(id, day);
+      continue;
+    }
+    const m = (state.taskMeta['g:' + id] = { ...(state.taskMeta['g:' + id] || {}) });
+    const was = m.plan;
+    planCopy(m, day, at, (was && was.mins) || m.mins || 30);
+    keepPattern(id, was);
+    plannedByHand(id);
+    placed.push(id);
+  }
+  if (!placed.length) return;
+  settleDay(day, placed, false, { before });
+  for (const id of placed) {
+    const t = today.open.find((x) => x.id === id);
+    if (!state.taskMeta['g:' + id].plan || t.due === day) continue; // no room left: it came off the calendar
+    followDue(id);
+    editTask(id, { due: day });
+  }
+}
+// To a list, in the order they're in: after `previous` (null: first), or, with
+// none given, at its end, leaving the ones already there where they are.
+function placeAll(ids, list, previous) {
+  if (!isShownList(list)) return;
+  let prev = previous;
+  if (previous === undefined) {
+    ids = ids.filter((id) => listFor(id) !== list);
+    prev = (today.open.filter((t) => listFor(t.id) === list).pop() || {}).id || null;
+  }
+  for (const id of ids) placeTask(id, list, prev), (prev = id);
+}
+const BULK = {
+  day: (ids, { day }) => {
+    if (!day) return ids.forEach((id) => setDue(id, null));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < localDate()) return;
+    const at = (id) => withPlan({ id }).at;
+    placeOn(day, ids.filter((id) => taskDay(today.open.find((t) => t.id === id)) !== day).map((id) => ({ id, at: at(id) })));
+  },
+  // One after another from a time. Past midnight: that day, without a time.
+  time: (ids, { day, at }) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < localDate() || !/^\d{2}:\d{2}$/.test(at)) return;
+    let t = atOn(day, at).getTime();
+    placeOn(
+      day,
+      ids.map((id) => {
+        const m = state.taskMeta['g:' + id] || {};
+        const s = new Date(t);
+        t += ((m.plan && m.plan.mins) || m.mins || 30) * 60e3;
+        return { id, at: localDate(s) === day ? hmOf(s) : null };
+      })
+    );
+  },
+  unplan: (ids) => {
+    for (const id of ids) {
+      const m = state.taskMeta['g:' + id];
+      plannedByHand(id);
+      if (m) delete m.plan, delete m.goal;
+    }
+  },
+  mins: (ids, { mins }) => ids.forEach((id) => editDetail(id, { mins })),
+  repeat: (ids, { repeat }) => ids.forEach((id) => editDetail(id, { repeat })),
+  type: (ids, { type }) => ids.forEach((id) => setType(id, type)),
+  pinned: (ids, { pinned }) => {
+    for (const id of ids) {
+      const m = (state.taskMeta['g:' + id] = state.taskMeta['g:' + id] || {});
+      if (pinned) m.pinned = true;
+      else delete m.pinned;
+    }
+  },
+  list: (ids, { list, previous }) => placeAll(ids, list, typeof previous === 'string' ? rid(previous) : previous),
+  // A moment apart, so they keep one order in Done.
+  done: (ids) => {
+    const t = Date.now() - ids.length;
+    ids.forEach((id, i) => completeNow(id, new Date(t + i).toISOString()));
+  },
+  duplicate: (ids) => ids.forEach(quickDuplicate),
+  archive: (ids) => ids.forEach(archiveTask),
+  // following: repeating ones go for good; else they skip to their next date.
+  delete: (ids, { following }) => ids.forEach((id) => (!following && (state.taskMeta['g:' + id] || {}).repeat && skipRepeat(id)) || deleteNow(id)),
+};
+ipcMain.handle('tasks:bulk', (_e, rawIds, action, v) => {
+  const want = new Set((Array.isArray(rawIds) ? rawIds : []).map(rid));
+  const ids = today.open.map((t) => t.id).filter((id) => want.has(id));
+  if (client && state.google.listId && ids.length && Object.hasOwn(BULK, action)) {
+    batching = true;
+    try {
+      BULK[action](ids, v || {});
+    } finally {
+      batching = false;
+    }
+    store.save(state);
+  }
   push();
   return snapshot();
 });
@@ -3996,10 +4117,10 @@ function setStatus(id, status, completed) {
   const lst = listFor(id);
   toGoogle((c) => c.patch(lst, rid(id), status === 'completed' ? { status } : { status, completed: null }), h.sent, h.failed);
 }
-function completeNow(id) {
+function completeNow(id, at = nowIso()) {
   if (!client || !state.google.listId || !id) return false;
+  doneAt.set(id, at);
   const t = today.open.find((x) => x.id === id);
-  const at = nowIso();
   if (t) {
     const d = { ...t, completed: at };
     today = { ...today, open: today.open.filter((x) => x.id !== id), done: [d, ...today.done], recent: [d, ...(today.recent || [])] };

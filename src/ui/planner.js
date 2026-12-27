@@ -8,7 +8,8 @@
 const HOUR = 48; // px per hour
 const SNAP = 15; // minutes
 let suDrag = null;
-// Ctrl / ⌘ + click on planned blocks: a group, moved together by dragging any one of them.
+// Ctrl / ⌘ + click on planned blocks, or on rows in Tasks: a group, moved together
+// by dragging any one of them, changed together from a right-click (bulkEdit).
 const suSel = new Set();
 function toggleSel(id) {
   if (suSel.has(id)) suSel.delete(id);
@@ -22,6 +23,47 @@ function clearSel() {
 }
 function paintSel() {
   document.querySelectorAll('.su-block.is-plan[data-task]').forEach((b) => b.classList.toggle('is-selected', suSel.has(b.dataset.task)));
+  document.querySelectorAll('.su-board li[data-pick]').forEach((b) => b.classList.toggle('is-picked', suSel.has(b.dataset.pick)));
+}
+// A state came in: what's picked follows ids Google replaced, and drops what's gone.
+function keepSel() {
+  if (!suSel.size) return;
+  const open = new Set(S.today.open.map((t) => t.id));
+  const ids = [...suSel].map((id) => {
+    for (let i = 0; i < 5 && !open.has(id) && (S.newIds || {})[id]; i++) id = S.newIds[id];
+    return id;
+  });
+  suSel.clear();
+  for (const id of ids) if (open.has(id)) suSel.add(id);
+}
+// A row in Tasks: Ctrl + click picks it, Shift + click everything from the last
+// one picked in its column; right-click on one of several edits them all.
+let pickFrom = null;
+function pickable(li, t) {
+  li.dataset.pick = t.id;
+  li.classList.toggle('is-picked', suSel.has(t.id));
+  li.addEventListener('click', (e) => {
+    if (e.target.closest('input')) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const rows = [...li.parentElement.querySelectorAll('li[data-pick]')].map((x) => x.dataset.pick);
+      const a = rows.indexOf(pickFrom);
+      const b = rows.indexOf(t.id);
+      if (e.shiftKey && a >= 0) rows.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((id) => suSel.add(id));
+      else if (suSel.has(t.id)) suSel.delete(t.id);
+      else suSel.add(t.id);
+      pickFrom = t.id;
+      paintSel();
+    } else if (!e.target.closest('button')) clearSel(); // a plain click opens it, as ever
+  }, true);
+  li.addEventListener('contextmenu', (e) => {
+    if (suSel.size > 1 && suSel.has(t.id)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      bulkEdit({ x: e.clientX, y: e.clientY });
+    } else clearSel();
+  }, true);
 }
 let suDraft = null; // an open "new task here" field: re-renders wait for it
 let suSheet = null; // { type: 'task', id } | { type: 'break', id } | { type: 'structure' } | { type: 'saved' }
@@ -489,6 +531,8 @@ function renderSetup() {
   }
   if (!S || suDrag || suDraft || rowDrag) return;
   if (planTab === 'tasks' && document.querySelector('.od .od-date')) return; // picking a new day
+  keepSel();
+  if (bulkPaint) bulkPaint();
   if (document.querySelector('#su-days .bl-menu')) return; // a right-click menu is open: a sync would take it away
   renderNowStrip();
   paintClearDone();
@@ -694,6 +738,7 @@ function blockMenu(blk, t, e) {
     items.push(['Details', () => ((suSheet = { type: 'task', id: t.id }), renderSetup())]);
     // It, or everything picked with Ctrl + click, into Saved.
     const ids = suSel.has(t.id) ? [...suSel] : [t.id];
+    if (ids.length > 1) items.push([`Edit ${ids.length} tasks`, () => bulkEdit({ x: e.clientX, y: e.clientY })]);
     items.push([ids.length > 1 ? `Save ${ids.length} tasks` : 'Save', () => saveNew({ ids }, ids.length > 1 ? 'Group' : t.title)]);
   }
   items.push(['Delete', async () => { if ((await deleteTask(t)) && suSheet && suSheet.id === t.id) (suSheet = null), render(); }]);
@@ -1390,6 +1435,7 @@ function tasksList(opts = {}) {
     const today = tp && new Date(tp.start).toDateString() === new Date().toDateString();
     li.append(n, check, mainCol, el('span', 'd', (m.repeat ? '↻ ' : '') + ((active && worked(t)) || (today ? hLen(tp.mins) : when(t)))));
     if (opts.inMain && !done) renameOnClick(name, t);
+    if (!done && opts.board) pickable(li, t);
     if (!done) li.addEventListener('contextmenu', (e) => !e.target.closest('input') && dropMenu(name, t, e, opts.inMain ? mainCol : null));
     if (done) {
       const x = el('button', 'act su-tasks__clear', '×');
@@ -1644,6 +1690,7 @@ function tasksBoard() {
   if (archived.length && sideOn('archive')) cols.append(archiveCol(archived));
   for (const li of cols.querySelectorAll('li[data-id]')) li.addEventListener('pointerdown', (e) => beginBoardDrag(e, li, cols));
   box.append(cols);
+  box.addEventListener('click', (e) => !e.target.closest('li[data-pick], button, input') && clearSel());
   return box;
 }
 
@@ -1695,6 +1742,7 @@ function overdueCol(tasks) {
   );
   for (const t of tasks) {
     const li = el('li', 'od-row');
+    pickable(li, t);
     const check = el('button', 'check');
     check.setAttribute('aria-label', 'Done');
     check.title = 'Done';
@@ -1770,7 +1818,9 @@ function archiveCol(items) {
 // travel is still a click.
 function beginBoardDrag(e, li, cols) {
   if (e.button !== 0 || rowDrag || e.target.closest('button, input, .su-tasks__n.is-edit')) return;
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return; // picking
   const id = li.dataset.id;
+  const group = suSel.size > 1 && suSel.has(id); // one of several picked: all of them move
   const x0 = e.clientX;
   const y0 = e.clientY;
   let at = { x: x0, y: y0 };
@@ -1787,7 +1837,7 @@ function beginBoardDrag(e, li, cols) {
     ghost.style.transform = `translate(${at.x - x0}px, ${at.y - y0}px)`;
     const col = colOf();
     for (const c of cols.children) c.classList.toggle('is-over', c === col);
-    const rows = [...col.querySelectorAll('li[data-id]')].filter((r) => r !== li);
+    const rows = [...col.querySelectorAll('li[data-id]')].filter((r) => r !== li && !(group && suSel.has(r.dataset.id)));
     let i = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return at.y < b.top + b.height / 2; });
     if (i < 0) i = rows.length;
     const prev = i ? rows[i - 1] : null;
@@ -1819,8 +1869,9 @@ function beginBoardDrag(e, li, cols) {
     ghost.classList.add('bl-ghost', 'su-board__ghost');
     Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
     line = el('div', 'su-board__line');
+    if (group) ghost.append(el('span', 'su-board__many', String(suSel.size)));
     document.body.append(ghost, line);
-    li.classList.add('is-placeholder');
+    for (const r of cols.querySelectorAll('li[data-id]')) if (r === li || (group && suSel.has(r.dataset.id))) r.classList.add('is-placeholder');
     cols.classList.add('is-dragging');
     raf = requestAnimationFrame(step);
   };
@@ -1848,12 +1899,12 @@ function beginBoardDrag(e, li, cols) {
     line.remove();
     const mates = [...li.parentElement.querySelectorAll('li[data-id]')];
     const was = mates[mates.indexOf(li) - 1];
-    const same = target && target.list === li.closest('.su-board__col').dataset.list && target.previous === (was ? was.dataset.id : null);
+    const same = !group && target && target.list === li.closest('.su-board__col').dataset.list && target.previous === (was ? was.dataset.id : null);
     try {
-      if (commit && target && !same) S = (await api.placeTask(id, target.list, target.previous)) || S;
+      if (commit && target && !same) S = (await (group ? api.bulk([...suSel], 'list', target) : api.placeTask(id, target.list, target.previous))) || S;
     } catch {}
     ghost.remove();
-    li.classList.remove('is-placeholder');
+    for (const r of cols.querySelectorAll('.is-placeholder')) r.classList.remove('is-placeholder');
     cols.classList.remove('is-dragging');
     for (const c of cols.children) c.classList.remove('is-over');
     rowDrag = null;
@@ -2714,7 +2765,7 @@ function selectBox(items, value, onPick, { display = null, mark = false } = {}) 
 }
 function openMenu(btn, items, value, onPick) {
   closeMenu();
-  const host = btn.closest('#su-sheet, .ty-box') || document.body;
+  const host = btn.closest('#su-sheet, .ty-box, .bulk-pop') || document.body;
   const menu = el('div', 'su-menu');
   menu.setAttribute('role', 'listbox');
   menu.owner = btn;
@@ -2760,7 +2811,8 @@ function openMenu(btn, items, value, onPick) {
   menu.style.right = Math.max(8, hr.right - br.right) + 'px';
   menu.style.top = top + 'px';
   const mh = menu.offsetHeight;
-  if (br.bottom + 6 + mh > hr.bottom - 8 && br.top - hr.top > mh + 6) menu.style.top = br.top - hr.top + host.scrollTop - 6 - mh + 'px';
+  const free = host.matches('.bulk-pop'); // nothing cuts it off but the window
+  if (br.bottom + 6 + mh > (free ? innerHeight : hr.bottom) - 8 && br.top - (free ? 0 : hr.top) > mh + 6) menu.style.top = br.top - hr.top + host.scrollTop - 6 - mh + 'px';
   menu.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), moveIn(menu, e.key === 'ArrowDown' ? 1 : -1);
     else if (e.key === 'Escape') e.stopPropagation(), closeMenu(), btn.focus();
@@ -3331,7 +3383,7 @@ function renderSheet() {
 }
 
 // A day as a dropdown: the next seven, any other from a date picker, or none.
-function dayBox(value, onPick) {
+function dayBox(value, onPick, display = null) {
   const label = (k) => (k === S.todayDate ? 'Today' : k === ld(dateAt(S.todayDate, 36 * 60)) ? 'Tomorrow' : shortDay.format(dateAt(k, 12 * 60)));
   const next = [0, 1, 2, 3, 4, 5, 6].map((i) => ld(dateAt(S.todayDate, (i * 24 + 12) * 60)));
   const wrap = el('span', 'su-daybox');
@@ -3339,13 +3391,127 @@ function dayBox(value, onPick) {
   Object.assign(other, { type: 'date', min: S.todayDate, value: value || '', tabIndex: -1 });
   other.setAttribute('aria-hidden', 'true');
   other.addEventListener('change', () => other.value >= S.todayDate && onPick(other.value));
+  if (display) value = undefined; // several days: none is ticked
   const pick = (v) => {
     if (v !== 'other') return onPick(v);
     try { other.showPicker(); } catch { other.focus(); }
   };
-  const box = selectBox([...next.map((k) => ({ v: k, label: label(k) })), { v: 'other', label: 'Other date' }, { sep: true }, { v: null, label: 'No day' }], value, pick, { display: value ? label(value) : 'No day' });
+  const box = selectBox([...next.map((k) => ({ v: k, label: label(k) })), { v: 'other', label: 'Other date' }, { sep: true }, { v: null, label: 'No day' }], value, pick, { display: display || (value ? label(value) : 'No day') });
   wrap.append(other, box);
   return wrap;
+}
+
+// ---------- Several tasks at once ----------
+// A small pop-up at the pointer with what makes sense for all of them. Each
+// change is saved as it's picked and the pop-up stays for the next one; values
+// they don't share read Mixed. The actions at the bottom close it.
+let bulkPaint = null; // redraws the open pop-up
+function bulkEdit(at) {
+  document.querySelectorAll('.adj-pop, .bulk-pop').forEach((x) => x.remove());
+  const pop = el('div', 'bulk-pop');
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'Edit tasks');
+  let sure = false; // Delete asks once, in its own button
+  const close = () => {
+    closeMenu();
+    pop.remove();
+    bulkPaint = null;
+    document.removeEventListener('pointerdown', away, true);
+    document.removeEventListener('keydown', key, true);
+  };
+  const away = (e) => !pop.contains(e.target) && close();
+  const key = (e) => {
+    if (e.key !== 'Escape' || suMenu) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  };
+  const set = async (action, v) => {
+    S = await api.bulk([...suSel], action, v);
+    render();
+  };
+  const last = async (action, v) => {
+    const ids = [...suSel];
+    close();
+    clearSel();
+    S = await api.bulk(ids, action, v);
+    render();
+  };
+  const paint = () => {
+    const typing = pop.contains(document.activeElement) && document.activeElement.matches('input');
+    if (typing || (suMenu && pop.contains(suMenu))) return;
+    const ts = S.today.open.filter((t) => suSel.has(t.id));
+    if (!ts.length) return close();
+    const sig = JSON.stringify([ts.map((t) => [t.id, t.due, t.list, metaOf('g:' + t.id)]), S.shownLists, S.taskTypes, sure]);
+    if (pop.dataset.sig === sig) return;
+    pop.dataset.sig = sig;
+    // The value all of them have, or Mixed.
+    const shared = (f) => {
+      const vs = new Set(ts.map((t) => JSON.stringify(f(t, metaOf('g:' + t.id)) ?? null)));
+      return vs.size === 1 ? { v: JSON.parse([...vs][0]), display: null } : { v: undefined, display: 'Mixed' };
+    };
+    const props = el('div', 'su-props');
+    const day = shared((t, m) => (m.plan ? ld(new Date(m.plan.start)) : t.due));
+    props.append(propRow('Day', dayBox(day.v, (v) => set('day', { day: v }), day.display)));
+    const time = el('input', 'su-time-in');
+    time.type = 'time';
+    const starts = ts.map((t) => planOf('g:' + t.id)).filter(Boolean).map((p) => new Date(p.start));
+    if (day.v && starts.length === ts.length) time.value = hhmmOf(Math.min(...starts.map((d) => d.getHours() * 60 + d.getMinutes())));
+    time.title = 'One after another, from this time';
+    time.setAttribute('aria-label', time.title);
+    onCommit(time, (v) => set('time', { day: day.v && day.v >= S.todayDate ? day.v : S.todayDate, at: v }));
+    props.append(propRow('From', time));
+    const len = shared((t, m) => (m.plan && m.plan.mins) || m.mins || 30);
+    const lens = [...new Set([...LENGTHS.map(([v]) => v), 240, ...(len.v ? [len.v] : [])])].sort((x, y) => x - y).map((v) => ({ v, label: hLenShort(v) }));
+    props.append(propRow('Length', selectBox(lens, len.v, (v) => set('mins', { mins: v }), len)));
+    const types = S.taskTypes || [];
+    const type = shared((t, m) => (types.some((x) => x.id === m.type) ? m.type : null));
+    props.append(propRow('Type', selectBox([{ v: null, label: 'None' }, ...(types.length ? [{ sep: true }] : []), ...types.map((x) => ({ v: x.id, label: x.name, meta: hLenShort(x.mins) })), { sep: true }, { input: true, placeholder: 'New type', onEnter: (v) => set('type', { type: v }) }], type.v, (v) => set('type', { type: v }), type)));
+    const rep = shared((t, m) => m.repeat);
+    if (rep.v && typeof rep.v === 'object') rep.display = repeatLabel(rep.v, S.todayDate);
+    props.append(propRow('Repeat', selectBox([{ v: null, label: 'Never' }, { v: 'daily', label: 'Daily' }, { v: 'weekdays', label: 'Weekdays' }, { v: 'weekly', label: 'Weekly' }], rep.v, (v) => set('repeat', { repeat: v }), rep)));
+    const lists = S.shownLists || [];
+    if (lists.length > 1) {
+      const list = shared((t) => t.list || S.mainListId);
+      props.append(propRow('List', selectBox(lists.map((l) => ({ v: l.id, label: l.name })), list.v, (v) => set('list', { list: v }), list)));
+    }
+    if (feat('fit')) {
+      const all = ts.every((t) => metaOf('g:' + t.id).pinned);
+      props.append(propRow('Stays put', switchBox(all, (v) => set('pinned', { pinned: v }), 'Stays put')));
+    }
+    const acts = el('div', 'bulk-pop__acts');
+    const act = (label, fn, cls = '') => {
+      const b = el('button', 'su-btn' + cls, label);
+      b.addEventListener('click', fn);
+      acts.append(b);
+      return b;
+    };
+    act('Done', () => last('done'));
+    act('Duplicate', () => last('duplicate'));
+    act('Save', () => { const ids = [...suSel]; close(); saveNew({ ids }, 'Group'); });
+    act('Unplan', () => set('unplan')).disabled = !starts.length;
+    act('Archive', () => last('archive'));
+    act(sure ? `Delete ${ts.length}?` : 'Delete', async () => {
+      if (!sure) return (sure = true), paint();
+      if (!ts.some((t) => metaOf('g:' + t.id).repeat)) return last('delete');
+      close();
+      const scope = await askChoice('Delete repeating tasks', [['This one', 'one'], ['This and following', 'all']]);
+      if (scope) last('delete', { following: scope === 'all' });
+    }, sure ? ' is-sure' : '');
+    pop.replaceChildren(el('span', 'bulk-pop__n', ts.length === 1 ? '1 task' : `${ts.length} tasks`), props, acts);
+  };
+  document.body.append(pop);
+  bulkPaint = paint;
+  paint();
+  // At the pointer, kept inside the window.
+  const r = pop.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(at.x, innerWidth - r.width - 8)) + 'px';
+  pop.style.top = Math.max(8, Math.min(at.y + 4, innerHeight - r.height - 8)) + 'px';
+  setTimeout(() => {
+    if (!pop.isConnected) return;
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key, true);
+  }, 0);
 }
 
 // ---------- Saved: a day or a group of tasks, kept to use again ----------

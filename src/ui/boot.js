@@ -18,6 +18,7 @@ function render() {
 document.querySelectorAll('.su-tab').forEach((b) =>
   b.addEventListener('click', () => {
     planTab = b.dataset.tab;
+    clearSel();
     renderSetup();
     setTimeout(scrollSetupToNow, 50);
   })

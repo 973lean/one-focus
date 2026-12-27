@@ -1,6 +1,14 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.111', date: '27 Dec 2026', items: [
+    'Planner → Tasks: Ctrl + click picks several tasks (Shift + click picks everything in between), in any list. Right-click one to change them all: day, length, type, repeat, list, stays put',
+    'From lays them out one after another from the time you set',
+    'Also for all of them at once: Done, Duplicate, Save, Unplan, Archive, Delete',
+    'Drag one of the picked tasks and they all move, to another spot or another list',
+    'Week and Today: right-click a group picked with Ctrl + click → Edit',
+    'Fixed: Escape lets go of picked tasks instead of closing the Planner',
+  ]},
   { v: '0.110', date: '27 Dec 2026', items: [
     'Planner details: Day and Time are fields now, so you can plan a task, or move it, right from the pane',
     'Planner → Tasks: a task opens as a pop-up in the middle. Switch between pop-up and side at its top right, or in Settings → Planner, separately for Tasks and for Today and Week',

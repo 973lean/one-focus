@@ -90,7 +90,7 @@ document.addEventListener('keydown', (e) => {
   // Planner window: Escape closes the details panel (handled there), then
   // Settings, then the window itself. It never shows the hidden Now screen.
   if (setupMode) {
-    if (typeof suSheet !== 'undefined' && suSheet) return;
+    if (typeof suSheet !== 'undefined' && (suSheet || suSel.size)) return; // or lets go of what's picked
     if (view === 'settings') return setView('setup');
     return api.windowAction('close');
   }

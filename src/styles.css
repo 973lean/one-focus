@@ -2209,8 +2209,8 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .su-menu__opt.is-on { color: var(--fg); }
 .su-menu__opt.is-on .ok { visibility: visible; }
 .su-menu__sep { height: 1px; margin: 5px 6px; background: var(--hairline); }
-.su-sheet .su-menu .su-menu__input { display: block; width: 100%; height: 32px; margin: 0; padding: 0 10px; font: inherit; font-size: 13px; color: var(--fg); background: none; border: 0; border-radius: 6px; outline: none; }
-.su-sheet .su-menu .su-menu__input:focus { background: rgba(245, 245, 244, 0.05); }
+:is(.su-sheet, .bulk-pop) .su-menu .su-menu__input { display: block; width: 100%; height: 32px; margin: 0; padding: 0 10px; font: inherit; font-size: 13px; color: var(--fg); background: none; border: 0; border-radius: 6px; outline: none; }
+:is(.su-sheet, .bulk-pop) .su-menu .su-menu__input:focus { background: rgba(245, 245, 244, 0.05); }
 .su-menu__input::placeholder { color: var(--fg-tertiary); }
 /* Switch */
 .su-switch { position: relative; width: 36px; height: 20px; flex: none; padding: 0; border: 0; border-radius: 999px; background: rgba(245, 245, 244, 0.12); cursor: pointer; transition: background var(--dur) var(--ease); }
@@ -2305,13 +2305,13 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .su-day.is-list.has-foot .su-list { padding-bottom: 60px; }
 
 /* Day and time in the details pane; the same time field in Saved. */
-.su-sheet .su-time-in { width: auto; height: 30px; margin: 0; padding: 0 8px; font-size: 13px; color: var(--fg); background: rgba(245, 245, 244, 0.05); border: 1px solid transparent; border-radius: 8px; }
-.su-sheet .su-time-in:hover { background: rgba(245, 245, 244, 0.08); }
-.su-sheet .su-time-in:focus { border-color: var(--hairline); }
-.su-sheet .su-time-in::-webkit-calendar-picker-indicator { margin-left: 4px; padding: 0; opacity: 0.35; }
+:is(.su-sheet, .bulk-pop) .su-time-in { width: auto; height: 30px; margin: 0; padding: 0 8px; font-size: 13px; color: var(--fg); background: rgba(245, 245, 244, 0.05); border: 1px solid transparent; border-radius: 8px; }
+:is(.su-sheet, .bulk-pop) .su-time-in:hover { background: rgba(245, 245, 244, 0.08); }
+:is(.su-sheet, .bulk-pop) .su-time-in:focus { border-color: var(--hairline); }
+:is(.su-sheet, .bulk-pop) .su-time-in::-webkit-calendar-picker-indicator { margin-left: 4px; padding: 0; opacity: 0.35; }
 .su-prop__to { font-size: 13px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .su-daybox { position: relative; display: inline-flex; }
-.su-sheet .su-daybox__date { position: absolute; right: 0; bottom: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; color-scheme: dark; }
+:is(.su-sheet, .bulk-pop) .su-daybox__date { position: absolute; right: 0; bottom: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; color-scheme: dark; }
 
 /* Saved pane (Planner): Structure's layout, a little wider for the task rows. */
 .su-sheet.is-saved { width: 420px; }
@@ -2347,3 +2347,15 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .is-modal .su-acts__grid { display: flex; }
 .is-modal .su-acts__grid .su-btn { flex: 1; }
 .su-sheet.is-modal::-webkit-scrollbar-track { margin: 16px 0; }
+
+/* Several tasks picked in Planner → Tasks, and the pop-up that edits them. */
+.su-board li.is-picked, .su-board li.is-picked:hover { background: rgba(245, 245, 244, 0.09); }
+.su-board li[data-pick] { user-select: none; }
+.su-board__many { flex: none; min-width: 20px; height: 20px; padding: 0 6px; display: grid; place-items: center; font-size: 11px; color: var(--bg); background: var(--fg); border-radius: 999px; }
+.bulk-pop { position: fixed; z-index: 60; width: 300px; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; background: var(--bg); border: 1px solid var(--hairline); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); animation: bl-menu-in 120ms var(--ease); -webkit-app-region: no-drag; }
+.bulk-pop__n { font-size: 15px; font-weight: 500; color: var(--fg); font-variant-numeric: tabular-nums; }
+.bulk-pop .su-prop { min-height: 42px; }
+.bulk-pop__acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bulk-pop__acts .su-btn { height: 34px; padding: 0 6px; }
+.bulk-pop__acts .su-btn:disabled { opacity: 0.35; pointer-events: none; }
+.bulk-pop__acts .su-btn.is-sure { color: var(--bg); background: var(--fg); }
