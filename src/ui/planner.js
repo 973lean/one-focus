@@ -530,7 +530,7 @@ function renderSetup() {
     return !suDrag && !suDraft && render();
   }
   if (!S || suDrag || suDraft || rowDrag) return;
-  if (planTab === 'tasks' && document.querySelector('.od .od-date')) return; // picking a new day
+  if (suMenu && suMenu.matches('.cal') && !suMenu.owner.closest('#su-sheet, .bulk-pop')) return; // picking a new day for a row
   keepSel();
   if (bulkPaint) bulkPaint();
   if (document.querySelector('#su-days .bl-menu')) return; // a right-click menu is open: a sync would take it away
@@ -1759,7 +1759,7 @@ function overdueCol(tasks) {
       openBlMenu(move, [
         ['Tomorrow', () => day(localDay(plus(1)))],
         [shortDay.format(mon), () => day(localDay(mon))],
-        ['Pick a date', () => pickDay(li, day)],
+        ['Pick a date', () => openCal(li, t.due, day)],
       ]);
     });
     move.classList.add('od-menu'); // a second click closes its menu
@@ -1770,35 +1770,6 @@ function overdueCol(tasks) {
     ul.append(li);
   }
   return col;
-}
-// A date field in the row's place for its actions; Escape or a click away leaves it.
-function pickDay(li, set) {
-  const i = el('input', 'od-date');
-  i.type = 'date';
-  i.min = todayKey();
-  let done = false;
-  const close = (v) => {
-    if (done) return;
-    done = true;
-    i.remove();
-    if (v && v >= todayKey()) set(v);
-    else renderSetup();
-  };
-  // Typed dates change with every digit: those wait for Enter or leaving the field.
-  let typed = false;
-  i.addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    typed = true;
-    if (e.key === 'Enter') close(i.value);
-    if (e.key === 'Escape') close('');
-  });
-  i.addEventListener('change', () => !typed && close(i.value));
-  i.addEventListener('blur', () => close(i.value));
-  i.addEventListener('click', (e) => e.stopPropagation());
-  li.classList.add('is-picking');
-  li.append(i);
-  i.focus();
-  try { i.showPicker(); } catch {}
 }
 function archiveCol(items) {
   const { col, ul } = sideCol('archive', 'Archive', items.length);
@@ -2743,9 +2714,96 @@ let suMenu = null;
 function closeMenu() {
   if (!suMenu) return;
   const owner = suMenu.owner;
+  const gone = suMenu.gone;
   suMenu.remove();
   suMenu = null;
   if (owner && owner.isConnected) owner.setAttribute('aria-expanded', 'false');
+  if (gone) gone();
+}
+// The calendar: a month at a time, under whatever opened it (above, with no
+// room below). The Planner's one way to pick a date; days gone by are off.
+function openCal(anchor, value, onPick) {
+  closeMenu();
+  const min = S.todayDate;
+  let at = value && value > min ? value : min; // the day the arrow keys are on
+  const box = el('div', 'su-menu cal');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Pick a date');
+  box.tabIndex = -1;
+  box.owner = anchor;
+  const title = el('span', 'cal__m');
+  const step = (n, label, d) => {
+    const b = el('button', 'cal__nav');
+    b.setAttribute('aria-label', label);
+    b.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}"/></svg>`;
+    b.addEventListener('click', () => month(n));
+    return b;
+  };
+  const prev = step(-1, 'Month before', 'M7.25 3.5 4.75 6l2.5 2.5');
+  const next = step(1, 'Next month', 'M4.75 3.5 7.25 6l-2.5 2.5');
+  const head = el('div', 'cal__head');
+  head.append(title, prev, next);
+  const grid = el('div', 'cal__grid');
+  const go = (k) => ((at = k < min ? min : k), paint());
+  // Same day of the next month, or its last one.
+  const month = (n) => {
+    const d = dateAt(at, 720);
+    const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0);
+    go(ld(new Date(last.getFullYear(), last.getMonth(), Math.min(d.getDate(), last.getDate()))));
+  };
+  const paint = () => {
+    const d = dateAt(at, 720);
+    const [y, m] = [d.getFullYear(), d.getMonth()];
+    title.textContent = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    prev.disabled = at.slice(0, 7) <= min.slice(0, 7);
+    const cells = [...'SMTWTFS'].map((x) => el('span', 'cal__w', x));
+    for (let i = new Date(y, m, 1).getDay(); i > 0; i--) cells.push(el('span'));
+    for (let i = 1; i <= new Date(y, m + 1, 0).getDate(); i++) {
+      const k = ld(new Date(y, m, i));
+      const b = el('button', 'cal__d' + (k === value ? ' is-on' : '') + (k === min ? ' is-today' : ''), String(i));
+      b.disabled = k < min;
+      b.dataset.day = k;
+      b.tabIndex = k === at ? 0 : -1;
+      b.setAttribute('aria-label', dateAt(k, 720).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
+      if (k === value) b.setAttribute('aria-current', 'date');
+      b.addEventListener('click', () => (closeMenu(), k !== value && onPick(k)));
+      cells.push(b);
+    }
+    grid.replaceChildren(...cells);
+  };
+  box.addEventListener('click', (e) => e.stopPropagation());
+  box.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeMenu();
+      return anchor.isConnected && anchor.focus();
+    }
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (by) go(ld(dateAt(at, by * 1440 + 720)));
+    else if (e.key === 'PageUp' || e.key === 'PageDown') month(e.key === 'PageUp' ? -1 : 1);
+    else return;
+    e.preventDefault();
+    grid.querySelector('[tabindex="0"]').focus();
+  });
+  paint();
+  box.append(head, grid);
+  document.body.append(box);
+  const r = anchor.getBoundingClientRect();
+  const [w, h] = [box.offsetWidth, box.offsetHeight];
+  const y = r.bottom + 6 + h <= innerHeight - 8 || r.top < h + 14 ? r.bottom + 6 : r.top - 6 - h;
+  box.style.left = Math.max(8, Math.min(anchor.matches('.sv-day') ? r.left : r.right - w, innerWidth - w - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px';
+  suMenu = box;
+  box.gone = () => setTimeout(render, 0); // whatever came in while it was open
+  anchor.setAttribute('aria-expanded', 'true');
+  grid.querySelector('[tabindex="0"]').focus({ preventScroll: true });
+}
+// "+ Date" at the end of a row of dates.
+function addDate(cls, onPick) {
+  const b = el('button', cls, '+ Date');
+  b.addEventListener('click', (e) => (e.stopPropagation(), suMenu && suMenu.owner === b ? closeMenu() : openCal(b, null, onPick)));
+  return b;
 }
 function selectBox(items, value, onPick, { display = null, mark = false } = {}) {
   const b = el('button', 'su-select');
@@ -2911,7 +2969,7 @@ function renderSheet() {
   sheet.paintItems = null;
   sheet.dataset.for = JSON.stringify(suSheet);
   sheet.replaceChildren();
-  suMenu = null; // went with the old content
+  closeMenu(); // went with the old content
   sheet.hidden = false;
   sheet.classList.toggle('is-structure', suSheet.type === 'structure' || suSheet.type === 'saved');
   sheet.classList.toggle('is-saved', suSheet.type === 'saved');
@@ -3314,17 +3372,7 @@ function renderSheet() {
     c.append(x);
     dateBox.append(c);
   }
-  const pick = el('input', 'ds-pick');
-  pick.type = 'date';
-  pick.min = S.todayDate;
-  pick.title = 'Add a date';
-  pick.addEventListener('change', () => {
-    const v = pick.value;
-    if (!v) return;
-    pick.blur();
-    save((r) => ({ dates: { ...r.dates, [v]: cur } }));
-  });
-  dateBox.append(pick);
+  dateBox.append(addDate('sv-day', (v) => save((r) => ({ dates: { ...r.dates, [v]: cur } }))));
 
   const parts = [sheetTop(el('span', 'su-sheet__name', 'Structure')), chips];
   if (cur !== 'off') {
@@ -3386,19 +3434,13 @@ function renderSheet() {
 function dayBox(value, onPick, display = null) {
   const label = (k) => (k === S.todayDate ? 'Today' : k === ld(dateAt(S.todayDate, 36 * 60)) ? 'Tomorrow' : shortDay.format(dateAt(k, 12 * 60)));
   const next = [0, 1, 2, 3, 4, 5, 6].map((i) => ld(dateAt(S.todayDate, (i * 24 + 12) * 60)));
-  const wrap = el('span', 'su-daybox');
-  const other = el('input', 'su-daybox__date');
-  Object.assign(other, { type: 'date', min: S.todayDate, value: value || '', tabIndex: -1 });
-  other.setAttribute('aria-hidden', 'true');
-  other.addEventListener('change', () => other.value >= S.todayDate && onPick(other.value));
   if (display) value = undefined; // several days: none is ticked
   const pick = (v) => {
     if (v !== 'other') return onPick(v);
-    try { other.showPicker(); } catch { other.focus(); }
+    openCal(box, value || null, onPick);
   };
   const box = selectBox([...next.map((k) => ({ v: k, label: label(k) })), { v: 'other', label: 'Other date' }, { sep: true }, { v: null, label: 'No day' }], value, pick, { display: display || (value ? label(value) : 'No day') });
-  wrap.append(other, box);
-  return wrap;
+  return box;
 }
 
 // ---------- Several tasks at once ----------
@@ -3419,7 +3461,7 @@ function bulkEdit(at) {
     document.removeEventListener('pointerdown', away, true);
     document.removeEventListener('keydown', key, true);
   };
-  const away = (e) => !pop.contains(e.target) && close();
+  const away = (e) => !pop.contains(e.target) && !e.target.closest('.cal') && close();
   const key = (e) => {
     if (e.key !== 'Escape' || suMenu) return;
     e.preventDefault();
@@ -3439,7 +3481,7 @@ function bulkEdit(at) {
   };
   const paint = () => {
     const typing = pop.contains(document.activeElement) && document.activeElement.matches('input');
-    if (typing || (suMenu && pop.contains(suMenu))) return;
+    if (typing || (suMenu && pop.contains(suMenu.owner))) return;
     const ts = S.today.open.filter((t) => suSel.has(t.id));
     if (!ts.length) return close();
     const sig = JSON.stringify([ts.map((t) => [t.id, t.due, t.list, metaOf('g:' + t.id)]), S.shownLists, S.taskTypes, sure]);
@@ -3643,20 +3685,7 @@ function savedSheet(sheet) {
     b.addEventListener('click', () => act('date', { day: k, on: true }));
     dates.append(b);
   }
-  const pick = el('input', 'ds-pick');
-  Object.assign(pick, { type: 'date', min: S.todayDate, title: 'Add to a date' });
-  // Typed dates change with every digit: those wait for Enter or leaving the field.
-  let typed = false;
-  const go = () => {
-    const v = pick.value;
-    pick.value = '';
-    pick.blur();
-    if (v >= S.todayDate && sv.laid[v] !== 'date') act('date', { day: v, on: true });
-  };
-  pick.addEventListener('keydown', (e) => (e.key === 'Enter' ? go() : (typed = true)));
-  pick.addEventListener('change', () => !typed && go());
-  pick.addEventListener('blur', () => typed && pick.value && go());
-  dates.append(pick);
+  dates.append(addDate('sv-day', (v) => sv.laid[v] !== 'date' && act('date', { day: v, on: true })));
 
   const acts = el('div', 'acts-row');
   const del = el('button', 'act', 'Delete');

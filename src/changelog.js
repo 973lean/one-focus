@@ -1,6 +1,10 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.112', date: '27 Dec 2026', items: [
+    'Fixed: Other date did nothing. It now opens a small calendar',
+    'The same calendar picks dates in Overdue, Saved and Structure, and when editing several tasks',
+  ]},
   { v: '0.111', date: '27 Dec 2026', items: [
     'Planner → Tasks: Ctrl + click picks several tasks (Shift + click picks everything in between), in any list. Right-click one to change them all: day, length, type, repeat, list, stays put',
     'From lays them out one after another from the time you set',
