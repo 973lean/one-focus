@@ -166,6 +166,8 @@ function renderNow() {
   } else {
     startEl.hidden = !(!cur && next);
     doneEl.hidden = !(cur && cur.googleId);
+    doneEl.title = activeStep() ? 'Subtask done' : 'Done';
+    doneEl.setAttribute('aria-label', doneEl.title);
     holdEl.hidden = !(cur || next);
     stopEl.hidden = !cur;
     goalEl.hidden = !(cur || next);
@@ -304,20 +306,27 @@ holdSearchEl.addEventListener('keydown', (e) => {
   startHold(all.find((c) => c.toLowerCase() === q.toLowerCase()) || all.find((c) => c.toLowerCase().includes(q.toLowerCase())) || q);
 });
 holdSearchEl.addEventListener('blur', () => holdpick && closeHoldpick());
-doneEl.addEventListener('click', () =>
+// Done is for what's shown: a leading subtask gets ticked and the next one takes
+// its place, the task still running. With none left it finishes the task.
+doneEl.addEventListener('click', () => {
+  const step = activeStep();
+  if (!step) return finishCurrent();
+  tickStep(S.today.open.find((t) => t.id === S.current.googleId), step);
+  render();
+});
+const finishCurrent = () =>
   busy(doneEl, async () => {
     const cur = S.current;
     if (!cur || !cur.googleId) return;
     const ms = S.tracked + (S.open && S.open.key === cur.key ? Date.now() - Date.parse(S.open.start) : 0);
     openWrap(cur, ms);
     await api.task('complete', cur.googleId);
-  })
-);
+  });
 
 api.onNowAction((a) => {
   if (a !== 'done' || setupMode) return;
   if (view !== 'now') setView('now');
-  if (!doneEl.hidden || (S.current && S.current.googleId)) doneEl.click();
+  if (!doneEl.hidden || (S.current && S.current.googleId)) finishCurrent(); // the Planner's Done: the task itself
 });
 
 // Back to Now: another tab left open and untouched for 2 minutes returns to

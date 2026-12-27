@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.113', date: '27 Dec 2026', items: [
+    'Active task set to Subtask: the Done button ticks the subtask shown and moves to the next one, the task keeps running. After the last subtask, Done finishes the task',
+  ]},
   { v: '0.112', date: '27 Dec 2026', items: [
     'Fixed: Other date did nothing. It now opens a small calendar',
     'The same calendar picks dates in Overdue, Saved and Structure, and when editing several tasks',
