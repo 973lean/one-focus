@@ -102,6 +102,7 @@
               </div>
               <span class="su-dshint" id="su-dshint" hidden><button class="su-tool" id="su-dshint-go" title="Off-hours marks and opening by itself use it">Set day start &amp; end</button><button class="su-dshint__x" id="su-dshint-x" aria-label="Not now" title="Not now">×</button></span>
               <button class="su-tool" id="su-structure">Structure</button>
+              <button class="su-tool" id="su-saved">Saved</button>
               <button class="su-tool su-close" id="su-close" aria-label="Close" title="Close"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
             </div>
           </div>
@@ -111,6 +112,7 @@
         <div class="su-body">
           <div class="su-days" id="su-days"></div>
           <aside class="su-sheet" id="su-sheet" hidden></aside>
+          <div class="su-sheetback" id="su-sheetback"></div>
         </div>
       </div>
     </section>
@@ -287,6 +289,14 @@
             <div class="st-l"><span class="st-name">Work hours</span></div>
             <div class="tabs st-seg" id="s-work-hours"><button class="tab" data-v="fit">Keep inside</button><button class="tab" data-v="free">Allow outside</button></div>
           </div>
+          <div class="st-row st-row--wrap" title="A task's details, opened from Planner → Tasks">
+            <div class="st-l"><span class="st-name">Open tasks from Tasks</span></div>
+            <div class="tabs st-seg s-taskview" data-k="tasks"><button class="tab" data-v="modal">Pop-up</button><button class="tab" data-v="side">Side</button></div>
+          </div>
+          <div class="st-row st-row--wrap" title="A task's details, opened from Planner → Today or Week">
+            <div class="st-l"><span class="st-name">Open tasks from Today and Week</span></div>
+            <div class="tabs st-seg s-taskview" data-k="days"><button class="tab" data-v="modal">Pop-up</button><button class="tab" data-v="side">Side</button></div>
+          </div>
           <div class="st-row st-row--wrap" title="Renaming a duplicated task, or changing its length or type: just that one, or its other copies too.">
             <div class="st-l"><span class="st-name">Edit duplicates</span></div>
             <div class="tabs st-seg" id="s-dups"><button class="tab" data-v="ask">Ask</button><button class="tab" data-v="one">This one</button><button class="tab" data-v="all">All</button></div>
@@ -428,6 +438,7 @@
   </div>
   <!-- app:end -->
   <script src="plan.js"></script>
+  <script src="saved.js"></script>
   <script src="breaks.js"></script>
   <script src="quality.js"></script>
   <script src="sounds.js"></script>

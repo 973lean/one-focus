@@ -36,6 +36,7 @@ const DEFAULTS = {
     mapGoals: true, // show goal markers on the Map
     logView: 'summary', // summary | sessions
     reviewUrl: '', // opened by "Hop off" when the day's tasks are done
+    taskView: { tasks: 'modal', days: 'side' }, // a task's details in Planner → Tasks / Today and Week: 'modal' | 'side'
     dupEdits: 'ask', // renaming / changing the length of a duplicated task: 'ask' | 'one' | 'all'
     archiveAfter: 72, // hours overdue before a task is archived; 0 = off
     checkMinutes: 120, // "Still on this?" after a task runs this long; 0 = off
@@ -57,6 +58,7 @@ const DEFAULTS = {
   checkFrom: null, // last "Still on this?" confirm
   eodDate: null, // day the end-of-day check last ran
   workedOn: null, // last day you started anything (idle counts from then, even before day start)
+  saved: [], // days and groups of tasks to use again (src/saved.js)
   breaks: [], // one-off breaks placed in Setup: { id, start, mins }
   autoPlanFired: { date: null, at: [] }, // Planner auto-opens already done today
   remindFired: { date: null, ids: [] }, // reminders already shown today

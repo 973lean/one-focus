@@ -6,6 +6,7 @@ const Tracker = require('./tracker');
 const Holds = require('./holds');
 const google = require('./google');
 const planning = require('./plan');
+const Saved = require('./saved');
 const TaskTypes = require('./types');
 const Breaks = require('./breaks');
 const Flex = require('./flex');
@@ -100,6 +101,7 @@ function snapshot() {
     shortcutTaken,
     itemMins: Object.fromEntries(Object.entries(state.taskMeta).filter(([k, m]) => k.startsWith('i:') && m.mins).map(([k, m]) => [k.slice(2), m.mins])),
     breaks: state.breaks,
+    saved: state.saved,
     taskTypes: TaskTypes.normalize(state.taskTypes),
     typeStats: typeStats(),
     claudeKeySet: !!state.claudeKey,
@@ -118,8 +120,8 @@ function plansFor(open) {
   const out = {};
   for (const t of open) {
     const m = state.taskMeta['g:' + t.id];
-    if (m && (m.plan || m.repeat || m.mins || m.pinned || m.type || m.dup))
-      out['g:' + t.id] = { plan: m.plan || null, repeat: m.repeat || null, mins: m.mins || null, pinned: !!m.pinned, added: m.added || 0, base: m.base || null, type: m.type || null, typeBy: m.typeBy || null, dup: m.dup || null };
+    if (m && (m.plan || m.repeat || m.mins || m.pinned || m.type || m.dup || m.saved))
+      out['g:' + t.id] = { plan: m.plan || null, repeat: m.repeat || null, mins: m.mins || null, pinned: !!m.pinned, added: m.added || 0, base: m.base || null, type: m.type || null, typeBy: m.typeBy || null, dup: m.dup || null, saved: m.saved || null };
   }
   return out;
 }
@@ -359,7 +361,8 @@ function addLocally(fields, { top = false, after = null } = {}) {
   const prev = top ? null : (after && inList.find((x) => x.id === after)) || inList.pop();
   const t = { id, title: fields.title, notes: fields.notes || '', completed: null, due, items: [], list };
   pendingAdd.set(id, t);
-  const at = after ? today.open.findIndex((x) => x.id === after) : -1;
+  // After the one asked for, else last in its own list (where Google will have it).
+  const at = after || prev ? today.open.findIndex((x) => x.id === (after || prev.id)) : -1;
   const open = top ? [t, ...today.open] : at >= 0 ? [...today.open.slice(0, at + 1), t, ...today.open.slice(at + 1)] : [...today.open, t];
   today = { ...today, open };
   const placed = holdOrder(list, open.filter((x) => (x.list || state.google.listId) === list).map((x) => x.id));
@@ -909,6 +912,8 @@ async function doSync() {
       state.backlog = Backlog.reconcile(state.backlog, today.open, new Date(), { since: fetchedAt });
       runLaunches();
     }
+
+    runSaved();
 
     // Tasks never start on their own. If the running task was finished or
     // deleted (here or in Google Tasks), stop it and go idle.
@@ -2125,6 +2130,34 @@ function setItemDone(parentId, itemId, done) {
   const lst = listFor(parentId);
   toGoogle((c) => c.patch(lst, rid(itemId), done ? { status } : { status, completed: null }), h.sent, h.failed);
 }
+// A new subtask, last on its task: here at once, Google in the queue. Returns its id for now.
+function addItem(parentId, value) {
+  const listId = listFor(parentId);
+  const t = today.open.find((x) => x.id === parentId) || today.done.find((x) => x.id === parentId);
+  const last = t && t.items.length ? t.items[t.items.length - 1].id : undefined;
+  const title = String(value).trim().slice(0, 1024);
+  const tmp = 'tmp-item-' + Date.now().toString(36) + '-' + tmpN++;
+  const p = { parent: parentId, id: tmp, title, at: Infinity };
+  pendingItems.set(tmp, p);
+  if (t) t.items = [...t.items, { id: tmp, title, done: false }];
+  toGoogle(
+    async (c) => {
+      const after = last && !String(rid(last)).startsWith('tmp-') ? rid(last) : undefined;
+      const made = await c.insert(listId, { title }, after, rid(parentId));
+      realIds.set(tmp, made.id);
+      p.id = made.id;
+      p.at = Date.now();
+      holds.rename(tmp, made.id);
+      if (pendingGone.has(tmp)) pendingGone.set(made.id, pendingGone.get(tmp));
+      if (state.taskMeta['i:' + tmp]) (state.taskMeta['i:' + made.id] = state.taskMeta['i:' + tmp]), delete state.taskMeta['i:' + tmp];
+      for (const x of [...today.open, ...today.done]) if (x.items) x.items = x.items.map((y) => (y.id === tmp ? { ...y, id: made.id } : y));
+      push();
+    },
+    null,
+    () => pendingItems.delete(tmp)
+  );
+  return tmp;
+}
 ipcMain.handle('item:action', async (_e, rawParent, action, itemId, value) => {
   const parentId = rid(rawParent);
   if (!client || !state.google.listId) return snapshot();
@@ -2135,28 +2168,7 @@ ipcMain.handle('item:action', async (_e, rawParent, action, itemId, value) => {
   const setItem = (fn) => t && (t.items = t.items.map((x) => (x.id === itemId ? { ...x, ...fn(x) } : x)));
   {
     if (action === 'add' && String(value || '').trim()) {
-      const last = t && t.items.length ? t.items[t.items.length - 1].id : undefined;
-      const title = String(value).trim().slice(0, 1024);
-      const tmp = 'tmp-item-' + Date.now().toString(36) + '-' + tmpN++;
-      const p = { parent: parentId, id: tmp, title, at: Infinity };
-      pendingItems.set(tmp, p);
-      if (t) t.items = [...t.items, { id: tmp, title, done: false }];
-      toGoogle(
-        async (c) => {
-          const after = last && !String(rid(last)).startsWith('tmp-') ? rid(last) : undefined;
-          const made = await c.insert(listId, { title }, after, rid(parentId));
-          realIds.set(tmp, made.id);
-          p.id = made.id;
-          p.at = Date.now();
-          holds.rename(tmp, made.id);
-          if (pendingGone.has(tmp)) pendingGone.set(made.id, pendingGone.get(tmp));
-          if (state.taskMeta['i:' + tmp]) (state.taskMeta['i:' + made.id] = state.taskMeta['i:' + tmp]), delete state.taskMeta['i:' + tmp];
-          for (const x of [...today.open, ...today.done]) if (x.items) x.items = x.items.map((y) => (y.id === tmp ? { ...y, id: made.id } : y));
-          push();
-        },
-        null,
-        () => pendingItems.delete(tmp)
-      );
+      addItem(parentId, value);
     } else if (action === 'toggle') {
       const it = t && t.items.find((x) => x.id === itemId);
       setItemDone(parentId, itemId, !(it && it.done));
@@ -2409,6 +2421,154 @@ ipcMain.handle('task:quickDuplicate', (_e, rawId) => {
   store.save(state);
   push();
   return { ok: true };
+});
+
+// ---------- Saved: days and groups of tasks to use again (src/saved.js) ----------
+// On a day it's picked for, its tasks are added at once; on the weekdays it
+// repeats, today's and tomorrow's are (later days show as faint previews).
+// Copies are ordinary tasks that remember where they came from (meta.saved),
+// so taking a day off, or editing what's saved, finds the ones still to come.
+const nextDayKey = () => {
+  const [y, m, d] = localDate().split('-').map(Number);
+  return localDate(new Date(y, m - 1, d + 1, 12));
+};
+const atOn = (day, hhmm) => {
+  const [y, mo, d] = day.split('-').map(Number);
+  return new Date(y, mo - 1, d, +hhmm.slice(0, 2), +hhmm.slice(3, 5));
+};
+// Everything set for a day as { t, m, at }: planned on it, or dated it without a time.
+const withPlan = (t) => {
+  const m = state.taskMeta['g:' + t.id] || {};
+  return { t, m, at: m.plan ? hmOf(new Date(m.plan.start)) : null };
+};
+const tasksOn = (day) => [...today.open, ...today.done].filter((t, i, all) => taskDay(t) === day && all.findIndex((x) => x.id === t.id) === i).map(withPlan);
+function savedItem({ t, m, at }) {
+  const im = (id) => (state.taskMeta['i:' + id] || {}).mins || null;
+  return { title: t.title, notes: t.notes, at, mins: (m.plan && m.plan.mins) || m.mins || 30, steps: (t.items || []).map((x) => ({ title: x.title, mins: im(x.id) })), type: m.type, typeBy: m.typeBy, category: m.category, pinned: m.pinned, list: t.list };
+}
+function planCopy(meta, day, at, mins) {
+  const start = atOn(day, at);
+  meta.plan = { start: start.toISOString(), mins };
+  meta.goal = new Date(start.getTime() + mins * 60e3).toISOString();
+}
+// Add items to a day at their times, except the ones it has already.
+// from: skip what would be over by then (ms).
+function layItems(s, items, day, { from = 0, quiet = false } = {}) {
+  const have = tasksOn(day).map(({ t, at }) => ({ title: t.title, at }));
+  // A repeating task that lands there by itself counts too.
+  for (const t of today.open) {
+    const m = state.taskMeta['g:' + t.id];
+    if (m && m.repeat && m.base && m.base.day && taskDay(t) < day && planning.repeatsOn(m.base.day, m.repeat, day)) have.push({ title: m.base.title || t.title, at: m.base.at || null });
+  }
+  const placed = [];
+  for (const it of Saved.missing(items, have)) {
+    if (it.at && atOn(day, it.at).getTime() + it.mins * 60e3 <= from) continue;
+    const t = addLocally({ title: it.title, notes: it.notes, due: day, list: isShownList(it.list) ? it.list : undefined });
+    const meta = { mins: it.mins, saved: { id: s.id, item: it.id, day } };
+    for (const k of ['type', 'typeBy', 'category', 'pinned']) if (it[k]) meta[k] = it[k];
+    if (it.at) planCopy(meta, day, it.at, it.mins), placed.push(t.id);
+    state.taskMeta['g:' + t.id] = meta;
+    for (const x of it.steps || []) {
+      const id = addItem(t.id, x.title);
+      if (x.mins) state.taskMeta['i:' + id] = { mins: x.mins };
+    }
+  }
+  if (placed.length) settleDay(day, placed, false, { quiet });
+}
+// Its copies on a day that are still there and not started or done.
+const copiesOf = (s, day, itemId) =>
+  today.open.filter((t) => {
+    const x = (state.taskMeta['g:' + t.id] || {}).saved;
+    return x && x.id === s.id && x.day === day && (!itemId || x.item === itemId) && taskDay(t) === day && !(state.current && state.current.googleId === t.id);
+  });
+const takeOff = (s, day, itemId) => copiesOf(s, day, itemId).forEach((t) => deleteNow(t.id));
+
+// After each sync: the ones that repeat go on today and tomorrow, once.
+function runSaved() {
+  if (!client || !state.google.listId || !(state.saved || []).length) return;
+  let n = 0;
+  for (const s of state.saved) {
+    Saved.prune(s, localDate(new Date(Date.now() - 3 * 86400e3)));
+    for (const day of [localDate(), nextDayKey()])
+      if (Saved.runsOn(s, day)) (s.laid[day] = 'repeat'), layItems(s, s.items, day, { quiet: true }), n++;
+  }
+  if (n) store.save(state);
+}
+
+// What changed in a saved task, on its copies from tomorrow on. One you've
+// since changed yourself keeps your change.
+function editCopies(s, was, now) {
+  for (const day of Object.keys(s.laid).filter((d) => d > localDate()).sort())
+    for (const t of copiesOf(s, day, was.id)) {
+      const m = state.taskMeta['g:' + t.id];
+      if (now.title !== was.title && t.title === was.title) editTask(t.id, { title: now.title });
+      const at = m.plan ? hmOf(new Date(m.plan.start)) : null;
+      const mins = (m.plan && m.plan.mins) || m.mins;
+      if ((now.at === was.at || at !== was.at) && (now.mins === was.mins || mins !== was.mins)) continue;
+      const len = mins === was.mins ? now.mins : mins;
+      const when = at === was.at ? now.at : at;
+      m.mins = len;
+      if (when) planCopy(m, day, when, len), settleDay(day, t.id, false, { quiet: true });
+      else delete m.plan, delete m.goal;
+    }
+}
+
+const justOn = new Map(); // `id day` -> when a tap put it on today, so a second tap takes it back
+ipcMain.handle('saved:act', (_e, action, id, v = {}) => {
+  const list = state.saved;
+  const s = list.find((x) => x.id === id);
+  const day = v && /^\d{4}-\d{2}-\d{2}$/.test(v.day || '') ? v.day : null;
+  const ready = !!client && !!state.google.listId && !!today.syncedAt;
+  if (action === 'new') {
+    // A day, the tasks picked, or nothing yet.
+    const ids = Array.isArray(v.ids) ? v.ids.map(rid) : null;
+    const from = ids ? today.open.filter((t) => ids.includes(t.id)).map(withPlan) : day ? tasksOn(day) : [];
+    list.push(Saved.make(list, v.name, from.map(savedItem)));
+  } else if (!s) return snapshot();
+  else if (action === 'name' && String(v.name || '').trim()) s.name = String(v.name).trim().slice(0, 40);
+  else if (action === 'add' && s.items.length < Saved.MAX) {
+    const it = Saved.cleanItem({ title: v.title });
+    if (!it) return snapshot();
+    s.items = Saved.byTime([...s.items, it]);
+    if (ready) for (const [d, how] of Object.entries(s.laid)) if (d > localDate() && how !== 'off') layItems(s, [it], d, { quiet: true });
+  } else if (action === 'edit') {
+    const was = s.items.find((x) => x.id === v.item);
+    const now = was && Saved.cleanItem({ ...was, ...v.set });
+    if (!now) return snapshot();
+    s.items = Saved.byTime(s.items.map((x) => (x === was ? now : x)));
+    if (ready) editCopies(s, was, now);
+  } else if (action === 'drop') {
+    s.items = s.items.filter((x) => x.id !== v.item);
+    if (ready) for (const d of Object.keys(s.laid)) if (d > localDate()) takeOff(s, d, v.item);
+  } else if (action === 'weekday' && ready && Number.isInteger(v.weekday)) {
+    const on = !s.days.includes(v.weekday);
+    s.days = on ? [...s.days, v.weekday].sort() : s.days.filter((x) => x !== v.weekday);
+    const d0 = localDate();
+    const mine = `${s.id} ${d0}`;
+    if (on) {
+      // On today's own weekday: what's left of today.
+      if (Saved.runsOn(s, d0)) (s.laid[d0] = 'repeat'), layItems(s, s.items, d0, { from: Date.now() }), justOn.set(mine, Date.now());
+      runSaved();
+    } else
+      for (const [d, how] of Object.entries(s.laid)) {
+        if (how === 'date' || Saved.weekday(d) !== v.weekday) continue;
+        if (d > d0 || (d === d0 && Date.now() - (justOn.get(mine) || 0) < 5 * 60e3)) takeOff(s, d), delete s.laid[d];
+      }
+  } else if (action === 'date' && ready && day && day >= localDate()) {
+    if (v.on) (s.laid[day] = 'date'), layItems(s, s.items, day);
+    else {
+      takeOff(s, day);
+      if (s.days.includes(Saved.weekday(day))) s.laid[day] = 'off';
+      else delete s.laid[day];
+    }
+  } else if (action === 'remove') {
+    // The days you picked keep their tasks; the ones it repeats on from tomorrow go.
+    if (ready) for (const [d, how] of Object.entries(s.laid)) if (d > localDate() && how === 'repeat') takeOff(s, d);
+    state.saved = list.filter((x) => x !== s);
+  }
+  store.save(state);
+  push();
+  return snapshot();
 });
 
 // Split a planned task around a gap (a break, or between work blocks): it
@@ -3886,6 +4046,25 @@ function reopenNow(id) {
   return true;
 }
 
+// Delete: gone at once here; Google is told in the background.
+function deleteNow(rawId) {
+  const id = rid(rawId);
+  const lst = listFor(id); // before it leaves the lists
+  pendingGone.set(id, Infinity);
+  const drop = (list) => (list || []).filter((t) => t.id !== id);
+  today = { ...today, open: drop(today.open), done: drop(today.done), recent: drop(today.recent) };
+  pendingAdd.delete(rawId);
+  if (state.current && state.current.googleId === id) tracker.setCurrent(null);
+  delete state.taskMeta['g:' + id]; // its plan and repeat go with it
+  const linger = () => {
+    const until = Date.now() + 60e3;
+    pendingGone.set(id, until);
+    pendingGone.set(rid(id), until);
+  };
+  // Already gone in Google counts as done.
+  toGoogle((c) => c.remove(lst, rid(id)).catch((e) => (/not found|404|deleted/i.test(e.message) ? null : Promise.reject(e))), linger);
+}
+
 async function taskAction(action, rawId, value) {
   const id = typeof rawId === 'string' ? rid(rawId) : rawId;
   if (!client || !state.google.listId) return { error: 'Connect Google Tasks in Settings first.' };
@@ -3933,24 +4112,9 @@ async function taskAction(action, rawId, value) {
     } else if (action === 'skip') {
       if (!skipRepeat(id)) return { error: 'Couldn’t skip it.' };
     } else if (action === 'delete') {
-      // Gone at once here; Google is told in the background.
-      const lst = listFor(id); // before it leaves the lists
-      pendingGone.set(id, Infinity);
-      pendingGone.set(rid(id), Infinity);
-      const drop = (list) => (list || []).filter((t) => t.id !== id && t.id !== rid(id));
-      today = { ...today, open: drop(today.open), done: drop(today.done), recent: drop(today.recent) };
-      pendingAdd.delete(rawId);
-      if (state.current && state.current.googleId === id) tracker.setCurrent(null);
-      delete state.taskMeta['g:' + id]; // its plan and repeat go with it
+      deleteNow(rawId);
       store.save(state);
       push();
-      const linger = () => {
-        const until = Date.now() + 60e3;
-        pendingGone.set(id, until);
-        pendingGone.set(rid(id), until);
-      };
-      // Already gone in Google counts as done.
-      toGoogle((c) => c.remove(lst, rid(id)).catch((e) => (/not found|404|deleted/i.test(e.message) ? null : Promise.reject(e))), linger);
       return { ok: true };
     }
     else if (action === 'focus') placeTask(id, listId, null);
@@ -4142,6 +4306,8 @@ ipcMain.handle('settings:update', async (_e, patch) => {
   }
   if ('goalDisplay' in patch) state.settings.goalDisplay = ['ring', 'ringPct', 'text'].includes(patch.goalDisplay) ? patch.goalDisplay : 'ring';
   if ('joltMinutes' in patch) state.settings.joltMinutes = [0, 30, 60, 90, 120].includes(+patch.joltMinutes) ? +patch.joltMinutes : 0;
+  if (patch.taskView && typeof patch.taskView === 'object')
+    for (const k of ['tasks', 'days']) if (['modal', 'side'].includes(patch.taskView[k])) state.settings.taskView = { ...state.settings.taskView, [k]: patch.taskView[k] };
   if ('dupEdits' in patch) state.settings.dupEdits = ['ask', 'one', 'all'].includes(patch.dupEdits) ? patch.dupEdits : 'ask';
   if ('archiveAfter' in patch) state.settings.archiveAfter = [0, 24, 72, 168].includes(+patch.archiveAfter) ? +patch.archiveAfter : 72;
   if ('checkMinutes' in patch) state.settings.checkMinutes = [0, 60, 120, 180].includes(+patch.checkMinutes) ? +patch.checkMinutes : 120;
@@ -4213,6 +4379,7 @@ app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return;
   state = store.load();
   keepPatterns();
+  state.saved = Saved.clean(state.saved);
   state.settings.dayStructure = cleanStructure(state.settings.dayStructure);
   // Auto archive counts from here for tasks already overdue, so an old pile gets its 72 hours too.
   if (!state.archiveFrom) state.archiveFrom = Date.now();

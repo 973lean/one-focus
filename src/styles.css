@@ -2303,3 +2303,47 @@ input[type="text"].fx-q__name:focus { border-color: var(--fg-tertiary); }
 .su-preview.su-preview--slot.is-it { border-style: solid; border-color: var(--fg-secondary); background: rgba(245, 245, 244, 0.06); }
 .su-block.is-shifting { opacity: 0.3; transition: opacity 120ms var(--ease); }
 .su-day.is-list.has-foot .su-list { padding-bottom: 60px; }
+
+/* Day and time in the details pane; the same time field in Saved. */
+.su-sheet .su-time-in { width: auto; height: 30px; margin: 0; padding: 0 8px; font-size: 13px; color: var(--fg); background: rgba(245, 245, 244, 0.05); border: 1px solid transparent; border-radius: 8px; }
+.su-sheet .su-time-in:hover { background: rgba(245, 245, 244, 0.08); }
+.su-sheet .su-time-in:focus { border-color: var(--hairline); }
+.su-sheet .su-time-in::-webkit-calendar-picker-indicator { margin-left: 4px; padding: 0; opacity: 0.35; }
+.su-prop__to { font-size: 13px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.su-daybox { position: relative; display: inline-flex; }
+.su-sheet .su-daybox__date { position: absolute; right: 0; bottom: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; color-scheme: dark; }
+
+/* Saved pane (Planner): Structure's layout, a little wider for the task rows. */
+.su-sheet.is-saved { width: 420px; }
+.is-saved .ds-type { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-from { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.sv-from__b { display: flex; justify-content: space-between; align-items: center; height: 44px; padding: 0 2px; font-size: 14px; color: var(--fg-secondary); border-bottom: 1px solid var(--hairline); transition: color var(--dur) var(--ease); }
+.sv-from__b:hover, .sv-from__b:focus-visible { color: var(--fg); }
+.sv-from__b .n { font-size: 12.5px; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.sv-rows { display: flex; flex-direction: column; gap: 4px; }
+.sv-rows:empty { display: none; }
+.sv-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto 14px; align-items: center; gap: 8px; min-height: 36px; }
+.sv-row .su-time-in { width: 92px; }
+.sv-row .su-time-in::-webkit-calendar-picker-indicator { display: none; }
+.sv-row .su-time-in.is-none { color: var(--fg-tertiary); }
+.su-sheet .sv-row__t { height: 30px; min-width: 0; margin: 0; padding: 0 4px; font: inherit; font-size: 13.5px; color: var(--fg); background: none; border: 0; border-bottom: 1px solid transparent; border-radius: 0; text-overflow: ellipsis; outline: none; }
+.su-sheet .sv-row__t:hover { border-bottom-color: var(--hairline); }
+.su-sheet .sv-row__t:focus { border-bottom-color: var(--fg-tertiary); }
+.sv-row:hover .ds-x, .sv-row:focus-within .ds-x { opacity: 1; }
+.su-sheet .sv-add { height: 36px; margin: 0; padding: 0 2px; font-size: 13px; border: 0; border-bottom: 1px dashed var(--hairline); border-radius: 0; background: none; }
+.sv-day { height: 30px; padding: 0 12px; font-size: 13px; color: var(--fg-secondary); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--hairline); transition: color var(--dur) var(--ease); }
+.sv-day:hover { color: var(--fg); }
+
+/* A task's details as a pop-up in the middle, over a dim (Settings → Planner). */
+.su-sheet__tools { display: flex; align-items: center; gap: 8px; margin-left: 12px; }
+.su-sheet__view { display: grid; place-items: center; width: 30px; height: 30px; color: var(--fg-tertiary); border-radius: 50%; opacity: 0; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease); }
+.su-sheet__view svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.su-sheet__top:hover .su-sheet__view, .su-sheet__view:focus-visible { opacity: 1; }
+.su-sheet__view:hover { color: var(--fg); }
+.su-sheet.is-task.is-modal { position: fixed; inset: 0; margin: auto; width: min(560px, 92%); height: fit-content; max-height: 84vh; z-index: 16; border: 1px solid var(--hairline); border-radius: 16px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); animation: pop-in 180ms var(--ease); -webkit-app-region: no-drag; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px); } }
+.su-sheetback { display: none; position: fixed; inset: 0; z-index: 15; background: rgba(11, 11, 12, 0.6); -webkit-app-region: no-drag; }
+.su-sheet.is-modal:not([hidden]) + .su-sheetback { display: block; }
+.is-modal .su-acts__grid { display: flex; }
+.is-modal .su-acts__grid .su-btn { flex: 1; }
+.su-sheet.is-modal::-webkit-scrollbar-track { margin: 16px 0; }

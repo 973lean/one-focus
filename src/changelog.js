@@ -1,6 +1,15 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.110', date: '27 Dec 2026', items: [
+    'Planner details: Day and Time are fields now, so you can plan a task, or move it, right from the pane',
+    'Planner → Tasks: a task opens as a pop-up in the middle. Switch between pop-up and side at its top right, or in Settings → Planner, separately for Tasks and for Today and Week',
+    'New: Saved, next to Structure. Keep a whole day or a few tasks, with their times, lengths, notes, subtasks, types and lists, and use them again',
+    'Save today or any day from Saved, or Ctrl + click a few tasks, then right-click → Save',
+    'Dates adds them to a day once; × takes them off again. Repeat adds them on the weekdays you pick: today and tomorrow as real tasks, later days as faint previews',
+    'Change a saved task\'s time, name or length and its copies from tomorrow on follow, except ones you changed yourself',
+    'Fixed: with several lists on, a new task goes straight to the end of its own list; a right-click menu in the Planner no longer closes when a sync comes in',
+  ]},
   { v: '0.109', date: '25 Dec 2026', items: [
     'Deleting a repeating task asks: This one, or This and following. This one skips just that time: the task goes to its next date at its usual time and length, and keeps repeating',
   ]},

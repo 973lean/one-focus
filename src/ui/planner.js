@@ -24,7 +24,7 @@ function paintSel() {
   document.querySelectorAll('.su-block.is-plan[data-task]').forEach((b) => b.classList.toggle('is-selected', suSel.has(b.dataset.task)));
 }
 let suDraft = null; // an open "new task here" field: re-renders wait for it
-let suSheet = null; // { type: 'task', id } | { type: 'break', id } | { type: 'structure' }
+let suSheet = null; // { type: 'task', id } | { type: 'break', id } | { type: 'structure' } | { type: 'saved' }
 
 const ld = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const metaOf = (key) => (S.plans && S.plans[key]) || {};
@@ -43,6 +43,7 @@ const toMin = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
 };
+const hhmmOf = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 // Card lengths read the same everywhere: 0h 45m, 2h 15m.
 const hLen = (mins) => `${Math.floor(Math.round(mins) / 60)}h ${String(Math.round(mins) % 60).padStart(2, '0')}m`;
 const lenLabel = (m) => (m % 60 ? (m > 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm') : m / 60 + 'h');
@@ -67,6 +68,12 @@ function suHours() {
     h0 = Math.min(h0, s.getHours());
     h1 = Math.max(h1, Math.min(24, Math.ceil(s.getHours() + (s.getMinutes() + p.mins) / 60)));
   }
+  for (const s of S.saved || [])
+    for (const it of s.days.length ? s.items : []) {
+      if (!it.at) continue;
+      h0 = Math.min(h0, Math.floor(toMin(it.at) / 60));
+      h1 = Math.max(h1, Math.min(24, Math.ceil((toMin(it.at) + it.mins) / 60)));
+    }
   // And the task running now, from when it started today until now.
   if (S.current && S.current.since) {
     const s = new Date(Math.max(Date.parse(S.current.since), new Date().setHours(0, 0, 0, 0)));
@@ -481,7 +488,8 @@ function renderSetup() {
     return !suDrag && !suDraft && render();
   }
   if (!S || suDrag || suDraft || rowDrag) return;
-  if (planTab === 'tasks' && document.querySelector('.od .od-date, .od .bl-menu')) return; // picking a new day
+  if (planTab === 'tasks' && document.querySelector('.od .od-date')) return; // picking a new day
+  if (document.querySelector('#su-days .bl-menu')) return; // a right-click menu is open: a sync would take it away
   renderNowStrip();
   paintClearDone();
   // Until a Day structure is set: a quiet nudge (off-hours marks and
@@ -491,6 +499,7 @@ function renderSetup() {
   $('su-dshint').hidden = !!S.settings.dayStructure || dsLater === S.todayDate || S.settings.appMode === 'light';
   const now = new Date();
   $('su-structure').setAttribute('aria-pressed', String(!!(suSheet && suSheet.type === 'structure')));
+  $('su-saved').setAttribute('aria-pressed', String(!!(suSheet && suSheet.type === 'saved')));
   $('view-setup').classList.toggle('is-modal', setupMode);
   $('view-setup').dataset.tab = planTab;
   document.querySelectorAll('.su-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === planTab)));
@@ -681,7 +690,12 @@ function blockMenu(blk, t, e) {
   if (p) items.push(['Take off calendar', async () => ((S = await api.plan(t.id, null)), render())]);
   items.push(['Duplicate', () => openDuplicate(t)]);
   if (!setupMode && view !== 'setup') { if (feat('planner')) items.push(['Details', () => api.openSetup('today')]); }
-  else items.push(['Details', () => ((suSheet = { type: 'task', id: t.id }), renderSetup())]);
+  else {
+    items.push(['Details', () => ((suSheet = { type: 'task', id: t.id }), renderSetup())]);
+    // It, or everything picked with Ctrl + click, into Saved.
+    const ids = suSel.has(t.id) ? [...suSel] : [t.id];
+    items.push([ids.length > 1 ? `Save ${ids.length} tasks` : 'Save', () => saveNew({ ids }, ids.length > 1 ? 'Group' : t.title)]);
+  }
   items.push(['Delete', async () => { if ((await deleteTask(t)) && suSheet && suSheet.id === t.id) (suSheet = null), render(); }]);
   openBlMenu(blk, items, { x: e.clientX, y: e.clientY });
   // Kept inside the scrolling box: moved up just enough that nothing is cut off.
@@ -944,6 +958,7 @@ function dayCard(i, now, h0, h1, { wide, planner }) {
   }
 
   let total = 0;
+  const ghosted = []; // repeating tasks previewed on this day
   let dayEnd = 0; // when the day's plan (or work running past it) ends
   for (const t of i < 0 ? [] : S.today.open) {
     const m = metaOf('g:' + t.id);
@@ -953,11 +968,24 @@ function dayCard(i, now, h0, h1, { wide, planner }) {
     const b = m.base || {};
     if (b.at === null || key <= ld(s) || !window.Plan.repeatsOn(b.day || ld(s), m.repeat, key)) continue;
     const [gh, gm] = b.at ? b.at.split(':').map(Number) : [s.getHours(), s.getMinutes()];
-    const g = el('div', 'su-block is-ghost');
+    const g = el('div', 'su-block is-ghost' + ((b.mins || m.plan.mins) <= 30 ? ' is-short' : ''));
     g.style.top = px(gh * 60 + gm) + 'px';
     g.style.height = Math.max((b.mins || m.plan.mins) * (HOUR / 60) - 2, 16) + 'px';
     g.append(el('span', 't', b.title || t.title), el('span', 'w', '↻ ' + repeatLabel(m.repeat, ld(s))));
     col.append(g);
+    ghosted.push({ title: b.title || t.title, at: hhmmOf(gh * 60 + gm) });
+  }
+  // What's saved for this weekday, until it's added (the day before).
+  for (const sv of i < 0 ? [] : S.saved || []) {
+    if (!window.Saved.runsOn(sv, key)) continue;
+    for (const it of window.Saved.missing(sv.items, ghosted)) {
+      if (!it.at) continue;
+      const g = el('div', 'su-block is-ghost' + (it.mins <= 30 ? ' is-short' : ''));
+      g.style.top = px(toMin(it.at)) + 'px';
+      g.style.height = Math.max(it.mins * (HOUR / 60) - 2, 16) + 'px';
+      g.append(el('span', 't', it.title), el('span', 'w', '↻ ' + sv.name));
+      col.append(g);
+    }
   }
   // Planned tasks. Not started: the plan as a dashed outline you can drag.
   // Started, not done: the same block, filling from the top as time is worked
@@ -2784,13 +2812,34 @@ function tabsRow(options, current, onPick) {
   return row;
 }
 
+// Where a task's details open: 'modal' (the middle) or 'side'.
+const viewKey = () => (planTab === 'tasks' ? 'tasks' : 'days');
+const sheetView = () => (S.settings.taskView || {})[viewKey()] || 'side';
+function closeSheet() {
+  // A field still being typed in saves as it's left.
+  if ($('su-sheet').contains(document.activeElement)) document.activeElement.blur();
+  suSheet = null;
+  renderSetup();
+}
 function sheetTop(titleNode) {
   const top = el('div', 'su-sheet__top');
   const close = el('button', 'su-tool su-close');
   close.innerHTML = '<svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg>';
   close.setAttribute('aria-label', 'Close');
-  close.addEventListener('click', () => ((suSheet = null), renderSetup()));
-  top.append(titleNode, close);
+  close.addEventListener('click', closeSheet);
+  const tools = el('div', 'su-sheet__tools');
+  if (suSheet.type === 'task') {
+    // Pop-up or side pane, kept apart for Tasks and for Today / Week.
+    const to = sheetView() === 'modal' ? 'side' : 'modal';
+    const b = el('button', 'su-sheet__view');
+    b.innerHTML = to === 'side' ? '<svg viewBox="0 0 14 14"><rect x="1.5" y="2.5" width="11" height="9" rx="1.5"/><path d="M8.5 2.5v9"/></svg>' : '<svg viewBox="0 0 14 14"><rect x="1.5" y="2.5" width="11" height="9" rx="1.5"/><rect x="4.5" y="5" width="5" height="4" rx=".6"/></svg>';
+    b.title = to === 'side' ? 'Open at the side' : 'Open as a pop-up';
+    b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', async () => ((S = await api.updateSettings({ taskView: { [viewKey()]: to } })), render()));
+    tools.append(b);
+  }
+  tools.append(close);
+  top.append(titleNode, tools);
   return top;
 }
 
@@ -2812,8 +2861,10 @@ function renderSheet() {
   sheet.replaceChildren();
   suMenu = null; // went with the old content
   sheet.hidden = false;
-  sheet.classList.toggle('is-structure', suSheet.type === 'structure');
+  sheet.classList.toggle('is-structure', suSheet.type === 'structure' || suSheet.type === 'saved');
+  sheet.classList.toggle('is-saved', suSheet.type === 'saved');
   sheet.classList.toggle('is-task', suSheet.type === 'task');
+  sheet.classList.toggle('is-modal', suSheet.type === 'task' && sheetView() === 'modal');
 
   if (suSheet.type === 'task') {
     const t = S.today.open.find((x) => x.id === suSheet.id);
@@ -2832,7 +2883,32 @@ function renderSheet() {
     notes.placeholder = 'Notes';
     notes.value = t.notes || '';
     onCommit(notes, async (v) => ((S = await api.taskDetail(t.id, { notes: v })), render()));
-    const when = el('span', 'su-prop__text', p ? `${shortDay.format(new Date(p.start))} · ${hm(p.start)}–${hm(Date.parse(p.start) + p.mins * 60e3)}` : 'Not planned');
+    // Day and time: pick either to plan it from here. A time without a day is today.
+    const curDay = p ? ld(new Date(p.start)) : t.due || null;
+    const planAt = async (day, time) => {
+      const start = dateAt(day, toMin(time)).toISOString();
+      if (p && start === new Date(p.start).toISOString()) return;
+      if (p && m.repeat && !(await askRepeat(t))) return render();
+      S = await api.plan(t.id, { start, mins: (p && p.mins) || m.mins || 30 });
+      render();
+    };
+    const curTime = p ? hhmmOf(new Date(p.start).getHours() * 60 + new Date(p.start).getMinutes()) : '';
+    const toDay = async (d) => {
+      if (p && d) return planAt(d, curTime);
+      if (p && m.repeat && !(await askRepeat(t))) return render();
+      await api.task('setDay', t.id, d || '');
+      S = await api.getState();
+      render();
+    };
+    const day = dayBox(curDay, toDay);
+    const time = el('input', 'su-time-in');
+    time.type = 'time';
+    time.value = curTime;
+    time.setAttribute('aria-label', 'Start time');
+    onCommit(time, (v) => planAt(curDay && curDay >= S.todayDate ? curDay : S.todayDate, v));
+    const when = el('div', 'su-prop__pair');
+    when.append(time);
+    if (p) when.append(el('span', 'su-prop__to', '– ' + hm(Date.parse(p.start) + p.mins * 60e3)));
     const curLen = (p && p.mins) || m.mins || 30;
     const lengthOpts = [...new Set([...LENGTHS.map(([v]) => v), 240, curLen])].sort((x, y) => x - y).map((v) => ({ v, label: hLenShort(v) }));
     const length = selectBox(lengthOpts, curLen, async (v) => {
@@ -2932,7 +3008,7 @@ function renderSheet() {
     sheet.append(sheetTop(name), notes);
     // The details, one row each: label left, control right.
     const props = el('div', 'su-props');
-    props.append(propRow('When', when), propRow('Length', length));
+    props.append(propRow('Day', day), propRow('Time', when), propRow('Length', length));
     props.append(...typeRows(t, m));
     props.append(propRow('Repeat', repeat));
     if (isCustom) props.append(custom);
@@ -3023,6 +3099,8 @@ function renderSheet() {
     sheet.append(sheetTop(el('span', 'su-sheet__name', 'Break')), el('p', 'when', `${shortDay.format(new Date(b.start))} · ${hm(b.start)}–${hm(Date.parse(b.start) + b.mins * 60e3)}`), el('span', 'label', 'Length'), length, acts);
     return;
   }
+
+  if (suSheet.type === 'saved') return savedSheet(sheet);
 
   // Day structure: day types (Workday, Weekend…), each with its hours, work
   // blocks and fixed times; which weekdays use which type; dates set apart. Off is
@@ -3252,6 +3330,180 @@ function renderSheet() {
   sheet.append(...parts);
 }
 
+// A day as a dropdown: the next seven, any other from a date picker, or none.
+function dayBox(value, onPick) {
+  const label = (k) => (k === S.todayDate ? 'Today' : k === ld(dateAt(S.todayDate, 36 * 60)) ? 'Tomorrow' : shortDay.format(dateAt(k, 12 * 60)));
+  const next = [0, 1, 2, 3, 4, 5, 6].map((i) => ld(dateAt(S.todayDate, (i * 24 + 12) * 60)));
+  const wrap = el('span', 'su-daybox');
+  const other = el('input', 'su-daybox__date');
+  Object.assign(other, { type: 'date', min: S.todayDate, value: value || '', tabIndex: -1 });
+  other.setAttribute('aria-hidden', 'true');
+  other.addEventListener('change', () => other.value >= S.todayDate && onPick(other.value));
+  const pick = (v) => {
+    if (v !== 'other') return onPick(v);
+    try { other.showPicker(); } catch { other.focus(); }
+  };
+  const box = selectBox([...next.map((k) => ({ v: k, label: label(k) })), { v: 'other', label: 'Other date' }, { sep: true }, { v: null, label: 'No day' }], value, pick, { display: value ? label(value) : 'No day' });
+  wrap.append(other, box);
+  return wrap;
+}
+
+// ---------- Saved: a day or a group of tasks, kept to use again ----------
+// Chips pick one (+ saves another); then its name, the weekdays it repeats on,
+// the dates it's been added to and its tasks (time, name, length).
+let svCur = null; // the one open, or 'new'
+let svFresh = false; // just saved: its name is ready to be typed over
+async function saveNew(what, name) {
+  S = await api.saved('new', null, { ...what, name });
+  svCur = S.saved[S.saved.length - 1].id;
+  svFresh = true;
+  suSheet = { type: 'saved' };
+  clearSel();
+  if (document.activeElement) document.activeElement.blur();
+  render();
+}
+function savedSheet(sheet) {
+  const all = S.saved || [];
+  const sv = svCur === 'new' ? null : all.find((x) => x.id === svCur) || all[0] || null;
+  const act = async (action, v) => ((S = await api.saved(action, sv.id, v)), render());
+  const sec = (label, meta, ...content) => {
+    const box = el('section', 'ds-sec');
+    const head = el('div', 'ds-sec__head');
+    head.append(el('span', 'label', label));
+    if (meta) head.append(el('span', 'su-section__meta', meta));
+    box.append(head, ...content);
+    return box;
+  };
+  const chips = el('div', 'ds-types');
+  const chip = (label, on, go, cls = '') => {
+    const b = el('button', 'ds-type' + cls, label);
+    b.setAttribute('aria-pressed', String(on));
+    b.addEventListener('click', go);
+    chips.append(b);
+    return b;
+  };
+  for (const x of all) chip(x.name, x === sv, () => ((svCur = x.id), renderSetup())).title = x.name;
+  if (all.length) chip('+', !sv, () => ((svCur = 'new'), renderSetup()), ' ds-type--add').title = 'Save another';
+  sheet.append(sheetTop(el('span', 'su-sheet__name', 'Saved')));
+  if (all.length) sheet.append(chips);
+
+  if (!sv) {
+    // What to save: the tasks picked, a day that has some, or start empty.
+    const from = el('div', 'sv-from');
+    const row = (label, n, go) => {
+      const b = el('button', 'sv-from__b');
+      b.append(el('span', null, label), el('span', 'n', n ? String(n) : ''));
+      b.addEventListener('click', go);
+      from.append(b);
+    };
+    if (suSel.size) row('Selected', suSel.size, () => saveNew({ ids: [...suSel] }, 'Group'));
+    for (let i = 0; i < 7; i++) {
+      const d = dateAt(S.todayDate, (i * 24 + 12) * 60);
+      const k = ld(d);
+      const on = (t) => { const p = planOf('g:' + t.id); return (p ? ld(new Date(p.start)) : t.due) === k; };
+      const n = new Set([...S.today.open, ...S.today.done].filter(on).map((t) => t.id)).size;
+      if (n) row(i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : shortDay.format(d), n, () => saveNew({ day: k }, d.toLocaleDateString('en-US', { weekday: 'long' })));
+    }
+    row('Empty', 0, () => saveNew({}, 'New'));
+    sheet.append(sec('Save', null, from));
+    return;
+  }
+
+  const name = el('input', 'ds-name');
+  Object.assign(name, { type: 'text', value: sv.name, maxLength: 40, spellcheck: false });
+  onCommit(name, (v) => (v.trim() ? act('name', { name: v }) : (name.value = sv.name)));
+
+  const rows = el('div', 'sv-rows');
+  for (const it of sv.items) {
+    const r = el('div', 'sv-row');
+    const time = el('input', 'su-time-in' + (it.at ? '' : ' is-none'));
+    time.type = 'time';
+    time.value = it.at || '';
+    time.setAttribute('aria-label', 'Time');
+    onCommit(time, (v) => act('edit', { item: it.id, set: { at: v } }));
+    // Emptied (Delete or Backspace on it): no time.
+    time.addEventListener('blur', () => !time.value && it.at && act('edit', { item: it.id, set: { at: null } }));
+    const title = el('input', 'sv-row__t');
+    Object.assign(title, { type: 'text', value: it.title, maxLength: 1024, spellcheck: false });
+    title.title = [it.title, ...(it.steps || []).map((x) => '· ' + x.title), it.notes].filter(Boolean).join('\n');
+    onCommit(title, (v) => (v.trim() ? act('edit', { item: it.id, set: { title: v } }) : (title.value = it.title)));
+    const lens = [...new Set([...LENGTHS.map(([v]) => v), 240, it.mins])].sort((a, b) => a - b).map((v) => ({ v, label: hLenShort(v) }));
+    const len = selectBox(lens, it.mins, (v) => act('edit', { item: it.id, set: { mins: v } }));
+    const rm = el('button', 'ds-x', '×');
+    rm.title = 'Remove';
+    rm.setAttribute('aria-label', 'Remove ' + it.title);
+    rm.addEventListener('click', () => act('drop', { item: it.id }));
+    r.append(time, title, len, rm);
+    rows.append(r);
+  }
+  const add = el('input', 'su-items__add sv-add');
+  Object.assign(add, { type: 'text', placeholder: 'Add a task', maxLength: 1024 });
+  add.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' || !add.value.trim()) return;
+    const v = add.value.trim();
+    add.blur(); // so the pane redraws with it
+    await act('add', { title: v });
+    const again = document.querySelector('.sv-add');
+    if (again) again.focus();
+  });
+  const total = sv.items.reduce((a, x) => a + x.mins, 0);
+
+  const days = el('div', 'ds-days');
+  for (const i of [1, 2, 3, 4, 5, 6, 0]) {
+    const b = el('button', 'ds-day', 'SMTWTFS'[i]);
+    b.title = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i];
+    b.setAttribute('aria-pressed', String(sv.days.includes(i)));
+    b.addEventListener('click', () => act('weekday', { weekday: i }));
+    days.append(b);
+  }
+
+  // One-off days: a chip each; × takes its tasks off that day again.
+  const dates = el('div', 'ds-dates');
+  const label = (k) => (k === S.todayDate ? 'Today' : shortDay.format(dateAt(k, 12 * 60)));
+  for (const k of Object.keys(sv.laid).sort()) {
+    if (sv.laid[k] !== 'date' || k < S.todayDate) continue;
+    const c = el('span', 'ds-date', label(k));
+    const x = el('button', 'act', '×');
+    x.title = 'Take its tasks off this day';
+    x.setAttribute('aria-label', 'Take off ' + label(k));
+    x.addEventListener('click', () => act('date', { day: k, on: false }));
+    c.append(x);
+    dates.append(c);
+  }
+  const tomorrow = ld(dateAt(S.todayDate, 36 * 60));
+  for (const [k, text] of [[S.todayDate, 'Today'], [tomorrow, 'Tomorrow']]) {
+    if (sv.laid[k] && sv.laid[k] !== 'off') continue;
+    const b = el('button', 'sv-day', '+ ' + text);
+    b.addEventListener('click', () => act('date', { day: k, on: true }));
+    dates.append(b);
+  }
+  const pick = el('input', 'ds-pick');
+  Object.assign(pick, { type: 'date', min: S.todayDate, title: 'Add to a date' });
+  // Typed dates change with every digit: those wait for Enter or leaving the field.
+  let typed = false;
+  const go = () => {
+    const v = pick.value;
+    pick.value = '';
+    pick.blur();
+    if (v >= S.todayDate && sv.laid[v] !== 'date') act('date', { day: v, on: true });
+  };
+  pick.addEventListener('keydown', (e) => (e.key === 'Enter' ? go() : (typed = true)));
+  pick.addEventListener('change', () => !typed && go());
+  pick.addEventListener('blur', () => typed && pick.value && go());
+  dates.append(pick);
+
+  const acts = el('div', 'acts-row');
+  const del = el('button', 'act', 'Delete');
+  del.addEventListener('click', () => ((svCur = null), act('remove')));
+  acts.append(del);
+  sheet.append(sec('Name', null, name), sec('Repeat', null, days), sec('Dates', null, dates), sec('Tasks', total ? hLen(total) : '', rows, add), acts);
+  if (svFresh) {
+    svFresh = false;
+    name.focus();
+    name.select();
+  }
+}
+
 // Like Google Calendar: changing a repeating task asks whether it's just this
 // one or this and the ones after it. Resolves 'one' | 'all', or null (cancel).
 function askRepeat(t) {
@@ -3290,7 +3542,10 @@ function askRepeat(t) {
 // The other copies of a duplicated task: made with Duplicate, or the same name.
 function dupsOf(t) {
   const g = metaOf('g:' + t.id).dup;
-  return S.today.open.filter((x) => x.id !== t.id && (x.title.trim() === t.title.trim() || (g && metaOf('g:' + x.id).dup === g)));
+  // The same saved task on another day is its own task, not a copy.
+  const sv = metaOf('g:' + t.id).saved;
+  const other = (x) => { const s = metaOf('g:' + x.id).saved; return (sv || s) && (sv || {}).day !== (s || {}).day; };
+  return S.today.open.filter((x) => x.id !== t.id && ((x.title.trim() === t.title.trim() && !other(x)) || (g && metaOf('g:' + x.id).dup === g)));
 }
 // Changing something copies share: this one, or all of them? Resolves to the
 // other ids to change too ([] = just this one), or null (cancel). Settings →
@@ -3395,6 +3650,12 @@ $('su-structure').addEventListener('click', () => {
   suSheet = suSheet && suSheet.type === 'structure' ? null : { type: 'structure' };
   renderSetup();
 });
+$('su-sheetback').addEventListener('click', closeSheet);
+$('su-saved').addEventListener('click', () => {
+  suSheet = suSheet && suSheet.type === 'saved' ? null : { type: 'saved' };
+  svCur = suSheet && suSel.size ? 'new' : svCur === 'new' ? null : svCur;
+  renderSetup();
+});
 $('su-close').addEventListener('click', () => (setupMode ? api.windowAction('close') : setView('now')));
 
 // The sheet holds still while you type in it; once focus leaves it, catch up.
@@ -3403,10 +3664,8 @@ $('su-sheet').addEventListener('focusout', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && view === 'setup' && suSheet && !e.target.matches('input, textarea')) {
-    suSheet = null;
-    renderSetup();
-  }
+  // The pop-up closes from its fields too.
+  if (e.key === 'Escape' && view === 'setup' && suSheet && (!e.target.matches('input, textarea') || e.target.closest('.su-sheet.is-modal'))) closeSheet();
 });
 
 // Drag a row to reorder; the new order is saved to Google.
