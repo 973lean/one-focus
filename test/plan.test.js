@@ -417,3 +417,12 @@ test('skipOne: the next date on the pattern after the day it is on, never a past
   assert.equal(Plan.skipOne('2026-12-20', '2026-12-20', 'daily', T), '2026-12-25'); // overdue: today's
   assert.equal(Plan.skipOne(null, null, 'daily', T), '2026-12-26');
 });
+
+test('freeParts: a range split around what is in the way', () => {
+  const work = [[540, 720], [780, 1020]];
+  assert.deepEqual(Plan.freeParts(660, 840, [], work), [{ a: 660, mins: 60 }, { a: 780, mins: 60 }]); // across lunch
+  assert.deepEqual(Plan.freeParts(600, 700, [[630, 660]]), [{ a: 600, mins: 30 }, { a: 660, mins: 40 }]); // across a task
+  assert.deepEqual(Plan.freeParts(600, 700, [[630, 660], [665, 680]], null, [[655, 662]]), [{ a: 600, mins: 30 }, { a: 680, mins: 20 }]); // slivers left out
+  assert.deepEqual(Plan.freeParts(600, 650, [[630, 660]]), [{ a: 600, mins: 30 }]); // ends inside it
+  assert.deepEqual(Plan.freeParts(600, 650, []), [{ a: 600, mins: 50 }]);
+});

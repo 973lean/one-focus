@@ -2,7 +2,7 @@
 // fake.js, a slow Google whose lists are 1.2s stale, and prints every state seen
 // after each action: one clean step from before to after passes. A new feature
 // that touches a Google task gets a line in S. One set per run, side by side:
-//   NODE_PATH=$(npm root -g) xvfb-run -a node scripts/lag-check/run.js done|subs|edit|more|repeat|saved|bulk
+//   NODE_PATH=$(npm root -g) xvfb-run -a node scripts/lag-check/run.js done|subs|edit|more|repeat|saved|bulk|split
 const {_electron}=require('playwright');const fs=require('fs');const path=require('path'),ROOT=path.join(__dirname,'../..'),tag='LAG',set=process.argv[2];const cfg=fs.mkdtempSync(path.join(require('os').tmpdir(),'of-lag-'));
 const n=new Date();const T=m=>{const d=new Date(n);d.setHours(0,0,0,0);return new Date(+d+m*6e4).toISOString()};const N=n.getHours()*60+n.getMinutes(),base=Math.max(0,Math.min(N-70,1000));
 const P=(m,mins)=>({plan:{start:T(m),mins},goal:T(m+mins),mins});
@@ -19,6 +19,7 @@ saved:[['add to a date',()=>oneFocus.saved('date','sv',{day:day(3),on:true})],['
 ['plan from the pane',()=>oneFocus.plan('A5',{start:new Date(day(2)+'T10:00').toISOString(),mins:30})],['its day',()=>oneFocus.task('setDay','A5',day(4))]],
 bulk:[['length',()=>oneFocus.bulk(['A1','A3','A4'],'mins',{mins:45})],['day',()=>oneFocus.bulk(['A1','A4','B6'],'day',{day:day(1)})],['one after another',()=>oneFocus.bulk(['A4','A5'],'time',{day:day(2),at:'10:00'})],['to a list',()=>oneFocus.bulk(['A1','A3'],'list',{list:'B'})],['done',()=>oneFocus.bulk(['A2','A4'],'done')],['duplicate',()=>oneFocus.bulk(['A5','B6'],'duplicate')],['delete',()=>oneFocus.bulk(['A5','B6'],'delete')]],
 edit:[['rename',()=>oneFocus.task('rename','A1','uno')],['later',()=>oneFocus.task('unschedule','A3')],['today',()=>oneFocus.task('schedule','A5')],['order',()=>oneFocus.task('move','A4',null)]],
+split:[['across a gap',async()=>{const p=(await oneFocus.getState()).plans['g:A3'].plan;const t=Date.parse(p.start);await oneFocus.splitOver('A3',[{start:p.start,mins:20},{start:new Date(t+35*6e4).toISOString(),mins:25}])}],['remove gap',async()=>{const p=(await oneFocus.getState()).plans['g:A2'].plan;const t=Date.parse(p.start);await oneFocus.split('A2',new Date(t+10*6e4).toISOString(),new Date(t+15*6e4).toISOString())}]],
 more:[['duplicate x2',()=>oneFocus.duplicate('A1',2)],['quick dup',()=>oneFocus.quickDuplicate&&oneFocus.quickDuplicate('A2')],['delete',()=>oneFocus.task('delete','A4')],['add + done at once',async()=>{await oneFocus.task('add','today','new');const s=await oneFocus.getState();const t=s.today.open.find(x=>x.title==='new');await oneFocus.task('complete',t.id)}]]};
 let bad=0;
 (async()=>{const app=await _electron.launch({executablePath:require(ROOT+'/node_modules/electron'),args:['--no-sandbox',__dirname],env:{...process.env,XDG_CONFIG_HOME:cfg,ROOT},timeout:25000});setTimeout(()=>{console.log(tag,set,'TIMEOUT');app.process().kill()},70000).unref();

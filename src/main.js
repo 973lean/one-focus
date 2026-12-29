@@ -2721,19 +2721,43 @@ ipcMain.handle('task:split', (_e, id, cutIso, resumeIso) => {
   const first = Math.round((cut - start) / 60e3);
   const rest = m.plan.mins - first;
   if (Number.isNaN(cut) || Number.isNaN(resume) || resume < cut || first < 5 || rest < 5) return { error: 'Nothing to split.' };
-  // Instant: the second part shows under a temporary id; Google catches up in the queue.
-  const c = addLocally({ title: t.title, notes: t.notes || '', due: localDate(new Date(resume)), list: listFor(id) }, { after: id });
-  const copy = { plan: { start: new Date(resume).toISOString(), mins: rest }, goal: new Date(resume + rest * 60e3).toISOString(), mins: rest };
-  if (m.category) copy.category = m.category;
-  state.taskMeta['g:' + c.id] = copy;
-  m.plan = { ...m.plan, mins: first };
-  m.goal = new Date(cut).toISOString();
-  if (m.mins) m.mins = first;
-  settleDay(localDate(new Date(resume)), c.id);
+  return splitInto(t, m, [{ start: m.plan.start, mins: first }, { start: resumeIso, mins: rest }]);
+});
+// Stretched across something in the way (a drag held there): the parts asked
+// for, [{ start, mins }], the first one where the task already starts.
+ipcMain.handle('task:splitOver', (_e, rawId, parts) => {
+  const id = rid(rawId);
+  const t = today.open.find((x) => x.id === id);
+  const m = state.taskMeta['g:' + id];
+  const ok = (p) => p && !Number.isNaN(Date.parse(p.start)) && p.mins >= 5 && p.mins <= 24 * 60;
+  if (!t || !m || !m.plan || !client || !state.google.listId) return snapshot();
+  if (Array.isArray(parts) && parts.length > 1 && parts.length <= 12 && parts.every(ok) && Date.parse(parts[0].start) === Date.parse(m.plan.start)) splitInto(t, m, parts);
+  return snapshot();
+});
+// The task takes the first part; a same-name copy takes each of the others.
+// Instant: they show under temporary ids; Google catches up in the queue.
+function splitInto(t, m, parts) {
+  const day = localDate(new Date(parts[0].start));
+  const before = dayBlocks(day);
+  const end = (p) => new Date(Date.parse(p.start) + p.mins * 60e3).toISOString();
+  const ids = [t.id];
+  for (const p of parts.slice(1)) {
+    const start = new Date(p.start);
+    const c = addLocally({ title: t.title, notes: t.notes || '', due: localDate(start), list: listFor(t.id) }, { after: ids[ids.length - 1] });
+    const copy = { plan: { start: start.toISOString(), mins: p.mins }, goal: end(p), mins: p.mins };
+    for (const k of ['category', 'type', 'typeBy']) if (m[k]) copy[k] = m[k];
+    state.taskMeta['g:' + c.id] = copy;
+    ids.push(c.id);
+  }
+  plannedByHand(t.id);
+  m.plan = { ...m.plan, mins: parts[0].mins };
+  m.goal = end(parts[0]);
+  if (m.mins) m.mins = parts[0].mins;
+  settleDay(day, ids, false, { before });
   store.save(state);
   push();
   return { ok: true };
-});
+}
 
 // ---------- Backlog mode (View): active / queued ----------
 // For the page: the backlog plus each task's group and each group's holds.

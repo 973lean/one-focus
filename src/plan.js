@@ -170,6 +170,13 @@
     }
     return m >= a && b > a ? { a, b } : null;
   }
+  // The free stretches from a to b (minutes), around blocks and busy times and
+  // inside the work windows; under 10 minutes doesn't count. [{ a, mins }]
+  function freeParts(a, b, blocks, windows = null, busy = []) {
+    let free = (windows || [[0, 24 * 60]]).map(([x, y]) => [Math.max(x, a), Math.min(y, b)]);
+    for (const [x, y] of [...blocks, ...busy]) if (y > x) free = free.flatMap(([p, q]) => (y <= p || x >= q ? [[p, q]] : [[p, x], [y, q]]));
+    return free.filter(([p, q]) => q - p >= 10).map(([p, q]) => ({ a: p, mins: q - p }));
+  }
 
   // A sync's tasks, with the ones just moved or added here kept in place. Lists
   // are read one after another, so a task moved meanwhile can be missing from
@@ -565,7 +572,7 @@
     return out;
   }
 
-  const api = { skipOne, fitAfter, nextAfter, patternAfter, gapAt, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
+  const api = { skipOne, fitAfter, nextAfter, patternAfter, gapAt, freeParts, holdMoved, archiveAt, skipTo, nextUp, foldBreaks, reorder, placeInOrder, anchorRunning, fitWork, closeGaps, startConflicts, oneColumn, activeList, addList, timeOf, orderTasks, sortByDate, movesFor, nextDate, repeatsOn, describe, normalize, dayStr, structureOn, logPlans };
   // Node (main process, tests) and the page (window.Plan) share this file.
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

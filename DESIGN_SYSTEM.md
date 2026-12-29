@@ -147,6 +147,7 @@ Panels are for the occasional look, not the resting state, so they can be denser
 - Duplicate: a 360px centred window over a 60% dim, "Copies [−] n [+]", Cancel / "Make n copies". Ctrl + click skips the window: one copy in the first free space under the task.
 - Change duplicates: a 280px centred window, two choices ("This one", "All 4") and Cancel; labels only. Delete repeating task is the same window ("This one", "This and following").
 - Fit into a gap: after 2s over a gap shorter than the dragged task, the gap gets a solid 60% ink hairline, a soft 18px glow and its "start · length"; fades in once, no pulsing. Until then the usual dashed preview.
+- Split across a gap: a task's end dragged past a break, off time or another task and held 2s lights every free part of that range the same way; they follow the pointer. Letting go splits the task over them.
 - Same-name tasks: a 0.75em tertiary "2/5" after the title.
 - Details sheet: a 320px panel sliding in from the right over the columns: title field, notes, When, Length tabs, Repeat tabs, then actions at the bottom.
 

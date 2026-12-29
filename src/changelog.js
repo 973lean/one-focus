@@ -1,6 +1,9 @@
 // The changes log, newest first: one entry per release, a bullet per change.
 // Shown from Settings → Changes. Add to the top with every release.
 const CHANGELOG = [
+  { v: '0.115', date: '29 Dec 2026', items: [
+    'Map and Planner: drag a task\'s bottom edge past a break or another task and hold for 2 seconds. The free parts light up; let go and the task is split over them',
+  ]},
   { v: '0.114', date: '27 Dec 2026', items: [
     'Fixed: Backlog in Flex’s Tasks box now works by itself. It puts the lists the box shows in backlog mode, also when the box moves to another list',
     'Settings: the Categories switch per list is gone. Slots and Claude sessions show under Backlog, for lists in backlog mode',

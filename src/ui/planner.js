@@ -2297,6 +2297,10 @@ function fitGap(col, clientY, d) {
 function holdGap(col, e, d) {
   const gap = fitGap(col, e.clientY, d);
   if (gap && d.hold && d.hold.gap.key === gap.key) return d.hold;
+  return restOn(gap, d);
+}
+// The pointer came to rest on a gap (or left it: null): lit after a while.
+function restOn(gap, d) {
   if (d.hold) clearTimeout(d.hold.timer);
   d.hold = null;
   if (!gap) return null;
@@ -2307,6 +2311,26 @@ function holdGap(col, e, d) {
     onDragMove(d.last);
   }, FIT_HOLD);
   return h;
+}
+
+// Stretch across a gap (Map and Planner): a task's end dragged past something
+// in the way (a break, a gap between work blocks, another task) and held there
+// for as long lights up the free parts of that range; let go and the task is
+// split over them. They follow the pointer once lit. Before that, as always.
+function holdSplit(col, d) {
+  let gap = null;
+  const cur = S.current && S.current.googleId;
+  if (col && d.kind === 'task' && d.task.id !== cur && col.dataset.day >= S.todayDate) {
+    const date = dateAt(col.dataset.day, 0);
+    const s0 = new Date(d.start);
+    const a = s0.getHours() * 60 + s0.getMinutes();
+    const blocks = [...col.querySelectorAll('[data-a]')].filter((b) => b.dataset.task !== d.task.id).map((b) => [+b.dataset.a, +b.dataset.b]);
+    const win = S.settings.workHours !== 'free' ? workWindows(date) : null;
+    const parts = window.Plan.freeParts(a, Math.min(a + d.mins, 24 * 60), blocks, win && win.length ? win : null, dayGaps(date));
+    if (parts.length > 1 && parts[0].a === a) gap = { parts, day: col.dataset.day, key: parts.map((p) => p.a).join(' ') };
+  }
+  if (gap && d.hold && (d.hold.on || d.hold.gap.key === gap.key)) return (d.hold.gap = gap), d.hold;
+  return restOn(gap, d);
 }
 
 let suDragEnded = 0;
@@ -2345,6 +2369,18 @@ function onDragMove(e) {
     }
     d.block.style.height = d.mins * (HOUR / 60) - 2 + 'px';
     d.block.classList.add('is-resizing');
+    const rest = holdSplit(col, d);
+    const parts = rest && rest.on ? rest.gap.parts : [];
+    const lit = col ? [...col.querySelectorAll('.su-preview.is-fit')] : [];
+    lit.slice(parts.length).forEach((p) => p.remove());
+    parts.forEach((part, i) => {
+      const p = lit[i] || el('div', 'su-preview is-fit');
+      p.style.top = (part.a - +col.dataset.h0 * 60) * (HOUR / 60) + 'px';
+      p.style.height = Math.max(part.mins * (HOUR / 60) - 2, 16) + 'px';
+      p.replaceChildren(el('span', null, `${hm(dateAt(rest.gap.day, part.a))} · ${lenLabel(part.mins)}`));
+      if (!lit[i]) col.append(p);
+    });
+    if (parts.length) return void (d.block.style.height = parts[0].mins * (HOUR / 60) - 2 + 'px');
     // Over 30 minutes the time and length show; at 30 or less, just the name.
     if (d.block.classList.contains('is-plan')) d.block.classList.toggle('is-short', d.mins <= 30);
     const s = new Date(d.start);
@@ -2454,6 +2490,12 @@ async function onDragEnd(e) {
     return renderSetup();
   }
   const save = (start, mins) => (d.kind === 'break' ? api.setBreak(d.id || null, start ? { start, mins } : null) : api.plan(d.task.id, start ? { start, mins } : null));
+  // Lit across a gap: split over its parts (a repeating task: just this one, as Remove gap).
+  if (d.mode === 'resize' && d.hold && d.hold.on) {
+    const g = d.hold.gap;
+    S = await api.splitOver(d.task.id, g.parts.map((p) => ({ start: dateAt(g.day, p.a).toISOString(), mins: p.mins })));
+    return render();
+  }
   // A repeating task: this one, or this and the following ones?
   if (d.kind === 'task' && d.mode !== 'new' && metaOf('g:' + d.task.id).repeat) {
     if (!(await askRepeat(d.task))) return render();
